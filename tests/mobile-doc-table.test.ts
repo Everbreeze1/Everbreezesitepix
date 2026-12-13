@@ -16,7 +16,7 @@ import {
  */
 
 const CUSTOMER =
-  '<table><tbody><tr><th><p>Customer</p></th><th><p>Contact</p></th><th><p>Work order #</p></th></tr>' +
+  "<table><tbody><tr><th><p>Customer</p></th><th><p>Contact</p></th><th><p>Work order #</p></th></tr>" +
   '<tr><td><p><span data-fill-field="" data-label="Customer name"></span></p></td>' +
   '<td><p><span data-fill-field="" data-label="Phone"></span></p></td>' +
   '<td><p><span data-fill-field="" data-label="WO number"></span></p></td></tr></tbody></table>';
