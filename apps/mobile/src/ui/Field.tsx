@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Pressable,
   TextInput,
   View,
   type KeyboardTypeOptions,
@@ -7,7 +9,11 @@ import {
   type ViewStyle,
 } from "react-native";
 import { HIT_TARGET, radius, spacing, typography, useTheme } from "@/theme";
+import { useVoiceInput } from "@/components/VoiceInput";
+import { applyVoiceToField } from "@/lib/voice-input";
+import { fallbackMessage, formatElapsed } from "@/lib/voice-note";
 import { Icon, type LucideIcon } from "./Icon";
+import { Mic, Square } from "./icons";
 import { Text } from "./Text";
 
 /**
@@ -62,6 +68,12 @@ export type FieldProps = {
    * behaving like a text box.
    */
   selection?: { start: number; end: number };
+  /**
+   * Shows a mic button at the right end of the box: tap, say the value, tap
+   * again, and the words fill the field (a multi-line field is added to).
+   * Only works inside a `VoiceInputProvider`; outside one no mic is shown.
+   */
+  voice?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -86,16 +98,50 @@ export function Field({
   returnKeyType,
   onSelectionChange,
   selection,
+  voice = false,
   style,
 }: FieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
+  const inputRef = useRef<TextInput>(null);
+  const voiceId = useId();
+  const voiceInput = useVoiceInput();
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  // Read when the words arrive, which can be after several renders.
+  const latest = useRef({ value, onChangeText });
+  latest.current = { value, onChangeText };
+
+  const showMic = voice && editable && !secureTextEntry && voiceInput !== null;
+  const phase = voiceInput?.phase ?? "idle";
+  const mine = showMic && voiceInput?.activeId === voiceId;
+  const listening = mine && (phase === "recording" || phase === "starting");
+  const transcribing = mine && phase === "transcribing";
+  const micBusyElsewhere = showMic && voiceInput?.activeId != null && !mine;
+
+  function pressMic() {
+    if (!voiceInput) return;
+    setVoiceNote(null);
+    voiceInput.toggle(voiceId, {
+      onText: (words) => {
+        const { value: current, onChangeText: change } = latest.current;
+        const next = applyVoiceToField(current, words, { multiline, keyboardType, autoCapitalize });
+        if (next !== current) change(next);
+      },
+      onFallback: (reason) => {
+        setVoiceNote(fallbackMessage(reason));
+        // The keyboard (and its own mic) takes over.
+        inputRef.current?.focus();
+      },
+    });
+  }
 
   const borderColor = error
     ? theme.colors.destructive
-    : focused
-      ? theme.colors.ring
-      : theme.colors.input;
+    : listening
+      ? theme.colors.destructive
+      : focused || transcribing
+        ? theme.colors.ring
+        : theme.colors.input;
 
   return (
     <View style={[{ gap: spacing.xs }, style]}>
@@ -125,6 +171,7 @@ export function Field({
       >
         {icon ? <Icon icon={icon} size="md" tone={focused ? "primary" : "muted"} /> : null}
         <TextInput
+          ref={inputRef}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
@@ -168,10 +215,64 @@ export function Field({
             {suffix}
           </Text>
         ) : null}
+        {showMic ? (
+          /*
+           * On the right, inside the box: the thumb of a right-handed person
+           * holding a tablet or phone is already there, and the field and its
+           * mic read as one control. Red with a stop square while listening.
+           */
+          <Pressable
+            onPress={pressMic}
+            disabled={micBusyElsewhere || transcribing || phase === "starting"}
+            accessibilityRole="button"
+            accessibilityLabel={
+              listening ? "Stop and fill in" : label ? `Speak ${label}` : "Speak to fill in"
+            }
+            accessibilityState={{ busy: transcribing, disabled: micBusyElsewhere }}
+            hitSlop={6}
+            style={({ pressed }) => ({
+              width: 40,
+              height: 40,
+              marginRight: -spacing.sm,
+              marginTop: multiline ? -spacing.xs : 0,
+              borderRadius: 20,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: listening
+                ? theme.colors.destructive
+                : pressed
+                  ? theme.colors.accent
+                  : "transparent",
+              opacity: micBusyElsewhere ? 0.35 : 1,
+            })}
+          >
+            {transcribing ? (
+              <ActivityIndicator size="small" color={theme.colors.primary} />
+            ) : listening ? (
+              <Icon icon={Square} size="sm" color={theme.colors.destructiveForeground} />
+            ) : (
+              <Icon icon={Mic} size="md" tone="primary" />
+            )}
+          </Pressable>
+        ) : null}
       </View>
       {error ? (
         <Text variant="caption" tone="destructive">
           {error}
+        </Text>
+      ) : listening ? (
+        <Text variant="caption" tone="destructive">
+          {phase === "starting"
+            ? "Starting the mic..."
+            : `Listening ${formatElapsed(voiceInput?.elapsedMs ?? 0)}. Tap the square when done.`}
+        </Text>
+      ) : transcribing ? (
+        <Text variant="caption" tone="muted">
+          Filling in what you said...
+        </Text>
+      ) : voiceNote ? (
+        <Text variant="caption" tone="muted">
+          {voiceNote}
         </Text>
       ) : hint ? (
         <Text variant="caption" tone="muted">
