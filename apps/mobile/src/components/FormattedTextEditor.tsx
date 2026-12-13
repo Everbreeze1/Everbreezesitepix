@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Keyboard,
@@ -41,6 +41,8 @@ import {
   type TextBlock,
   type TextKind,
 } from "@/api/rich-doc";
+import { DocTableCard } from "@/components/DocTableCard";
+import { parseDocTable } from "@/lib/doc-table";
 import { radius, spacing, typography, useLayout, useTheme } from "@/theme";
 import {
   Bold,
@@ -75,8 +77,9 @@ import { Button, ButtonRow, Field, Icon, Sheet, Text, type LucideIcon } from "@/
  * selected text, and move and remove. Enter starts the next block, as it does
  * on the web; Backspace at the start of a block joins it to the one above.
  *
- * Anything the phone cannot edit - a table, a photo, a checklist - is a
- * locked card that keeps its HTML untouched. It can be moved or removed
+ * A table is drawn as a table whose boxes can be tapped and filled in (see
+ * `DocTableCard`). Anything else the phone cannot edit - a photo, a checklist -
+ * is a locked card that keeps its HTML untouched. It can be moved or removed
  * (with a confirmation), never half-edited.
  */
 
@@ -129,6 +132,18 @@ export function FormattedTextEditor({
   const shown = useMemo(() => (blocks.length ? blocks : [seed.current]), [blocks]);
 
   const numbers = useMemo(() => listNumbers(shown), [shown]);
+
+  /*
+   * A table box filled in from its sheet never blurs a text field, so nothing
+   * else would save it. Saved once the new blocks have rendered, so the save
+   * reads them and not the ones before.
+   */
+  const [commitSoon, setCommitSoon] = useState(false);
+  useEffect(() => {
+    if (!commitSoon) return;
+    setCommitSoon(false);
+    onCommit?.();
+  }, [commitSoon, onCommit]);
   const active = shown.find((b) => b.id === activeId) ?? null;
 
   const selectionOf = useCallback(
@@ -381,6 +396,34 @@ export function FormattedTextEditor({
     <View style={{ gap: spacing.sm }}>
       {shown.map((block, index) => {
         const isActive = editable && block.id === activeId;
+        if (!isTextBlock(block) && parseDocTable(block.html)) {
+          return (
+            <View key={block.id} style={{ gap: spacing.xs }}>
+              {isActive ? toolbar(block) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Table. Tap for move and remove"
+                disabled={!editable}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setActiveId(block.id);
+                }}
+              >
+                <Text variant="overline" tone="muted">
+                  TABLE
+                </Text>
+              </Pressable>
+              <DocTableCard
+                html={block.html}
+                editable={editable}
+                onChangeHtml={(html) => {
+                  onChange(replaceBlock(shown, block.id, [{ ...block, html }]));
+                  setCommitSoon(true);
+                }}
+              />
+            </View>
+          );
+        }
         if (!isTextBlock(block)) {
           return (
             <View key={block.id} style={{ gap: spacing.xs }}>
