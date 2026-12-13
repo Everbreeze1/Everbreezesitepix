@@ -104,6 +104,7 @@ import {
 import { ProjectImage, isPhotoSlot } from "@/lib/tiptap-project-image";
 import { findImagePos, emptySlotNearSelection } from "@/lib/tiptap-photo-fill";
 import { DocumentToolbar } from "@/features/projects/components/DocumentToolbar";
+import { FillFieldEditor } from "@/features/projects/components/FillFieldEditor";
 import { Spacer } from "@/lib/tiptap-spacer";
 import { PageBreak } from "@/lib/tiptap-page-break";
 import { InfoPanel } from "@/lib/tiptap-info-panel";
@@ -1190,6 +1191,8 @@ export function ProjectPageEditorPage() {
           />
 
           <EditorContent editor={editor} />
+          {/* Tap a highlighted blank to fill it in, by typing or speaking. */}
+          <FillFieldEditor editor={editor} />
 
           <RunningBlock
             kind="footer"
