@@ -1,0 +1,76 @@
+# Builds an Android test APK of the mobile app (apps/mobile) on Expo's
+# servers, using the "preview" profile in apps/mobile/eas.json.
+#
+# How to run: GitHub > Actions > "Android test APK" > Run workflow.
+# When it finishes, the run's Summary page shows the direct .apk link.
+# Open that link in Chrome on the phone to install.
+#
+# Needs one repository secret, EXPO_TOKEN: an access token from the
+# everlumen1 Expo account (expo.dev > Account settings > Access tokens).
+name: Android test APK
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: EAS build (Android, preview)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Check the Expo token is set
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the EXPO_TOKEN repository secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      # app.config.js and the config plugins are evaluated locally before the
+      # upload, so the app's own dependencies must be installed.
+      - name: Install app dependencies
+        run: npm ci
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build APK on Expo
+        run: |
+          eas build --platform android --profile preview --non-interactive --wait --json > build.json
+          cat build.json
+
+      - name: Show the APK link
+        run: |
+          APK=$(node -e "const b=require('./build.json');console.log((Array.isArray(b)?b[0]:b).artifacts.buildUrl)")
+          ID=$(node -e "const b=require('./build.json');console.log((Array.isArray(b)?b[0]:b).id)")
+          echo "APK: $APK"
+          {
+            echo "## Android test APK ready"
+            echo ""
+            echo "Commit: \`${GITHUB_SHA::7}\`"
+            echo ""
+            echo "Direct APK link (open in Chrome on the phone): $APK"
+            echo ""
+            echo "Build page: https://expo.dev/accounts/everlumen1/projects/everlumen/builds/$ID"
+          } >> "$GITHUB_STEP_SUMMARY"
