@@ -21,6 +21,7 @@ import {
 import { createProject, geocodeAddress } from "@/api/projects";
 import type { Coord } from "@/api/map-view";
 import { SiteLocationMap } from "@/components/SiteLocationMap";
+import { VoiceInputProvider } from "@/components/VoiceInput";
 import { radius, spacing, useTheme } from "@/theme";
 import {
   Check,
@@ -468,6 +469,7 @@ export default function NewProjectScreen() {
       <SectionHeader title="Who is this job for?" />
       <Field
         label="Customer"
+        voice
         value={clientName}
         onChangeText={setClientName}
         autoCapitalize="words"
@@ -483,6 +485,7 @@ export default function NewProjectScreen() {
       <SectionHeader title="Address" />
       <Field
         label="Street"
+        voice
         value={street}
         onChangeText={typed("street", setStreet)}
         autoCapitalize="words"
@@ -493,6 +496,7 @@ export default function NewProjectScreen() {
       />
       <Field
         label="City"
+        voice
         value={city}
         onChangeText={typed("city", setCity)}
         autoCapitalize="words"
@@ -502,6 +506,7 @@ export default function NewProjectScreen() {
       <View style={{ flexDirection: "row", gap: spacing.md }}>
         <Field
           label="State"
+          voice
           value={state}
           onChangeText={typed("state", setState)}
           autoCapitalize="characters"
@@ -509,6 +514,7 @@ export default function NewProjectScreen() {
         />
         <Field
           label="Zip"
+          voice
           value={zip}
           onChangeText={typed("zip", setZip)}
           keyboardType="number-pad"
@@ -560,6 +566,7 @@ export default function NewProjectScreen() {
         <>
           <Field
             label="Project name"
+            voice
             value={name}
             onChangeText={setName}
             autoCapitalize="words"
@@ -567,6 +574,7 @@ export default function NewProjectScreen() {
           />
           <Field
             label="Client contact"
+            voice
             value={clientContact}
             onChangeText={setClientContact}
             autoCapitalize="none"
@@ -574,6 +582,7 @@ export default function NewProjectScreen() {
           />
           <Field
             label="Project number"
+            voice
             value={projectNumber}
             onChangeText={setProjectNumber}
             autoCapitalize="characters"
@@ -656,93 +665,100 @@ export default function NewProjectScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={{ flex: 1, backgroundColor: theme.colors.background }}
-    >
-      <Stack.Screen options={{ title: "New project" }} />
-      <Sheet
-        visible={blueprintOpen}
-        onClose={() => setBlueprintOpen(false)}
-        title="Start from a blueprint"
-        subtitle="Creates the checklists, documents, reports and labels for this kind of job."
+    /*
+     * Every text field here has a mic: say the customer, the address, the
+     * job number, and the words fill the box. One shared recorder for all of
+     * them (see components/VoiceInput.tsx).
+     */
+    <VoiceInputProvider>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1, backgroundColor: theme.colors.background }}
       >
-        {(blueprints.data ?? []).length > 5 ? (
-          <View style={{ marginHorizontal: -spacing.lg }}>
-            <SearchField
-              value={blueprintSearch}
-              onChangeText={setBlueprintSearch}
-              placeholder="Search blueprints"
-              accessibilityLabel="Search blueprints"
-            />
-          </View>
-        ) : null}
-        <BlueprintChoice
-          title="Start blank"
-          detail="No checklists or documents will be added"
-          chosen={!blueprintId}
-          onPress={() => {
-            setBlueprintId(null);
-            setBlueprintOpen(false);
-          }}
-        />
-        {blueprints.isLoading ? (
-          <SkeletonList rows={3} />
-        ) : blueprints.error ? (
-          <Text variant="caption" tone="muted">
-            {blueprints.error instanceof Error
-              ? blueprints.error.message
-              : "Could not load your blueprints."}
-          </Text>
-        ) : blueprintOptions.length === 0 ? (
-          <EmptyState
-            icon={LayoutTemplate}
-            title={blueprintSearch ? "Nothing matches" : "No blueprints yet"}
-            body={
-              blueprintSearch
-                ? "Try a different word."
-                : "Blueprints are set up on the web, under Blueprints."
-            }
+        <Stack.Screen options={{ title: "New project" }} />
+        <Sheet
+          visible={blueprintOpen}
+          onClose={() => setBlueprintOpen(false)}
+          title="Start from a blueprint"
+          subtitle="Creates the checklists, documents, reports and labels for this kind of job."
+        >
+          {(blueprints.data ?? []).length > 5 ? (
+            <View style={{ marginHorizontal: -spacing.lg }}>
+              <SearchField
+                value={blueprintSearch}
+                onChangeText={setBlueprintSearch}
+                placeholder="Search blueprints"
+                accessibilityLabel="Search blueprints"
+              />
+            </View>
+          ) : null}
+          <BlueprintChoice
+            title="Start blank"
+            detail="No checklists or documents will be added"
+            chosen={!blueprintId}
+            onPress={() => {
+              setBlueprintId(null);
+              setBlueprintOpen(false);
+            }}
           />
-        ) : (
-          blueprintOptions.map((option) => (
-            <BlueprintChoice
-              key={option.id}
-              title={option.name}
-              detail={[option.category, ...option.labels].filter(Boolean).join(" · ") || null}
-              starred={option.isDefault}
-              chosen={option.id === blueprintId}
-              onPress={() => {
-                setBlueprintId(option.id);
-                setBlueprintOpen(false);
-              }}
+          {blueprints.isLoading ? (
+            <SkeletonList rows={3} />
+          ) : blueprints.error ? (
+            <Text variant="caption" tone="muted">
+              {blueprints.error instanceof Error
+                ? blueprints.error.message
+                : "Could not load your blueprints."}
+            </Text>
+          ) : blueprintOptions.length === 0 ? (
+            <EmptyState
+              icon={LayoutTemplate}
+              title={blueprintSearch ? "Nothing matches" : "No blueprints yet"}
+              body={
+                blueprintSearch
+                  ? "Try a different word."
+                  : "Blueprints are set up on the web, under Blueprints."
+              }
             />
-          ))
-        )}
-      </Sheet>
-      {sideBySide ? (
-        /*
-         * On a tablet the map gets the left half at full height and the form
-         * scrolls beside it, so the pin stays in view while the address that
-         * describes it is being corrected.
-         */
-        <View style={{ flex: 1, flexDirection: "row" }}>
-          <View style={{ flex: 1, padding: spacing.lg, paddingRight: 0 }}>{siteCard}</View>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={scrollPadding}
-            keyboardShouldPersistTaps="handled"
-          >
+          ) : (
+            blueprintOptions.map((option) => (
+              <BlueprintChoice
+                key={option.id}
+                title={option.name}
+                detail={[option.category, ...option.labels].filter(Boolean).join(" · ") || null}
+                starred={option.isDefault}
+                chosen={option.id === blueprintId}
+                onPress={() => {
+                  setBlueprintId(option.id);
+                  setBlueprintOpen(false);
+                }}
+              />
+            ))
+          )}
+        </Sheet>
+        {sideBySide ? (
+          /*
+           * On a tablet the map gets the left half at full height and the form
+           * scrolls beside it, so the pin stays in view while the address that
+           * describes it is being corrected.
+           */
+          <View style={{ flex: 1, flexDirection: "row" }}>
+            <View style={{ flex: 1, padding: spacing.lg, paddingRight: 0 }}>{siteCard}</View>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={scrollPadding}
+              keyboardShouldPersistTaps="handled"
+            >
+              {form}
+            </ScrollView>
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={scrollPadding} keyboardShouldPersistTaps="handled">
+            {siteCard}
             {form}
           </ScrollView>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={scrollPadding} keyboardShouldPersistTaps="handled">
-          {siteCard}
-          {form}
-        </ScrollView>
-      )}
-    </KeyboardAvoidingView>
+        )}
+      </KeyboardAvoidingView>
+    </VoiceInputProvider>
   );
 }
 
