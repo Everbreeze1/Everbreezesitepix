@@ -256,8 +256,8 @@ export default function PageScreen() {
           {lockedParts ? (
             // Said once, above the document, as well as on each locked card.
             <Text variant="caption" tone="muted">
-              Tables, photos and other parts made on the web are locked here and kept exactly as
-              they are. Everything else can be edited.
+              Tap a box in a table to fill it in, by typing or with the mic. Photos, checklists and
+              other parts made on the web are kept exactly as they are.
             </Text>
           ) : null}
 
