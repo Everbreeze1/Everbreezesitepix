@@ -102,11 +102,7 @@ export function voiceTextForFillField(words: string, kind: FillFieldKind): strin
  * The blank's new value once `words` were spoken into it. A one-line blank is
  * replaced by what was said; a long one is added to, on a new line.
  */
-export function applyVoiceToFillField(
-  current: string,
-  words: string,
-  kind: FillFieldKind,
-): string {
+export function applyVoiceToFillField(current: string, words: string, kind: FillFieldKind): string {
   const text = voiceTextForFillField(words, kind);
   if (!text) return current;
   if (kind !== "long") return text;
