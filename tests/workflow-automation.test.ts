@@ -57,10 +57,14 @@ describe("family: AI issues and escalation", () => {
     expect(ISSUES_MIGRATION).toMatch(/terms text\[\]/);
   });
 
-  it("filters AI defects against the configured taxonomy before raising issues (#2)", () => {
+  it("no longer sends new photos to AI or tags them (#2 switched off by Aj, 2026-12-25)", () => {
+    // AI writes reports and summaries here; it does not check single photos.
     const hook = read("apps/api/src/domains/hooks/workflow-automation.ts");
-    expect(hook).toMatch(/defect_taxonomies/);
-    expect(hook).toMatch(/terms\.some/);
+    expect(hook).not.toContain("analyzePhotoService");
+    expect(hook).not.toMatch(/from\("photos"\)\s*\.update/);
+    // The two reports the same queue carries still run.
+    expect(hook).toContain("await runWorkflowReport(");
+    expect(hook).toContain("await runPhaseReport(");
   });
 
   it("gates the issue scan to Team plan and the escalation window is per-template", () => {
