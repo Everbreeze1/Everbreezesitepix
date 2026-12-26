@@ -4,7 +4,6 @@ import { getSupabaseAdmin } from "../../lib/supabase";
 import { recordJobRun } from "../../lib/job-run";
 import { generateComprehensiveReportService } from "../projects/comprehensive-report";
 import { generateProjectPageService } from "../projects/page-generate";
-import { analyzePhotoService } from "../ai/service";
 
 /** How many times an item may fail before it is left alone. */
 const MAX_ATTEMPTS = 5;
@@ -62,7 +61,13 @@ export async function handleWorkflowAutomation(request: Request): Promise<Respon
         try {
           if (item.kind === "workflow_report") await runWorkflowReport(admin as any, item);
           else if (item.kind === "phase_report") await runPhaseReport(admin as any, item);
-          else if (item.kind === "issue_scan") await runIssueScan(admin as any, item);
+          /*
+           * `issue_scan` is closed without running. It sent every new Team plan
+           * photo to AI and tagged it "Needs review". Aj wants no AI on single
+           * photos (2026-12-25), and nothing in the product showed what it
+           * found. The database trigger still queues the rows, so they are
+           * marked done here rather than left to pile up in front of reports.
+           */
           await (admin as any)
             .from("workflow_automation")
             .update({ status: "done", processed_at: new Date().toISOString() } as never)
@@ -158,73 +163,4 @@ async function runPhaseReport(admin: any, item: QueueItem): Promise<void> {
   if (pageId) {
     await admin.from("project_pages").update({ added_automatically: true } as never).eq("id", pageId);
   }
-}
-
-/**
- * Spec #2: run the existing AI vision pass on a newly uploaded photo, and turn
- * any defects it reports into `issues` rows flagged "Needs review". The enqueue
- * is gated to Team plan, so a model call is never made for a Starter/Pro job.
- */
-async function runIssueScan(admin: any, item: QueueItem): Promise<void> {
-  const photoId = item.photo_id ?? (item.payload as { photo_id?: string } | null)?.photo_id;
-  if (!photoId) return;
-
-  const { data: photo } = await admin
-    .from("photos")
-    .select("id, project_id, uploaded_by, tags")
-    .eq("id", photoId)
-    .maybeSingle();
-  if (!photo) return;
-
-  await analyzePhotoService({ supabase: admin, userId: photo.uploaded_by } as never, {
-    photoId,
-  } as never);
-
-  const { data: analysis } = await admin
-    .from("ai_analyses")
-    .select("defects")
-    .eq("photo_id", photoId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const defects = (Array.isArray(analysis?.defects) ? analysis.defects : []) as Array<{
-    description?: string;
-    type?: string;
-    category?: string;
-    severity?: string;
-  }>;
-  if (defects.length === 0) return;
-
-  // Configurable taxonomy (spec §4): the project's own list, or the global one.
-  // An empty taxonomy means "flag everything the model reports".
-  const { data: taxonomy } = await admin
-    .from("defect_taxonomies")
-    .select("terms")
-    .or(`project_id.eq.${item.project_id},project_id.is.null`);
-  const terms = ((taxonomy ?? []) as Array<{ terms: string[] | null }>).flatMap((t) =>
-    Array.isArray(t.terms) ? t.terms : [],
-  );
-  const flagged =
-    terms.length === 0
-      ? defects
-      : defects.filter((d) => {
-          const hay = [d.type, d.category, d.description].filter(Boolean).join(" ").toLowerCase();
-          return terms.some((t) => hay.includes(String(t).toLowerCase()));
-        });
-  if (flagged.length === 0) return;
-
-  await admin.from("issues").insert(
-    flagged.map((d) => ({
-      project_id: photo.project_id,
-      photo_id: photoId,
-      title: String(d.description ?? d.type ?? d.category ?? "Flagged issue"),
-      category: d.category ?? d.type ?? null,
-      severity: d.severity ?? null,
-      status: "open",
-    })),
-  );
-
-  const tags = Array.isArray(photo.tags) ? photo.tags : [];
-  const next = Array.from(new Set([...tags, "Needs review"]));
-  await admin.from("photos").update({ tags: next }).eq("id", photoId);
 }
