@@ -420,23 +420,25 @@ export default function AccountScreen() {
             </View>
           </View>
         ) : null}
-        <View style={{ gap: spacing.md }}>
-          {isAdmin && !FIELD_APP ? (
-            <>
-              <SectionHeader title="Everlumen staff" />
-              <View style={{ paddingHorizontal: spacing.lg }}>
-                <ListGroup>
-                  <ListRow
-                    icon={Server}
-                    title="Admin console"
-                    subtitle="Users, teams, feedback, health and security"
-                    onPress={() => router.push("/admin")}
-                  />
-                </ListGroup>
-              </View>
-            </>
-          ) : null}
-        </View>
+        {!FIELD_APP ? (
+          <View style={{ gap: spacing.md }}>
+            {isAdmin ? (
+              <>
+                <SectionHeader title="Everlumen staff" />
+                <View style={{ paddingHorizontal: spacing.lg }}>
+                  <ListGroup>
+                    <ListRow
+                      icon={Server}
+                      title="Admin console"
+                      subtitle="Users, teams, feedback, health and security"
+                      onPress={() => router.push("/admin")}
+                    />
+                  </ListGroup>
+                </View>
+              </>
+            ) : null}
+          </View>
+        ) : null}
         <View style={{ gap: spacing.md }}>
           <SectionHeader title="Help" />
           <View style={{ paddingHorizontal: spacing.lg }}>
