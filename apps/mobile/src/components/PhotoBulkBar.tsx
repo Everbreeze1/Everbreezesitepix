@@ -19,7 +19,6 @@ import {
   X,
 } from "@/ui/icons";
 import {
-  Badge,
   Button,
   Chip,
   Field,
@@ -38,7 +37,7 @@ import { usePhotoHandOver, type HandOverSelection } from "./PhotoHandOver";
  *
  * Docked to the bottom rather than floating over the grid, because on a phone
  * the grid is the whole screen and a floating bar covers the photos being
- * chosen. Docking costs one row of height and keeps every thumbnail visible.
+ * chosen. Docking costs two rows of height and keeps every thumbnail visible.
  *
  * The patch actions (phase, tags, move, trash) go through the offline outbox.
  * The hand-over actions the web bar also offers (save, a zip, share links, a
@@ -90,8 +89,6 @@ export function PhotoBulkBar({
       <View
         style={[
           {
-            flexDirection: "row",
-            alignItems: "center",
             gap: spacing.sm,
             paddingHorizontal: spacing.md,
             paddingVertical: spacing.md,
@@ -102,19 +99,38 @@ export function PhotoBulkBar({
           theme.elevation.sheet,
         ]}
       >
-        <IconButton
-          icon={X}
-          accessibilityLabel="Clear selection"
-          surface={false}
-          tone="muted"
-          onPress={onCancel}
-        />
-        <Badge label={`${count} selected`} tone="primary" variant="solid" />
+        {/*
+          The count and Create report on a row of their own. Report used to be
+          sixth in the scrolling row below, off the edge of a phone, so after
+          picking photos there looked to be no way to make one (Aj, 2026-12-25).
+        */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+          <IconButton
+            icon={X}
+            accessibilityLabel="Clear selection"
+            surface={false}
+            tone="muted"
+            onPress={onCancel}
+          />
+          <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
+            {`${count} selected`}
+          </Text>
+          {handOver ? (
+            <Button
+              label="Create report"
+              icon={FilePlus}
+              size="sm"
+              accessibilityHint="Adds the photos to a new or existing report"
+              disabled={busy}
+              onPress={() => handOverFlow.start("report")}
+            />
+          ) : null}
+        </View>
 
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: spacing.sm, paddingLeft: spacing.sm }}
+          contentContainerStyle={{ gap: spacing.sm }}
         >
           {handOver ? (
             <>
@@ -164,15 +180,6 @@ export function PhotoBulkBar({
           />
           {handOver ? (
             <>
-              <Button
-                label="Report"
-                icon={FilePlus}
-                size="sm"
-                variant="outline"
-                accessibilityHint="Adds the photos to a new or existing report"
-                disabled={busy}
-                onPress={() => handOverFlow.start("report")}
-              />
               <Button
                 label="Document"
                 icon={FileText}
