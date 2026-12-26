@@ -25,9 +25,17 @@ describe("the field app", () => {
 
   it("brings everything back when switched off", () => {
     expect(fieldMenu(APP_MENU, false)).toEqual(APP_MENU);
-    const tabs = [{ id: "photos" }, { id: "documents" }, { id: "walkthroughs" }];
+    const tabs = [{ id: "photos" }, { id: "documents" }, { id: "reports" }, { id: "walkthroughs" }];
     expect(fieldProjectTabs(tabs, false)).toEqual(tabs);
-    expect(fieldProjectTabs(tabs, true)).toEqual([{ id: "photos" }, { id: "walkthroughs" }]);
+    expect(fieldProjectTabs(tabs, true)).toEqual([
+      { id: "photos" },
+      { id: "reports" },
+      { id: "walkthroughs" },
+    ]);
+  });
+
+  it("keeps the daily log on the project page", () => {
+    expect(read(`${APP}/project/[id]/index.tsx`)).toMatch(/\{showPhotos \? \(\s*<DailyLogCard/);
   });
 
   it("is what the menu and the project page draw", () => {

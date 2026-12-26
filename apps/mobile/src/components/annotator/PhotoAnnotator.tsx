@@ -167,6 +167,21 @@ async function localCopy(uri: string): Promise<string> {
   return file.uri;
 }
 
+/**
+ * The photo with its rotation in the pixels instead of in a tag.
+ *
+ * A phone held upright stores a landscape picture plus an EXIF note saying
+ * "turn me". Every photo view in the app honours that note; the SVG this editor
+ * draws on does not, so an upright photo opened on its side and small (Aj,
+ * 2026-12-25). The manipulator applies the turn when it re-encodes, and its size
+ * is then the upright one, so taps, markup and the saved copy all agree.
+ */
+async function uprightCopy(uri: string): Promise<WorkingImage> {
+  const rendered = await ImageManipulator.manipulate(uri).renderAsync();
+  const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 1 });
+  return { uri: out.uri, w: out.width, h: out.height };
+}
+
 function imageSize(uri: string): Promise<Size> {
   return new Promise((resolve, reject) => {
     RNImage.getSize(
@@ -276,9 +291,16 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       }
       let size: Size | null = null;
       try {
-        size = await imageSize(local);
+        const upright = await uprightCopy(local);
+        local = upright.uri;
+        size = upright;
       } catch {
-        size = hintW && hintH ? { w: hintW, h: hintH } : null;
+        // Could not be re-encoded (a remote link with no signal): draw it as it is.
+        try {
+          size = await imageSize(local);
+        } catch {
+          size = hintW && hintH ? { w: hintW, h: hintH } : null;
+        }
       }
       if (cancelled) return;
       if (!size || !(size.w > 0) || !(size.h > 0)) {

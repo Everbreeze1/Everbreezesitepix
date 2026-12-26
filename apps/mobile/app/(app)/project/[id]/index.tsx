@@ -1171,7 +1171,7 @@ export default function ProjectDetailScreen() {
                       anywhere else makes it a report somebody has to go and
                       find, which is the exact thing it exists not to be.
                     */}
-                    {showPhotos && !FIELD_APP ? (
+                    {showPhotos ? (
                       <DailyLogCard projectId={String(id)} pending={queued > 0} />
                     ) : null}
                   </View>

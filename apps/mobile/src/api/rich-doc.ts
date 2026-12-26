@@ -1252,3 +1252,14 @@ export function rawPreview(html: string, max = 160): string {
   const text = visibleText(html);
   return text.length > max ? `${text.slice(0, max - 1)}\u2026` : text;
 }
+
+/** The pictures in a raw block: the photo each names, and the link the server signed for it. */
+export function rawImages(html: string): { photoId: string | null; src: string | null }[] {
+  return (html.match(/<img\b[^>]*>/gi) ?? []).map((tag) => {
+    const attribute = (name: string) => {
+      const value = new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`, "i").exec(tag)?.[1] ?? "";
+      return (decodeHtmlText(value) ?? value) || null;
+    };
+    return { photoId: attribute("data-photo-id"), src: attribute("src") };
+  });
+}

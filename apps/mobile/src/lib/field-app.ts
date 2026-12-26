@@ -17,8 +17,13 @@ export const FIELD_APP: boolean = true;
 /** Menu rows the field app keeps, by route. */
 const FIELD_MENU: readonly string[] = ["/", "/projects", "/gallery", "/account", "/report-issue"];
 
-/** Project page tabs the field app keeps. */
-const FIELD_PROJECT_TABS: readonly string[] = ["photos", "walkthroughs"];
+/**
+ * Project page tabs the field app keeps.
+ *
+ * Reports stays: a report is made from selected photos on this same page, and
+ * Aj uses it on the phone (2026-12-25), so it has to be findable afterwards.
+ */
+const FIELD_PROJECT_TABS: readonly string[] = ["photos", "reports", "walkthroughs"];
 
 export function fieldMenu(groups: AppMenuGroup[], fieldApp = FIELD_APP): AppMenuGroup[] {
   if (!fieldApp) return groups;

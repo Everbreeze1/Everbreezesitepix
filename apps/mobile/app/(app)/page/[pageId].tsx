@@ -8,6 +8,7 @@ import { exportPagePdf, getPage, savePage, setPageShare } from "@/api/pages";
 import { isShareLive, openShareSheet, publicUrl } from "@/api/sharing";
 import { serialiseBlocks } from "@/api/doc-blocks";
 import { docHtml, parseDoc, type DocBlock } from "@/api/rich-doc";
+import { DocReader } from "@/components/DocReader";
 import { FormattedTextEditor } from "@/components/FormattedTextEditor";
 import { spacing } from "@/theme";
 import { FileText, Library, Link2, Save, TriangleAlert } from "@/ui/icons";
@@ -47,6 +48,8 @@ export default function PageScreen() {
   const [loaded, setLoaded] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [snippetsOpen, setSnippetsOpen] = useState(false);
+  /** A daily log opens to be read; Edit switches it to the editor. */
+  const [editing, setEditing] = useState(false);
   /** The HTML last loaded or saved: a save is only sent when the body differs. */
   const savedHtml = useRef("");
   /** The title last loaded or saved. */
@@ -214,6 +217,45 @@ export default function PageScreen() {
     );
   }
 
+  /*
+   * A daily log writes itself, so it is opened to be read far more often than
+   * to be changed. Any other page still opens in the editor.
+   */
+  if (page.source_template === "daily_log" && !editing) {
+    return (
+      <>
+        <Stack.Screen
+          options={{
+            title: "Daily log",
+            headerRight: () => (
+              <Button label="Edit" variant="ghost" size="sm" onPress={() => setEditing(true)} />
+            ),
+          }}
+        />
+        <Screen
+          scroll
+          padded={false}
+          refreshing={query.isRefetching}
+          onRefresh={() => {
+            setLoaded(false);
+            void query.refetch();
+          }}
+          bottomInset={spacing.xxl}
+        >
+          <View style={{ padding: spacing.lg, gap: spacing.md }}>
+            <Text variant="title">{title || page.title}</Text>
+            {failure ? (
+              <Badge label={failure} tone="danger" variant="soft" icon={TriangleAlert} />
+            ) : null}
+            <DocReader blocks={blocks} projectId={page.project_id} />
+          </View>
+        </Screen>
+      </>
+    );
+  }
+
+  const isLog = page.source_template === "daily_log";
+
   return (
     <>
       {/*
@@ -223,7 +265,26 @@ export default function PageScreen() {
         loading and error states above always said "Page"; only this one
         disagreed.
       */}
-      <Stack.Screen options={{ title: "Page" }} />
+      <Stack.Screen
+        options={{
+          title: isLog ? "Edit log" : "Page",
+          ...(isLog
+            ? {
+                headerRight: () => (
+                  <Button
+                    label="Done"
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => {
+                      commit();
+                      setEditing(false);
+                    }}
+                  />
+                ),
+              }
+            : {}),
+        }}
+      />
 
       <Screen
         scroll
