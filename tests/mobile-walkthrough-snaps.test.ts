@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { formatSnapOffset, snapNeedsFrame } from "../apps/mobile/src/api/walkthrough-snap-rules";
+import {
+  formatSnapOffset,
+  recordingFailedMessage,
+  snapNeedsFrame,
+} from "../apps/mobile/src/api/walkthrough-snap-rules";
 
 /*
  * Jon, 2026-09-29: "when I do a walkthrough the photos that I snap do not save
@@ -82,6 +86,35 @@ describe("the recorder", () => {
     const src = read(SCREEN);
     expect(src).toMatch(/const rail = !siteVideo && Math\.min\(winWidth, winHeight\) >= 600/);
     expect(src).toContain("styles.rightRail");
+  });
+});
+
+/*
+ * Aj, 2026-12-25: an iPhone walk ended on "CameraUnmountedException ...
+ * CameraVideoRecording.swift:131" with three photos snapped, and nothing saved.
+ */
+describe("a recording that fails", () => {
+  it("says what happened in words, and what was kept", () => {
+    expect(recordingFailedMessage(0)).toContain("Tap Record to try again");
+    expect(recordingFailedMessage(1)).toContain("Your photo was kept");
+    expect(recordingFailedMessage(3)).toContain("Your 3 photos were kept");
+  });
+
+  it("never shows the camera's own exception, and keeps the stills", () => {
+    const src = read(SCREEN);
+    const start = src.slice(
+      src.indexOf("  async function start("),
+      src.indexOf("  function stop("),
+    );
+    expect(start).not.toContain("setError(e instanceof Error");
+    expect(start).toMatch(/catch \(e\)[\s\S]*await recordingFailed\(\)/);
+    expect(start).toContain("queueStrandedSnaps(");
+  });
+
+  it("keeps nothing when the walk was being discarded", () => {
+    const src = read(SCREEN);
+    const failed = src.slice(src.indexOf("  async function recordingFailed("));
+    expect(failed).toContain("!discarded && projectId && user");
   });
 });
 

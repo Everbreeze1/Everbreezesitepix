@@ -33,8 +33,10 @@ import {
   extractSnapFrames,
   missingFramesNotice,
   newWalkthroughSnap,
+  queueStrandedSnaps,
   queueWalkthroughSnaps,
   readVideoDuration,
+  recordingFailedMessage,
   type WalkthroughSnap,
 } from "@/api/walkthrough-snaps";
 import { PinchZoomLayer } from "@/components/capture/PinchZoomLayer";
@@ -458,12 +460,7 @@ export default function WalkthroughRecordScreen() {
       }
 
       if (!recording?.uri) {
-        if (left.current) leaveCaptureNotice("The video did not save. Try recording it again.");
-        if (mounted.current) {
-          setStage("idle");
-          setError("The recording did not save");
-        }
-        finishExit();
+        await recordingFailed();
         return;
       }
 
@@ -481,14 +478,50 @@ export default function WalkthroughRecordScreen() {
       if (thisTake) void saveWalkthrough(recording.uri, durationSeconds, thisTake, snaps);
       finishExit();
     } catch (e) {
-      // Already back on the camera: say it there, where it can be seen.
-      if (left.current) leaveCaptureNotice("The video did not save. Try recording it again.");
-      if (mounted.current) {
-        setStage("idle");
-        setError(e instanceof Error ? e.message : "Recording failed");
-      }
-      finishExit();
+      console.warn("Recording failed", e);
+      await recordingFailed();
     }
+  }
+
+  /**
+   * The recording gave no video. The walkthrough made at Record has nothing to
+   * hold, so it goes, and the photos already snapped are kept as project photos
+   * instead of being lost with the video. Unless it was being thrown away
+   * anyway, in which case there is nothing to keep and nothing to say.
+   */
+  async function recordingFailed() {
+    const discarded = discarding.current;
+    discarding.current = false;
+    const thisTake = take.current;
+    const snaps = shotsRef.current;
+    take.current = null;
+    shotsRef.current = [];
+
+    if (thisTake) {
+      void thisTake.session.then((id) => (id ? deleteWalkthrough(id) : undefined)).catch(() => {});
+    }
+
+    let kept = 0;
+    if (!discarded && projectId && user) {
+      kept = await queueStrandedSnaps({
+        userId: user.id,
+        projectId,
+        snaps,
+        deviceCoords,
+        projectCoords: projectCoords(project ?? null),
+      });
+      if (kept > 0) requestSync();
+    }
+
+    // Already back on the camera, or on the way out: say it there.
+    const message = recordingFailedMessage(kept);
+    if (!discarded && (left.current || pendingExit.current)) leaveCaptureNotice(message);
+    if (mounted.current) {
+      setShots([]);
+      setStage("idle");
+      if (!discarded) setError(message);
+    }
+    finishExit();
   }
 
   function stop() {
