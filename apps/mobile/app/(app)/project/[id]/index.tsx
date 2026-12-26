@@ -43,6 +43,7 @@ import {
   X,
 } from "@/ui/icons";
 import { router, Stack, useLocalSearchParams } from "expo-router";
+import { FIELD_APP, fieldProjectTabs } from "@/lib/field-app";
 import { goBack } from "@/lib/navigation";
 import { useInfiniteQuery, useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import {
@@ -192,7 +193,9 @@ const ALL_TAB_DEFS: ProjectTab<DetailTab>[] = [
 ];
 
 // Workflows are hidden product-wide (`SHOW_WORKFLOWS`); the data stays.
-const TAB_DEFS = ALL_TAB_DEFS.filter((tab) => SHOW_WORKFLOWS || tab.id !== "workflows");
+const TAB_DEFS = fieldProjectTabs(
+  ALL_TAB_DEFS.filter((tab) => SHOW_WORKFLOWS || tab.id !== "workflows"),
+);
 
 const LINKED_TABS: Record<LinkedTab, (id: string) => void> = {
   documents: (id) => router.push(`/project/${id}/documents`),
@@ -866,27 +869,29 @@ export default function ProjectDetailScreen() {
                           right end of the hero, where the thumb already is on
                           a phone and where a tablet's right hand rests.
                         */}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Create"
-                          accessibilityHint="AI summary, reports, templates or a blank page for this job"
-                          onPress={() => setCreateOpen(true)}
-                          style={({ pressed }) => ({
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: spacing.xs,
-                            height: HIT_TARGET,
-                            paddingHorizontal: spacing.lg,
-                            borderRadius: radius.pill,
-                            backgroundColor: theme.colors.primary,
-                            opacity: pressed ? 0.8 : 1,
-                          })}
-                        >
-                          <Sparkles size={18} strokeWidth={2.25} color="#ffffff" />
-                          <UIText variant="bodyStrong" style={{ color: "#ffffff" }}>
-                            Create
-                          </UIText>
-                        </Pressable>
+                        {!FIELD_APP ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Create"
+                            accessibilityHint="AI summary, reports, templates or a blank page for this job"
+                            onPress={() => setCreateOpen(true)}
+                            style={({ pressed }) => ({
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: spacing.xs,
+                              height: HIT_TARGET,
+                              paddingHorizontal: spacing.lg,
+                              borderRadius: radius.pill,
+                              backgroundColor: theme.colors.primary,
+                              opacity: pressed ? 0.8 : 1,
+                            })}
+                          >
+                            <Sparkles size={18} strokeWidth={2.25} color="#ffffff" />
+                            <UIText variant="bodyStrong" style={{ color: "#ffffff" }}>
+                              Create
+                            </UIText>
+                          </Pressable>
+                        ) : null}
                         {/*
                           A filled amber star for starred, a white outline for
                           not. Colour alone would not carry it on a photograph,
@@ -944,12 +949,14 @@ export default function ProjectDetailScreen() {
                       />
                     ) : null}
                     <View style={{ flex: 1, flexDirection: "row" }}>
-                      <ProjectBlueprint
-                        compact
-                        projectId={String(id)}
-                        projectName={project?.name ?? ""}
-                        projectAddress={address}
-                      />
+                      {!FIELD_APP ? (
+                        <ProjectBlueprint
+                          compact
+                          projectId={String(id)}
+                          projectName={project?.name ?? ""}
+                          projectAddress={address}
+                        />
+                      ) : null}
                     </View>
                     <ProjectCrew compact projectId={String(id)} />
                   </View>
@@ -1164,7 +1171,7 @@ export default function ProjectDetailScreen() {
                       anywhere else makes it a report somebody has to go and
                       find, which is the exact thing it exists not to be.
                     */}
-                    {showPhotos ? (
+                    {showPhotos && !FIELD_APP ? (
                       <DailyLogCard projectId={String(id)} pending={queued > 0} />
                     ) : null}
                   </View>
@@ -1438,12 +1445,20 @@ export default function ProjectDetailScreen() {
             icon: Archive,
             onPress: () => void patchProject("archived", archivePatch(!project?.archived)),
           },
-          { label: "File under a group", icon: FolderPlus, onPress: () => setGroupOpen(true) },
-          {
-            label: "Merge into another project",
-            icon: GitMerge,
-            onPress: () => setMergeOpen(true),
-          },
+          ...(FIELD_APP
+            ? []
+            : [
+                {
+                  label: "File under a group",
+                  icon: FolderPlus,
+                  onPress: () => setGroupOpen(true),
+                },
+                {
+                  label: "Merge into another project",
+                  icon: GitMerge,
+                  onPress: () => setMergeOpen(true),
+                },
+              ]),
           ...(mapsUrl
             ? [
                 {

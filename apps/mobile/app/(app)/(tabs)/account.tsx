@@ -36,6 +36,7 @@ import { pushStatusLabel } from "@/api/push-view";
 import { usePush } from "@/push/use-push";
 import { api, webAppLink } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { FIELD_APP } from "@/lib/field-app";
 import { useAccountOwner, usePlatformAdmin } from "@/lib/use-access";
 import { useQueue } from "@/offline/use-queue";
 import { useTabBack } from "@/lib/navigation";
@@ -337,65 +338,67 @@ export default function AccountScreen() {
             </ListGroup>
           </View>
         </View>
-        <View style={{ gap: spacing.md }}>
-          <SectionHeader title="Workspace" />
-          <View style={{ paddingHorizontal: spacing.lg }}>
-            <ListGroup>
-              <ListRow
-                icon={Users}
-                title="Team"
-                subtitle="Invite people, set roles"
-                onPress={() => router.push("/team")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={UserPlus}
-                title="Collaborators"
-                subtitle="Outside firms, scoped to named jobs"
-                onPress={() => router.push("/collaborators")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={Palette}
-                title="Company"
-                subtitle="Logo, watermark, contact details, storage"
-                onPress={() => router.push("/settings/company")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={Building2}
-                title="Workspace settings"
-                subtitle="Business profile, labels"
-                onPress={() => router.push("/workspace")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={Star}
-                title="Review links"
-                subtitle="Ask clients for a review on shared reports"
-                onPress={() => router.push("/settings/review-links")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={LayoutTemplate}
-                title="Templates"
-                subtitle="The checklists your crews start from"
-                onPress={() => router.push("/templates")}
-              />
-              {isOwner ? (
-                <>
-                  <RowDivider />
-                  <ListRow
-                    icon={Sparkles}
-                    title="Portfolio"
-                    subtitle="Your public mini-site of finished work"
-                    onPress={() => router.push("/portfolio")}
-                  />
-                </>
-              ) : null}
-            </ListGroup>
+        {!FIELD_APP ? (
+          <View style={{ gap: spacing.md }}>
+            <SectionHeader title="Workspace" />
+            <View style={{ paddingHorizontal: spacing.lg }}>
+              <ListGroup>
+                <ListRow
+                  icon={Users}
+                  title="Team"
+                  subtitle="Invite people, set roles"
+                  onPress={() => router.push("/team")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={UserPlus}
+                  title="Collaborators"
+                  subtitle="Outside firms, scoped to named jobs"
+                  onPress={() => router.push("/collaborators")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={Palette}
+                  title="Company"
+                  subtitle="Logo, watermark, contact details, storage"
+                  onPress={() => router.push("/settings/company")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={Building2}
+                  title="Workspace settings"
+                  subtitle="Business profile, labels"
+                  onPress={() => router.push("/workspace")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={Star}
+                  title="Review links"
+                  subtitle="Ask clients for a review on shared reports"
+                  onPress={() => router.push("/settings/review-links")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={LayoutTemplate}
+                  title="Templates"
+                  subtitle="The checklists your crews start from"
+                  onPress={() => router.push("/templates")}
+                />
+                {isOwner ? (
+                  <>
+                    <RowDivider />
+                    <ListRow
+                      icon={Sparkles}
+                      title="Portfolio"
+                      subtitle="Your public mini-site of finished work"
+                      onPress={() => router.push("/portfolio")}
+                    />
+                  </>
+                ) : null}
+              </ListGroup>
+            </View>
           </View>
-        </View>
+        ) : null}
         {/*
           The owner's, or somebody's with no team yet (they will own the one
           they start). An invited member is never shown what the workspace
@@ -418,7 +421,7 @@ export default function AccountScreen() {
           </View>
         ) : null}
         <View style={{ gap: spacing.md }}>
-          {isAdmin ? (
+          {isAdmin && !FIELD_APP ? (
             <>
               <SectionHeader title="Everlumen staff" />
               <View style={{ paddingHorizontal: spacing.lg }}>

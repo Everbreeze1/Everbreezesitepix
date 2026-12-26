@@ -37,6 +37,7 @@ import { FloatingMenuButton } from "@/components/AppMenu";
 import { BrandMark } from "@/components/BrandMark";
 import { QueueBanner } from "@/components/QueueBanner";
 import { useAuth } from "@/lib/auth";
+import { FIELD_APP } from "@/lib/field-app";
 import { useQuickCapture } from "@/lib/use-quick-capture";
 import { useQueue } from "@/offline/use-queue";
 import { radius, spacing, useLayout, useRightRail, useTheme } from "@/theme";
@@ -519,13 +520,18 @@ export default function HomeScreen() {
           "Needs attention" draws below. The mockup has "Reports due" there,
           and nothing in the data has a due date for a report, so this is the
           closest thing that does.
+
+          The field app keeps the first row only: active projects and photos
+          today. The other four are office numbers.
         */}
         <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
-          {chunk(statTiles, layout.spread ? 3 : 2).map((row, index) => (
-            <View key={index} style={{ flexDirection: "row", gap: spacing.md }}>
-              {row}
-            </View>
-          ))}
+          {chunk(FIELD_APP ? statTiles.slice(0, 2) : statTiles, layout.spread ? 3 : 2).map(
+            (row, index) => (
+              <View key={index} style={{ flexDirection: "row", gap: spacing.md }}>
+                {row}
+              </View>
+            ),
+          )}
         </View>
 
         {/*
