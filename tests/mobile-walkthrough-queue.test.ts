@@ -176,10 +176,7 @@ describe("a queued walkthrough", () => {
     // The walkthrough it made is on the row, so the retry reuses it.
     expect((await storedPayload()).sessionId).toBe("wt-1");
 
-    await outbox.markFailed(
-      (await outbox.listRows()).find((r) => r.id === VIDEO_ROW)!,
-      "x",
-    );
+    await outbox.markFailed((await outbox.listRows()).find((r) => r.id === VIDEO_ROW)!, "x");
     db.prepare("UPDATE outbox SET next_attempt = 0").run();
     await runner.runWalkthroughVideo(await claimVideo(), steps);
 
@@ -326,7 +323,8 @@ describe("a walk's snaps on the way up", () => {
 
   function stateOf(id: string) {
     return db.prepare("SELECT state, attempts FROM outbox WHERE id = ?").get(id) as
-      { state: string; attempts: number } | undefined;
+      | { state: string; attempts: number }
+      | undefined;
   }
 
   it("sends the snaps before the video, which is queued first", async () => {
@@ -410,11 +408,7 @@ describe("a walk's snaps on the way up", () => {
 
       // Linked when the video row makes the walkthrough: due again at once.
       await queueSnap("snap-1", "");
-      await outbox.deferRow(
-        (await outbox.listRows()).find((r) => r.id === "snap-1")!,
-        60_000,
-        "x",
-      );
+      await outbox.deferRow((await outbox.listRows()).find((r) => r.id === "snap-1")!, 60_000, "x");
       await runner.linkQueuedSnaps(VIDEO_ROW, "wt-1");
       const snap = db
         .prepare("SELECT next_attempt, payload FROM outbox WHERE id = 'snap-1'")
