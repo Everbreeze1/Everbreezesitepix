@@ -10,6 +10,7 @@ import {
   deferRow,
   markDone,
   markFailed,
+  nextDueAt,
   recoverInterrupted,
   sweepOrphanedMedia,
   type OutboxCounts,
@@ -33,20 +34,50 @@ let online = true;
 let started = false;
 /** Set when a trigger fires mid-drain, so the loop runs again rather than racing. */
 let rerun = false;
-/** The one wake-up for a deferred row; a later deferral never stacks a second. */
+/** The one wake-up for a row that is waiting; a later one never stacks a second. */
 let deferredWake: ReturnType<typeof setTimeout> | null = null;
+/** When `deferredWake` fires (ms since epoch). */
+let deferredWakeAt = 0;
+
+/** The soonest a wake-up for a row in backoff runs again, so a pass never spins. */
+const MIN_WAKE_MS = 1_000;
 
 /*
  * The queue has no timer of its own (see `startSync`), so a row that asked to
  * wait would otherwise sit until the next reconnect or app foreground. This
  * is the one exception: a wake-up for work that is known to be due, not a poll.
+ * An earlier wake-up replaces a later one; a later one is left for the first.
  */
 function wakeAfter(delayMs: number) {
-  if (deferredWake) return;
-  deferredWake = setTimeout(() => {
-    deferredWake = null;
-    requestSync();
-  }, delayMs);
+  const at = Date.now() + Math.max(0, delayMs);
+  if (deferredWake) {
+    if (deferredWakeAt <= at) return;
+    clearTimeout(deferredWake);
+  }
+  deferredWakeAt = at;
+  deferredWake = setTimeout(
+    () => {
+      deferredWake = null;
+      requestSync();
+    },
+    Math.max(0, delayMs),
+  );
+}
+
+/*
+ * Wake again when the next row's backoff ends.
+ *
+ * A failed send used to wait for the next reconnect or app foreground, however
+ * short its backoff: a walkthrough's snaps that failed once on a weak signal
+ * sat on the phone, with the app open and the signal back, until the person
+ * left the app and came back to it. Only while online: offline, a wake-up
+ * would find nothing it can send, and regaining the network wakes it anyway.
+ */
+async function wakeForBackoff(): Promise<void> {
+  if (!online) return;
+  const due = await nextDueAt().catch(() => null);
+  if (due === null) return;
+  wakeAfter(Math.max(MIN_WAKE_MS, due - Date.now()));
 }
 
 export function subscribeToQueue(listener: Listener): () => void {
@@ -161,6 +192,7 @@ async function drain(): Promise<void> {
   } finally {
     draining = false;
     await publish();
+    await wakeForBackoff();
   }
 }
 
@@ -174,7 +206,9 @@ export function requestSync(): void {
  *
  * There is no timer here. A queue that wakes on a schedule spends battery
  * discovering that the phone is still in a basement; these are the four events
- * after which the answer might actually have changed.
+ * after which the answer might actually have changed. The one wake-up the
+ * drain sets itself is for a row whose wait or backoff ends while online
+ * (`wakeAfter`), which is work known to be due rather than a poll.
  */
 export async function startSync(): Promise<void> {
   if (started) return;

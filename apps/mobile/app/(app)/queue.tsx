@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FlatList, View } from "react-native";
 import { Image } from "expo-image";
 import { relativeTime } from "@everlumen/shared";
-import { discard, listRows, retryFailed, type OutboxRow } from "@/offline/outbox";
+import { discard, listRows, retryFailed, retryNow, type OutboxRow } from "@/offline/outbox";
 import { refreshQueue, requestSync } from "@/offline/sync";
 import { useQueue } from "@/offline/use-queue";
 import { radius, spacing, useLayout, useTheme } from "@/theme";
@@ -61,6 +61,18 @@ export default function QueueScreen() {
     await load();
   }
 
+  /*
+   * Everything waiting out a retry goes on the next pass. Without it a row
+   * that failed once on a weak signal waited for its backoff, or for the app
+   * to be left and reopened, however good the signal had become since.
+   */
+  async function onRetryNow() {
+    await retryNow(rows.filter((row) => row.state === "pending").map((row) => row.id));
+    await refreshQueue();
+    requestSync();
+    await load();
+  }
+
   async function onDiscard(id: string) {
     await discard(id);
     await refreshQueue();
@@ -82,6 +94,14 @@ export default function QueueScreen() {
               icon={RefreshCw}
               fullWidth
               onPress={() => void onRetryAll()}
+            />
+          ) : counts.pending > 0 ? (
+            <Button
+              label="Retry now"
+              icon={RefreshCw}
+              variant="outline"
+              fullWidth
+              onPress={() => void onRetryNow()}
             />
           ) : null
         }
@@ -141,6 +161,13 @@ export default function QueueScreen() {
                     // person the only clue they have and support the only clue
                     // they will get.
                     <Text variant="caption" tone="destructive" numberOfLines={3}>
+                      {item.last_error}
+                    </Text>
+                  ) : item.state === "pending" && item.last_error ? (
+                    // Why a waiting row is waiting: the last try's error, or
+                    // what it waits for ("Waiting for the walkthrough to be
+                    // created").
+                    <Text variant="caption" tone="muted" numberOfLines={2}>
                       {item.last_error}
                     </Text>
                   ) : null}

@@ -176,7 +176,10 @@ describe("a queued walkthrough", () => {
     // The walkthrough it made is on the row, so the retry reuses it.
     expect((await storedPayload()).sessionId).toBe("wt-1");
 
-    await outbox.markFailed((await outbox.listRows()).find((r) => r.id === VIDEO_ROW)!, "x");
+    await outbox.markFailed(
+      (await outbox.listRows()).find((r) => r.id === VIDEO_ROW)!,
+      "x",
+    );
     db.prepare("UPDATE outbox SET next_attempt = 0").run();
     await runner.runWalkthroughVideo(await claimVideo(), steps);
 
@@ -187,8 +190,10 @@ describe("a queued walkthrough", () => {
 
   it("waits for the walk's snaps before writing the report", async () => {
     await queueVideo();
-    // Queued with no signal: no walkthrough id yet, only the video's row.
+    // Queued with no signal: no walkthrough id yet, only the video's row. It
+    // is waiting out a retry, so the video does not hold back for it.
     await queueSnap("snap-1", "");
+    db.prepare("UPDATE outbox SET next_attempt = ? WHERE id = 'snap-1'").run(Date.now() + 60_000);
     const { steps, calls } = fakeSteps();
 
     const row = await claimVideo();
@@ -265,6 +270,213 @@ describe("a queued walkthrough", () => {
   });
 });
 
+/*
+ * Jon, 2026-10-01: "The snaps I take during a walkthrough should be saved
+ * under project photos ... Right now those snaps are waiting to be saved on
+ * the phone itself."
+ *
+ * The video row is queued at Stop, a moment before its snaps, and the queue
+ * went oldest first: every snap waited out the whole video upload, the finish
+ * and the transcription. A video that failed parked the project for the pass,
+ * so the snaps behind it were never tried, and on the next pass the video was
+ * first again. A snap waiting for its walkthrough to be made threw an ordinary
+ * failure, spending its tries until it gave up.
+ *
+ * `drainPass` is the drain's loop (offline/sync.ts) over the real queue, with
+ * the snap handler's waiting rule and the real walkthrough runner.
+ */
+describe("a walk's snaps on the way up", () => {
+  type Row = Awaited<ReturnType<Outbox["claimNext"]>> & object;
+
+  async function drainPass(handle: (row: Row) => Promise<void>, limit = 50) {
+    const parked: string[] = [];
+    const order: string[] = [];
+    for (let i = 0; i < limit; i += 1) {
+      const row = await outbox.claimNext(parked);
+      if (!row) break;
+      order.push(row.id);
+      try {
+        await handle(row);
+        await outbox.markDone(row);
+      } catch (error) {
+        if (error instanceof outbox.DeferredError) {
+          await outbox.deferRow(row, error.delayMs, error.message);
+          continue;
+        }
+        await outbox.markFailed(row, error instanceof Error ? error.message : "failed");
+        parked.push(row.project_id ?? "");
+      }
+    }
+    return order;
+  }
+
+  function handlerWith(steps: ReturnType<typeof fakeSteps>["steps"], calls: string[]) {
+    return async (row: Row) => {
+      if (row.kind === "walkthrough_video") {
+        await runner.runWalkthroughVideo(row, steps);
+        return;
+      }
+      // The `walkthrough_photo` handler's rule, then the upload.
+      const target = await runner.snapWalkthroughTarget(JSON.parse(row.payload));
+      if ("lost" in target) throw new Error(target.lost);
+      if ("waitMs" in target) throw new outbox.DeferredError(target.reason, target.waitMs);
+      calls.push(`snap:${row.id}:${target.walkthroughId}`);
+    };
+  }
+
+  function stateOf(id: string) {
+    return db.prepare("SELECT state, attempts FROM outbox WHERE id = ?").get(id) as
+      { state: string; attempts: number } | undefined;
+  }
+
+  it("sends the snaps before the video, which is queued first", async () => {
+    await queueVideo("wt-1");
+    await queueSnap("snap-1", "wt-1");
+    await queueSnap("snap-2", "wt-1");
+    const { steps, calls } = fakeSteps();
+
+    await drainPass(handlerWith(steps, calls));
+
+    const firstUpload = calls.findIndex((c) => c.startsWith("upload:"));
+    expect(calls.indexOf("snap:snap-1:wt-1")).toBeGreaterThan(-1);
+    expect(calls.indexOf("snap:snap-1:wt-1")).toBeLessThan(firstUpload);
+    expect(calls.indexOf("snap:snap-2:wt-1")).toBeLessThan(firstUpload);
+    // And the report, written after them, has them.
+    expect(calls.indexOf("report")).toBeGreaterThan(calls.indexOf("snap:snap-2:wt-1"));
+    expect(await outbox.listRows()).toEqual([]);
+  });
+
+  it("does not keep the snaps on the phone while the video keeps failing", async () => {
+    await queueVideo("wt-1");
+    await queueSnap("snap-1", "wt-1");
+    await queueSnap("snap-2", "wt-1");
+    const { steps, calls } = fakeSteps({
+      uploadVideo: vi.fn(async () => {
+        throw new Error("Video upload failed (413)");
+      }),
+    });
+
+    await drainPass(handlerWith(steps, calls));
+
+    // The snaps landed; only the video is left, waiting out its retry.
+    expect(calls).toContain("snap:snap-1:wt-1");
+    expect(calls).toContain("snap:snap-2:wt-1");
+    expect(stateOf("snap-1")).toBeUndefined();
+    expect(stateOf("snap-2")).toBeUndefined();
+    expect(stateOf(VIDEO_ROW)).toEqual({ state: "pending", attempts: 1 });
+  });
+
+  it("waits for a walkthrough made later without spending a try, then goes first", async () => {
+    // Recorded with no signal: the snaps know only the video's row.
+    await queueVideo(null);
+    await queueSnap("snap-1", "");
+    await queueSnap("snap-2", "");
+    const { steps, calls } = fakeSteps();
+
+    const order = await drainPass(handlerWith(steps, calls));
+
+    expect(calls[0]).toBe("create:2026-10-01T09:00:00.000Z");
+    const firstUpload = calls.findIndex((c) => c.startsWith("upload:"));
+    expect(calls.indexOf("snap:snap-1:wt-1")).toBeGreaterThan(0);
+    expect(calls.indexOf("snap:snap-1:wt-1")).toBeLessThan(firstUpload);
+    expect(calls.indexOf("snap:snap-2:wt-1")).toBeLessThan(firstUpload);
+    expect(calls).toContain("clientReport");
+    // Each snap was looked at once before its walkthrough existed, and that
+    // look was a wait, not a failure: nothing failed, nothing was parked.
+    expect(order.filter((id) => id === "snap-1")).toHaveLength(2);
+    expect(await outbox.listRows()).toEqual([]);
+  });
+
+  it("waits as long as the video row is held, not a try at a time", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-01T09:10:00Z"));
+    try {
+      await outbox.enqueue({
+        id: VIDEO_ROW,
+        kind: "walkthrough_video",
+        projectId: "p1",
+        localUri: "file:///app/documents/outbox/video-row.mp4",
+        payload: basePayload(null),
+        holdUntil: Date.now() + 120_000,
+      });
+      const target = await runner.snapWalkthroughTarget({
+        walkthroughId: "",
+        videoRowId: VIDEO_ROW,
+      });
+      expect(target).toEqual({
+        waitMs: 120_000,
+        reason: "Waiting for the walkthrough to be created",
+      });
+
+      // Linked when the video row makes the walkthrough: due again at once.
+      await queueSnap("snap-1", "");
+      await outbox.deferRow(
+        (await outbox.listRows()).find((r) => r.id === "snap-1")!,
+        60_000,
+        "x",
+      );
+      await runner.linkQueuedSnaps(VIDEO_ROW, "wt-1");
+      const snap = db
+        .prepare("SELECT next_attempt, payload FROM outbox WHERE id = 'snap-1'")
+        .get() as {
+        next_attempt: number;
+        payload: string;
+      };
+      expect(snap.next_attempt).toBe(0);
+      expect(JSON.parse(snap.payload).walkthroughId).toBe("wt-1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives up on a snap whose walkthrough was thrown away, rather than waiting forever", async () => {
+    expect(await runner.snapWalkthroughTarget({ walkthroughId: "", videoRowId: "gone" })).toEqual({
+      lost: expect.stringContaining("discarded"),
+    });
+    expect(await runner.snapWalkthroughTarget({ walkthroughId: "wt-9" })).toEqual({
+      walkthroughId: "wt-9",
+    });
+  });
+
+  it("puts small rows ahead of any video in the queue", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-10-01T09:00:00Z"));
+      await outbox.enqueue({
+        id: "site-video",
+        kind: "video_upload",
+        projectId: "p1",
+        payload: {},
+      });
+      vi.setSystemTime(new Date("2026-10-01T09:01:00Z"));
+      await outbox.enqueue({ id: "photo", kind: "photo_upload", projectId: "p1", payload: {} });
+      expect((await outbox.claimNext())?.id).toBe("photo");
+      expect((await outbox.claimNext())?.id).toBe("site-video");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Retry now sends waiting rows at once and puts given-up ones back", async () => {
+    await queueSnap("snap-1", "wt-1");
+    await queueSnap("snap-2", "wt-1");
+    db.prepare("UPDATE outbox SET next_attempt = ?, attempts = 2 WHERE id = 'snap-1'").run(
+      Date.now() + 600_000,
+    );
+    db.prepare("UPDATE outbox SET state = 'failed', attempts = 8 WHERE id = 'snap-2'").run();
+
+    expect(await outbox.retryNow(["snap-1", "snap-2"])).toBe(2);
+    const rows = db
+      .prepare("SELECT id, state, attempts, next_attempt FROM outbox ORDER BY id")
+      .all();
+    expect(rows).toEqual([
+      { id: "snap-1", state: "pending", attempts: 2, next_attempt: 0 },
+      { id: "snap-2", state: "pending", attempts: 0, next_attempt: 0 },
+    ]);
+    expect(await outbox.nextDueAt()).toBe(0);
+  });
+});
+
 describe("the drain", () => {
   it("puts a deferred row back without counting an attempt or parking its project", () => {
     const sync = read("apps/mobile/src/offline/sync.ts");
@@ -282,8 +494,10 @@ describe("the drain", () => {
     const handlers = read("apps/mobile/src/offline/handlers.ts");
     expect(handlers).toContain("walkthrough_video: async (row)");
     expect(handlers).toContain("runWalkthroughVideo(row, walkthroughSteps)");
-    // A snap queued before its walkthrough existed finds it through the video row.
-    expect(handlers).toContain("queuedWalkthroughId(payload.videoRowId)");
+    // A snap queued before its walkthrough existed finds it through the video row,
+    // and waits for it without spending a try.
+    expect(handlers).toContain("snapWalkthroughTarget(payload)");
+    expect(handlers).toContain("throw new DeferredError(target.reason, target.waitMs)");
   });
 
   it("gives transcription longer than the usual AI timeout", () => {

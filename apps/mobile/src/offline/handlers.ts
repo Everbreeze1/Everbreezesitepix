@@ -28,11 +28,11 @@ import {
 } from "@/api/tasks";
 import { applyPhasePatch, applyWorkflowItemPatch } from "@/api/workflows";
 import { isCompletionRefusal, type TaskStatus } from "@/api/task-status";
-import type { OutboxKind, OutboxRow } from "./outbox";
+import { DeferredError, type OutboxKind, type OutboxRow } from "./outbox";
 import { completeSessionPhoto } from "./capture-session";
 import {
-  queuedWalkthroughId,
   runWalkthroughVideo,
+  snapWalkthroughTarget,
   type WalkthroughVideoSteps,
 } from "./walkthrough-video";
 
@@ -456,11 +456,15 @@ const handlers: Record<OutboxKind, Handler> = {
       throw new PermanentError("Queued walkthrough photo has no file on this device");
     }
 
-    const walkthroughId =
-      payload.walkthroughId ||
-      (payload.videoRowId ? await queuedWalkthroughId(payload.videoRowId) : null);
-    // Its walkthrough is queued ahead of it; an ordinary retry finds it made.
-    if (!walkthroughId) throw new Error("Waiting for the walkthrough to be created");
+    /*
+     * A snap queued with no signal waits for its video row to make the
+     * walkthrough. A wait, not a failure: deferred, so it spends none of its
+     * tries and does not park the project (see `snapWalkthroughTarget`).
+     */
+    const target = await snapWalkthroughTarget(payload);
+    if ("lost" in target) throw new PermanentError(target.lost);
+    if ("waitMs" in target) throw new DeferredError(target.reason, target.waitMs);
+    const walkthroughId = target.walkthroughId;
 
     await saveWalkthroughPhoto({
       userId: payload.userId,

@@ -49,7 +49,7 @@ import {
 
 const MODEL = "google/gemini-2.5-flash";
 /**
- * The container name Gemini's `input_audio` wants, from a browser mime type.
+ * The container name `transcribeAudioTimed` takes, from a browser mime type.
  *
  * The walkthrough recorder's own audio sidecar is WAV (encodePcmWav), which is
  * the clean path; the video-fallback is webm. Anything unexpected is sent as

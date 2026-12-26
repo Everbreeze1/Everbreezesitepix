@@ -46,7 +46,7 @@ export const transcribeVoiceNoteInputSchema = z.object({
 export type TranscribeVoiceNoteInput = z.infer<typeof transcribeVoiceNoteInputSchema>;
 
 /**
- * The container name `input_audio` wants, for a clip that is not an MP4 (an
+ * The container name `transcribeAudio` takes, for a clip that is not an MP4 (an
  * MP4's AAC track is sent as "aac"). Null for anything the model cannot read,
  * so it is refused here rather than coming back as an empty transcript.
  */

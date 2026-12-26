@@ -66,14 +66,16 @@ export function QueueBanner() {
         <Text variant="bodyStrong" style={{ color: ink }}>
           {hasFailures
             ? `${failed} change${failed === 1 ? "" : "s"} need attention`
-            : `${waiting} change${waiting === 1 ? "" : "s"} waiting to send`}
+            : `${waiting} change${waiting === 1 ? "" : "s"} ${sending > 0 ? "uploading" : "waiting to send"}`}
         </Text>
         <Text variant="caption" style={{ color: ink, opacity: 0.85 }}>
           {hasFailures && waiting > 0
             ? `${waiting} still queued. Tap to review.`
             : hasFailures
               ? "Tap to retry or discard."
-              : "Saved on this phone. They will send when you have signal."}
+              : sending > 0
+                ? "Uploading now. Tap to see each one."
+                : "Kept on this phone until they send. Tap to retry now."}
         </Text>
       </View>
 

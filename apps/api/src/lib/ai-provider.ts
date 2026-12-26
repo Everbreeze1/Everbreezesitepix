@@ -33,9 +33,25 @@ export function chatEndpoint(_preferredModel?: string) {
   };
 }
 
-// Audio is transcribed through the ordinary chat endpoint as an `input_audio`
-// part (see transcribeAudio in domains/ai/service.ts). Gemini has no separate
-// transcription endpoint, so there is none to export here.
+const GEMINI_GENERATE = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_FLASH_MODEL}:generateContent`;
+
+/**
+ * Gemini's own endpoint, for audio.
+ *
+ * The OpenAI-compatible endpoint above takes `input_audio` only as wav or mp3.
+ * A phone's recording is AAC, and it answered every one of them with
+ * `400 Invalid audio format "aac"` (2026-12-26), so no walkthrough or voice
+ * note from the app was ever transcribed. The native endpoint takes AAC.
+ */
+export function audioEndpoint() {
+  return {
+    url: GEMINI_GENERATE,
+    headers: {
+      "x-goog-api-key": requireGeminiKey(),
+      "Content-Type": "application/json",
+    },
+  };
+}
 
 export function isUsingCustomGemini() {
   return !!process.env.GEMINI_API_KEY;
