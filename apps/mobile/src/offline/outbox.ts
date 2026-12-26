@@ -223,12 +223,26 @@ export async function discardUnsent(id: string): Promise<boolean> {
 }
 
 /**
+ * Kinds that carry a whole video: tens of megabytes, minutes on a site uplink.
+ *
+ * They go after everything small that is due. A walkthrough's snaps are queued
+ * a moment after its video, and sent oldest first they waited behind the
+ * entire upload, the finish and the transcription; a video that kept failing
+ * kept them on the phone for hours (Jon, 2026-10-01: the snaps "are waiting to
+ * be saved on the phone itself").
+ */
+export const LARGE_KINDS: readonly OutboxKind[] = ["walkthrough_video", "video_upload"];
+
+/**
  * Claim the next row that is due, one per project.
  *
  * Ordering is per project rather than global on purpose. A single stuck upload
  * at the head of one job must not hold back work on another: the person is
  * standing on a different site by then, and a queue that stops entirely because
  * of one bad row reads as "the app is broken".
+ *
+ * Within what is due, small rows go before videos (`LARGE_KINDS`), then oldest
+ * first.
  *
  * The claim flips the row to `sending` in the same statement that selects it,
  * so a second drain pass starting while the first is awaiting the network
@@ -250,9 +264,9 @@ export async function claimNext(
       WHERE state = 'pending'
         AND next_attempt <= ?
         ${exclusion}
-      ORDER BY created_at ASC
+      ORDER BY (kind IN (${LARGE_KINDS.map(() => "?").join(", ")})) ASC, created_at ASC
       LIMIT 1`,
-    [now, ...excluded],
+    [now, ...excluded, ...LARGE_KINDS],
   );
 
   if (!candidate) return null;
@@ -402,6 +416,43 @@ export async function retryFailed(id?: string): Promise<void> {
     `UPDATE outbox SET state = 'pending', attempts = 0, next_attempt = 0, last_error = NULL
       WHERE state = 'failed'`,
   );
+}
+
+/**
+ * Send these rows on the next pass rather than when their backoff ends.
+ *
+ * The walkthrough screen's "Retry now": a row waiting out its backoff is made
+ * due, and one that gave up is put back with its tries reset, as `retryFailed`
+ * does. Rows being sent are left alone.
+ *
+ * @returns how many rows were put back in line.
+ */
+export async function retryNow(ids: readonly string[]): Promise<number> {
+  if (!ids.length) return 0;
+  const db = await getDb();
+  const placeholders = ids.map(() => "?").join(", ");
+  const result = await db.runAsync(
+    `UPDATE outbox
+        SET next_attempt = 0,
+            attempts = CASE WHEN state = 'failed' THEN 0 ELSE attempts END,
+            last_error = CASE WHEN state = 'failed' THEN NULL ELSE last_error END,
+            state = 'pending'
+      WHERE id IN (${placeholders}) AND state IN ('pending', 'failed')`,
+    [...ids],
+  );
+  return result.changes;
+}
+
+/**
+ * When the next waiting row is due (ms since epoch), or null when nothing is
+ * waiting. Rows that gave up are not counted: they wait for the person.
+ */
+export async function nextDueAt(): Promise<number | null> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ due: number | null }>(
+    `SELECT MIN(next_attempt) AS due FROM outbox WHERE state = 'pending'`,
+  );
+  return row?.due ?? null;
 }
 
 /** Drop a row the user has given up on, and the file it was holding. */

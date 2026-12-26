@@ -130,7 +130,7 @@ beforeEach(() => {
       ok: true,
       status: 200,
       json: async () => ({
-        choices: [{ message: { content: " Loose flashing on the north side. " } }],
+        candidates: [{ content: { parts: [{ text: " Loose flashing on the north side. " }] } }],
       }),
       text: async () => "",
     };
@@ -156,10 +156,10 @@ describe("transcribeVoiceNote", () => {
     });
     expect(result).toEqual({ text: "Loose flashing on the north side." });
     expect(calls).toHaveLength(1);
-    const audio = calls[0].body.messages[0].content.find((p: any) => p.type === "input_audio");
-    expect(audio.input_audio.format).toBe("aac");
+    const audio = calls[0].body.contents[0].parts.find((p: any) => p.inlineData);
+    expect(audio.inlineData.mimeType).toBe("audio/aac");
     // ADTS sync word, not the MP4's "ftyp".
-    const sent = Buffer.from(audio.input_audio.data, "base64");
+    const sent = Buffer.from(audio.inlineData.data, "base64");
     expect(sent[0]).toBe(0xff);
     expect(sent[1] & 0xf0).toBe(0xf0);
   });

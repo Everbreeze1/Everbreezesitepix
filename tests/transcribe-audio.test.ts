@@ -1,18 +1,19 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { transcribeAudio } from "../apps/api/src/domains/ai/service";
+import { transcribeAudio, transcribeAudioTimed } from "../apps/api/src/domains/ai/service";
 
 /*
  * How audio is transcribed.
  *
- * The bug this fixes: every walkthrough ever recorded came back with an empty
- * transcript, so a narrated walk was summarised as "silent". The cause was the
- * endpoint - Gemini has no Whisper-style /audio/transcriptions, and the URL the
- * code POSTed to answers nothing (HTTP 000). The fix sends the audio as an
- * `input_audio` part on the ordinary chat endpoint, the way Google documents.
+ * Two bugs live here. First, every walkthrough came back "silent" because the
+ * code POSTed to a Whisper-style endpoint Gemini does not have. Then the audio
+ * went to the OpenAI-compatible chat endpoint as `input_audio`, which takes only
+ * wav and mp3: every phone recording is AAC and was refused with
+ * `400 Invalid audio format "aac"` (production log, 2026-12-26), so no snap on a
+ * walkthrough ever got its caption. Audio now goes to Gemini's native endpoint.
  *
- * The live call is geo-blocked from CI and dev, so these mock fetch and assert
- * the request is built exactly as the working endpoint expects. Getting that
- * shape wrong is the whole failure mode, and it is invisible to a typecheck.
+ * The live call cannot be made from CI, so these mock fetch and assert the
+ * request that is built. Getting that shape wrong is the whole failure mode,
+ * and it is invisible to a typecheck.
  */
 
 const origFetch = globalThis.fetch;
@@ -31,7 +32,7 @@ function mockFetch(responseText: string, ok = true, status = 200) {
     return {
       ok,
       status,
-      json: async () => ({ choices: [{ message: { content: responseText } }] }),
+      json: async () => ({ candidates: [{ content: { parts: [{ text: responseText }] } }] }),
       text: async () => "error body",
     };
   }) as never;
@@ -39,31 +40,76 @@ function mockFetch(responseText: string, ok = true, status = 200) {
 }
 
 describe("transcribeAudio", () => {
-  it("posts to the chat endpoint, not a transcription endpoint", async () => {
+  it("posts to Gemini's native endpoint, with the key in a header", async () => {
     const calls = mockFetch("hello from the site");
     await transcribeAudio("QUJD", "wav");
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain("/chat/completions");
-    expect(calls[0].url).not.toContain("/audio/transcriptions");
+    expect(calls[0].url).toMatch(/\/v1beta\/models\/[\w.-]+:generateContent$/);
+    // The OpenAI-compatible endpoint refuses AAC.
+    expect(calls[0].url).not.toContain("/openai/");
+    expect(calls[0].headers["x-goog-api-key"]).toBe("test-key");
+    expect(calls[0].url).not.toContain("test-key");
   });
 
-  it("sends the audio as an input_audio content part in the documented shape", async () => {
+  it("sends a phone's AAC as inline audio beside the instruction", async () => {
     const calls = mockFetch("transcript");
-    await transcribeAudio("QkFTRTY0", "wav");
-    const parts = calls[0].body.messages[0].content;
-    const audio = parts.find((p: any) => p.type === "input_audio");
-    expect(audio).toBeTruthy();
-    expect(audio.input_audio).toEqual({ data: "QkFTRTY0", format: "wav" });
-    // And a text instruction alongside it, so the model knows to transcribe.
-    const text = parts.find((p: any) => p.type === "text");
-    expect(text.text.toLowerCase()).toContain("transcribe");
+    await transcribeAudio("QkFTRTY0", "aac");
+    const parts = calls[0].body.contents[0].parts;
+    expect(parts.find((p: any) => p.inlineData).inlineData).toEqual({
+      mimeType: "audio/aac",
+      data: "QkFTRTY0",
+    });
+    expect(parts.find((p: any) => p.text).text.toLowerCase()).toContain("transcribe");
   });
 
-  it("passes the format through verbatim", async () => {
+  it("names the browser's format by its mime type", async () => {
     const calls = mockFetch("x");
     await transcribeAudio("QQ", "webm");
-    const audio = calls[0].body.messages[0].content.find((p: any) => p.type === "input_audio");
-    expect(audio.input_audio.format).toBe("webm");
+    const audio = calls[0].body.contents[0].parts.find((p: any) => p.inlineData);
+    expect(audio.inlineData.mimeType).toBe("audio/webm");
+  });
+
+  it("sends a walkthrough's timed transcription the same way", async () => {
+    const calls = mockFetch("[0:02] The flashing is loose.\n[0:06] Replace the boot.");
+    const lines = await transcribeAudioTimed("QQ", "aac", 10);
+    expect(calls[0].url).toContain(":generateContent");
+    expect(calls[0].body.contents[0].parts[1].inlineData.mimeType).toBe("audio/aac");
+    expect(lines).toEqual([
+      { start: 2, text: "The flashing is loose." },
+      { start: 6, text: "Replace the boot." },
+    ]);
+  });
+
+  it("joins the answer's parts and leaves out the model's own thinking", async () => {
+    mockFetch("");
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: "Listening...", thought: true },
+                { text: "Loose " },
+                { text: "boot." },
+              ],
+            },
+          },
+        ],
+      }),
+    })) as never;
+    expect(await transcribeAudio("QQ", "aac")).toBe("Loose boot.");
+  });
+
+  it("treats an answer with no content as no speech", async () => {
+    mockFetch("");
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ candidates: [{ finishReason: "STOP" }] }),
+    })) as never;
+    expect(await transcribeAudio("QQ", "aac")).toBe("");
   });
 
   it("returns the model's text, trimmed", async () => {

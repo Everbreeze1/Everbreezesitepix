@@ -75,6 +75,16 @@ export const SOFT_STEP_TRIES = 3;
 /** How long the report waits before looking again for the walk's photos. */
 export const SNAP_WAIT_MS = 30_000;
 
+/**
+ * The least a snap waits before looking again for its walkthrough, when the
+ * video row that makes it has not run yet. The video row makes the snap due
+ * again itself the moment it has an id (`linkQueuedSnaps`).
+ */
+export const SNAP_LINK_WAIT_MS = 5_000;
+
+/** How long a snap waits while its video row has given up and waits for the person. */
+export const SNAP_ORPHAN_WAIT_MS = 15 * 60_000;
+
 type SnapRowPayload = { walkthroughId?: string | null; videoRowId?: string | null };
 
 function parse<T>(raw: string): T | null {
@@ -86,11 +96,13 @@ function parse<T>(raw: string): T | null {
 }
 
 /**
- * Give this walkthrough's queued snaps the walkthrough's id.
+ * Give this walkthrough's queued snaps the walkthrough's id, and make them due.
  *
  * A walk recorded with no signal has no walkthrough yet when its snaps are
- * queued, so they carry the video row's id instead and wait. Rows being sent
- * are left alone; the only row being sent is this one.
+ * queued, so they carry the video row's id instead and wait. Once linked they
+ * can go at once, ahead of the video, so a snap still waiting out its wait is
+ * made due now. Rows being sent are left alone; the only row being sent is
+ * this one.
  */
 export async function linkQueuedSnaps(videoRowId: string, walkthroughId: string): Promise<number> {
   const db = await getDb();
@@ -101,10 +113,13 @@ export async function linkQueuedSnaps(videoRowId: string, walkthroughId: string)
   for (const row of rows) {
     const payload = parse<SnapRowPayload & Record<string, unknown>>(row.payload);
     if (!payload || payload.videoRowId !== videoRowId || payload.walkthroughId) continue;
-    await db.runAsync(`UPDATE outbox SET payload = ? WHERE id = ?`, [
-      JSON.stringify({ ...payload, walkthroughId }),
-      row.id,
-    ]);
+    await db.runAsync(
+      `UPDATE outbox
+          SET payload = ?,
+              next_attempt = CASE WHEN state = 'pending' THEN 0 ELSE next_attempt END
+        WHERE id = ?`,
+      [JSON.stringify({ ...payload, walkthroughId }), row.id],
+    );
     linked += 1;
   }
   return linked;
@@ -143,6 +158,84 @@ export async function pendingSnapCount(
       (Boolean(walkthroughId) && payload.walkthroughId === walkthroughId)
     );
   }).length;
+}
+
+/**
+ * This walkthrough's snaps that are due to be sent now: not sending, not
+ * waiting out a backoff, not given up. The video waits for these before its
+ * upload, since they are small and the video is not.
+ */
+export async function dueSnapCount(
+  videoRowId: string,
+  walkthroughId: string | null,
+  now = Date.now(),
+): Promise<number> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ payload: string }>(
+    `SELECT payload FROM outbox
+      WHERE kind = 'walkthrough_photo' AND state = 'pending' AND next_attempt <= ?`,
+    [now],
+  );
+  return rows.filter((row) => {
+    const payload = parse<SnapRowPayload>(row.payload);
+    if (!payload) return false;
+    return (
+      payload.videoRowId === videoRowId ||
+      (Boolean(walkthroughId) && payload.walkthroughId === walkthroughId)
+    );
+  }).length;
+}
+
+/** Where a queued snap goes, or why it cannot go yet. */
+export type SnapTarget =
+  | { walkthroughId: string }
+  /** Its walkthrough is still to be made: put the snap back for `delayMs`, no try counted. */
+  | { waitMs: number; reason: string }
+  /** It never will have one. */
+  | { lost: string };
+
+/**
+ * Find the walkthrough a queued snap belongs to.
+ *
+ * A snap queued with no signal waits for its video row to make the
+ * walkthrough. That wait used to be thrown as an ordinary failure: each look
+ * spent one of the snap's tries, parked its whole project for the pass (the
+ * video row with it), and after `MAX_ATTEMPTS` the snap gave up for good while
+ * the walk it waited on was simply queued. It is a wait, so it is deferred:
+ * until the video row's own next try when that is later, and the video row
+ * makes the snap due again the moment it has the id.
+ */
+export async function snapWalkthroughTarget(
+  payload: SnapRowPayload,
+  now = Date.now(),
+): Promise<SnapTarget> {
+  if (payload.walkthroughId) return { walkthroughId: payload.walkthroughId };
+  if (!payload.videoRowId) return { lost: "This walkthrough photo has no walkthrough" };
+
+  const db = await getDb();
+  const video = await db.getFirstAsync<{
+    payload: string;
+    state: string;
+    next_attempt: number;
+  }>(
+    `SELECT payload, state, next_attempt FROM outbox WHERE id = ? AND kind = 'walkthrough_video'`,
+    [payload.videoRowId],
+  );
+  if (!video) return { lost: "The walkthrough this photo was taken on was discarded" };
+
+  const sessionId = parse<WalkthroughVideoPayload>(video.payload)?.sessionId;
+  if (sessionId) return { walkthroughId: sessionId };
+
+  if (video.state === "failed") {
+    return {
+      waitMs: SNAP_ORPHAN_WAIT_MS,
+      reason: "Waiting for the walkthrough recording, which could not be sent",
+    };
+  }
+  return {
+    waitMs: Math.max(SNAP_LINK_WAIT_MS, video.next_attempt - now),
+    reason: "Waiting for the walkthrough to be created",
+  };
 }
 
 function messageOf(error: unknown, fallback: string): string {
@@ -197,6 +290,24 @@ export async function runWalkthroughVideo(
   const walkthroughId = payload.sessionId;
   // Snaps queued before the walkthrough existed can go now.
   await linkQueuedSnaps(row.id, walkthroughId);
+
+  /*
+   * The snaps go first. They are a few hundred kilobytes each and the video is
+   * tens of megabytes: sent after it, they waited out the whole upload and the
+   * transcription, and a video that kept failing kept them on the phone.
+   * Deferred with no delay, the drain sends them next (the queue puts small
+   * rows ahead of videos) and comes back here. Only snaps due now count, so a
+   * snap waiting out a backoff does not hold the video back.
+   */
+  if (!payload.uploaded) {
+    const due = await dueSnapCount(row.id, walkthroughId);
+    if (due > 0) {
+      throw new DeferredError(
+        `Sending ${due} walkthrough photo${due === 1 ? "" : "s"} before the video`,
+        0,
+      );
+    }
+  }
 
   // 2. The video, then its path on the walkthrough.
   if (!payload.uploaded) {

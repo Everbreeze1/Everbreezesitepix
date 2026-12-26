@@ -1,5 +1,5 @@
 import { cleanCaption, normalizeDashes } from "@everlumen/shared";
-import { chatEndpoint } from "../../lib/ai-provider";
+import { audioEndpoint, chatEndpoint } from "../../lib/ai-provider";
 import { inlineImageAsDataUrl } from "../../lib/inline-image";
 import { getCallerTeamPlan } from "../../lib/team-plan";
 import type { AuthedContext } from "../../lib/user-context";
@@ -609,43 +609,44 @@ async function buildPhotoContext(
  * conclusions, and the walkthrough summaries composed on top of them. See
  * `normalizeDashes` for why model prose needs it when tracked source does not.
  */
+/** The mime type Gemini expects for each container name our callers use. */
+const AUDIO_MIME_TYPES: Record<string, string> = {
+  aac: "audio/aac",
+  flac: "audio/flac",
+  mp3: "audio/mp3",
+  mp4: "audio/mp4",
+  ogg: "audio/ogg",
+  wav: "audio/wav",
+  webm: "audio/webm",
+};
+
 /**
- * Transcribe recorded audio to text.
+ * Send audio and an instruction to the model, and return the text it answers.
  *
- * Gemini has no Whisper-style `/audio/transcriptions` endpoint - the URL the
- * walkthrough recorder used to POST to returns nothing at all (HTTP 000), which
- * is why every walkthrough ever recorded came back with an empty transcript and
- * a summary that called a narrated walk "silent". The supported path is audio
- * as an `input_audio` part on the ordinary chat endpoint, which is the same
- * endpoint every other AI feature here already uses and which works in
- * production (it is only geo-blocked from this dev machine).
- *
- * `format` is the bare container name Gemini expects ("wav", "mp3", "webm"),
- * not a mime type. The transcript is returned verbatim and unlabelled; an empty
- * string means the model heard no speech, which the caller must be able to tell
- * apart from a failure (a failure throws).
+ * On Gemini's native endpoint, not the OpenAI-compatible one the rest of this
+ * file uses: that one refuses AAC, which is what every phone records (see
+ * `audioEndpoint`). An empty string means the model heard no speech; a failure
+ * throws.
  */
-export async function transcribeAudio(base64: string, format: string): Promise<string> {
-  const ep = chatEndpoint(CHAT_MODEL);
+async function audioToText(base64: string, format: string, instruction: string): Promise<string> {
+  const ep = audioEndpoint();
   const res = await aiFetch(
     ep.url,
     {
       method: "POST",
       headers: ep.headers,
       body: JSON.stringify({
-        model: ep.model,
-        messages: [
+        contents: [
           {
             role: "user",
-            content: [
+            parts: [
+              { text: instruction },
               {
-                type: "text",
-                text:
-                  "Transcribe the spoken words in this audio verbatim. Output only the " +
-                  "transcript as plain text - no preamble, no speaker labels, no timestamps, " +
-                  "no commentary, no quotation marks. If nobody speaks, output nothing at all.",
+                inlineData: {
+                  mimeType: AUDIO_MIME_TYPES[format] ?? `audio/${format}`,
+                  data: base64,
+                },
               },
-              { type: "input_audio", input_audio: { data: base64, format } },
             ],
           },
         ],
@@ -656,8 +657,35 @@ export async function transcribeAudio(base64: string, format: string): Promise<s
   if (!res.ok) {
     throw await aiProviderError(res, "transcribeAudio");
   }
-  const json = await res.json();
-  return normalizeDashes(json.choices?.[0]?.message?.content ?? "").trim();
+  const json = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+  };
+  const parts = json.candidates?.[0]?.content?.parts ?? [];
+  return normalizeDashes(
+    parts
+      .filter((part) => !part.thought)
+      .map((part) => part.text ?? "")
+      .join(""),
+  );
+}
+
+/**
+ * Transcribe recorded audio to text.
+ *
+ * `format` is a bare container name ("aac", "wav", "mp3", "webm"), not a mime
+ * type. The transcript is returned verbatim and unlabelled; an empty string
+ * means the model heard no speech, which the caller must be able to tell apart
+ * from a failure (a failure throws).
+ */
+export async function transcribeAudio(base64: string, format: string): Promise<string> {
+  const text = await audioToText(
+    base64,
+    format,
+    "Transcribe the spoken words in this audio verbatim. Output only the " +
+      "transcript as plain text - no preamble, no speaker labels, no timestamps, " +
+      "no commentary, no quotation marks. If nobody speaks, output nothing at all.",
+  );
+  return text.trim();
 }
 
 /** One timed line of a transcript. Seconds are relative to the audio sent. */
@@ -720,43 +748,16 @@ export async function transcribeAudioTimed(
   format: string,
   durationSeconds?: number,
 ): Promise<TranscriptLine[]> {
-  const ep = chatEndpoint(CHAT_MODEL);
-  const res = await aiFetch(
-    ep.url,
-    {
-      method: "POST",
-      headers: ep.headers,
-      body: JSON.stringify({
-        model: ep.model,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text:
-                  "Transcribe the spoken words in this audio verbatim. Put each sentence on its " +
-                  "own line, starting with the time it begins in this audio as [m:ss], for " +
-                  "example: [0:07] The flashing on the north side is loose. Output only those " +
-                  "lines - no preamble, no speaker labels, no commentary, no quotation marks. " +
-                  "Transcribe quiet or distant speech too. If nobody speaks at all, output nothing.",
-              },
-              { type: "input_audio", input_audio: { data: base64, format } },
-            ],
-          },
-        ],
-      }),
-    },
-    "transcribeAudio",
+  const text = await audioToText(
+    base64,
+    format,
+    "Transcribe the spoken words in this audio verbatim. Put each sentence on its " +
+      "own line, starting with the time it begins in this audio as [m:ss], for " +
+      "example: [0:07] The flashing on the north side is loose. Output only those " +
+      "lines - no preamble, no speaker labels, no commentary, no quotation marks. " +
+      "Transcribe quiet or distant speech too. If nobody speaks at all, output nothing.",
   );
-  if (!res.ok) {
-    throw await aiProviderError(res, "transcribeAudio");
-  }
-  const json = await res.json();
-  return parseTimestampedTranscript(
-    normalizeDashes(json.choices?.[0]?.message?.content ?? ""),
-    durationSeconds,
-  );
+  return parseTimestampedTranscript(text, durationSeconds);
 }
 
 export async function chatComplete(system: string, user: string): Promise<string> {
