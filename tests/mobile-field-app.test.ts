@@ -1,0 +1,43 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { APP_MENU } from "../apps/mobile/src/lib/app-menu";
+import { fieldMenu, fieldProjectTabs } from "../apps/mobile/src/lib/field-app";
+
+/*
+ * Aj, 2026-12-25, chose "Trim the app we have": sign in, projects, camera,
+ * walkthroughs, voice notes and alerts, with the other screens hidden rather
+ * than deleted.
+ */
+
+const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+const APP = "apps/mobile/app/(app)";
+
+describe("the field app", () => {
+  it("lists only the field rows in the menu", () => {
+    const hrefs = fieldMenu(APP_MENU, true).flatMap((group) => group.items.map((i) => i.href));
+    expect(hrefs).toEqual(["/", "/projects", "/gallery", "/account", "/report-issue"]);
+  });
+
+  it("leaves no empty group heading behind", () => {
+    for (const group of fieldMenu(APP_MENU, true)) expect(group.items.length).toBeGreaterThan(0);
+  });
+
+  it("brings everything back when switched off", () => {
+    expect(fieldMenu(APP_MENU, false)).toEqual(APP_MENU);
+    const tabs = [{ id: "photos" }, { id: "documents" }, { id: "walkthroughs" }];
+    expect(fieldProjectTabs(tabs, false)).toEqual(tabs);
+    expect(fieldProjectTabs(tabs, true)).toEqual([{ id: "photos" }, { id: "walkthroughs" }]);
+  });
+
+  it("is what the menu and the project page draw", () => {
+    expect(read("apps/mobile/src/components/AppMenu.tsx")).toContain("fieldMenu(APP_MENU)");
+    expect(read(`${APP}/project/[id]/index.tsx`)).toContain("fieldProjectTabs(");
+  });
+
+  it("keeps the alerts and the way out on Account", () => {
+    const account = read(`${APP}/(tabs)/account.tsx`);
+    for (const needle of ['title="Push notifications"', 'title="Upload queue"', 'label="Sign out"'])
+      expect(account).toContain(needle);
+  });
+});

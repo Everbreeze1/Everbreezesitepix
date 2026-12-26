@@ -6,6 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import { canSeeGatedItem } from "@/lib/access";
 import { webAppLink } from "@/lib/api";
 import { APP_MENU, isMenuItemActive, type AppMenuIcon, type AppMenuItem } from "@/lib/app-menu";
+import { fieldMenu } from "@/lib/field-app";
 import { useAccountOwner, usePlatformAdmin } from "@/lib/use-access";
 import { radius, spacing, useTheme } from "@/theme";
 import {
@@ -130,14 +131,16 @@ function AppMenuPanel({ visible, onClose }: { visible: boolean; onClose: () => v
     router.push(item.href as never);
   };
 
-  const groups = APP_MENU.map((group) => ({
-    ...group,
-    items: group.items.filter(
-      (item) =>
-        canSeeGatedItem(item, { isPlatformAdmin: isAdmin, isAccountOwner: isOwner }) &&
-        (!item.web || canOpenWeb),
-    ),
-  })).filter((group) => group.items.length > 0);
+  const groups = fieldMenu(APP_MENU)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) =>
+          canSeeGatedItem(item, { isPlatformAdmin: isAdmin, isAccountOwner: isOwner }) &&
+          (!item.web || canOpenWeb),
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <Modal
