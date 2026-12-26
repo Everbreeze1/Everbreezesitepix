@@ -81,3 +81,15 @@ export function missingFramesNotice(missing: number): string | null {
   if (missing <= 0) return null;
   return `${missing} ${missing === 1 ? "photo" : "photos"} could not be taken from the video`;
 }
+
+/**
+ * What to say when the recording itself failed. The camera's own error is a
+ * native exception name and a source line, which tells nobody what to do.
+ */
+export function recordingFailedMessage(keptPhotos: number): string {
+  const base = "The recording stopped and the video did not save.";
+  if (keptPhotos <= 0) return `${base} Tap Record to try again.`;
+  return keptPhotos === 1
+    ? `${base} Your photo was kept in the project.`
+    : `${base} Your ${keptPhotos} photos were kept in the project.`;
+}

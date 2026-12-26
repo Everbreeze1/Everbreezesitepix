@@ -6,7 +6,7 @@ import type { Coords } from "./photo-meta";
 import { snapNeedsFrame, type WalkthroughSnap } from "./walkthrough-snap-rules";
 import { persistCapture } from "@/offline/media";
 import { enqueue, newOutboxId } from "@/offline/outbox";
-import type { WalkthroughPhotoPayload } from "@/offline/handlers";
+import type { PhotoUploadPayload, WalkthroughPhotoPayload } from "@/offline/handlers";
 
 export {
   calibrateSnapOffsets,
@@ -14,6 +14,7 @@ export {
   encoderDelaySeconds,
   formatSnapOffset,
   missingFramesNotice,
+  recordingFailedMessage,
   snapNeedsFrame,
   type WalkthroughSnap,
 } from "./walkthrough-snap-rules";
@@ -236,6 +237,51 @@ export async function queueWalkthroughSnaps(options: {
       payload,
     });
     queued += 1;
+  }
+  return queued;
+}
+
+/**
+ * Keep the stills of a walk whose recording failed, as ordinary project photos.
+ *
+ * With no video there is no walkthrough for them to belong to, but the pictures
+ * were taken and are on the phone. Only stills qualify: a snap still waiting for
+ * its frame (Android) has no picture without the recording. Never throws, and
+ * returns how many were queued.
+ */
+export async function queueStrandedSnaps(options: {
+  userId: string;
+  projectId: string;
+  snaps: WalkthroughSnap[];
+  deviceCoords?: Coords | null;
+  projectCoords?: Coords | null;
+}): Promise<number> {
+  let queued = 0;
+  for (const snap of options.snaps) {
+    if (!snap.uri) continue;
+    try {
+      const localUri = persistCapture(snap.uri, snap.id);
+      const payload: PhotoUploadPayload = {
+        userId: options.userId,
+        projectId: options.projectId,
+        width: snap.width,
+        height: snap.height,
+        exif: snap.exif,
+        capturedAt: snap.capturedAt,
+        deviceCoords: options.deviceCoords ?? null,
+        projectCoords: options.projectCoords ?? null,
+      };
+      await enqueue({
+        id: snap.id,
+        kind: "photo_upload",
+        projectId: options.projectId,
+        localUri,
+        payload,
+      });
+      queued += 1;
+    } catch {
+      // This one is lost; the others are not.
+    }
   }
   return queued;
 }
