@@ -37,6 +37,7 @@ import {
   readVideoDuration,
   type WalkthroughSnap,
 } from "@/api/walkthrough-snaps";
+import { PinchZoomLayer } from "@/components/capture/PinchZoomLayer";
 import { SnapStrip } from "@/components/walkthrough/SnapStrip";
 import {
   createWalkthroughSession,
@@ -144,6 +145,8 @@ export default function WalkthroughRecordScreen() {
   const cameraFailed = useRef(false);
 
   const [facing] = useState<CameraType>("back");
+  /** 0 is no zoom, 1 the most this camera can do. Set by pinching. */
+  const [zoom, setZoom] = useState(0);
   const [stage, setStage] = useState<Stage>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [shots, setShots] = useState<WalkthroughSnap[]>([]);
@@ -696,6 +699,7 @@ export default function WalkthroughRecordScreen() {
         ref={cameraRef}
         style={StyleSheet.absoluteFill}
         facing={facing}
+        zoom={zoom}
         mode="video"
         videoQuality={VIDEO_QUALITY}
         videoBitrate={VIDEO_BITRATE}
@@ -709,6 +713,7 @@ export default function WalkthroughRecordScreen() {
           setError("The camera did not start. Tap Record to try again.");
         }}
       />
+      <PinchZoomLayer zoom={zoom} onZoom={setZoom} />
 
       <View
         style={[

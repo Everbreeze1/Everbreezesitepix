@@ -37,6 +37,7 @@ import { LevelIndicator } from "@/components/LevelIndicator";
 import { ShotAnnotator } from "@/components/ShotAnnotator";
 import { ShotEditor, type ShotPatch } from "@/components/ShotEditor";
 import { TagPickerSheet } from "@/components/TagPickerSheet";
+import { PinchZoomLayer } from "@/components/capture/PinchZoomLayer";
 import { PhotoNoteEditor, type NoteEditorAction } from "@/components/capture/PhotoNoteEditor";
 import { useTagLibrary } from "@/components/photo-viewer/TagPill";
 import { PhotoShareSheet } from "@/components/photo-viewer/PhotoShareSheet";
@@ -251,6 +252,8 @@ export default function CaptureScreen() {
 
   const [facing, setFacing] = useState<CameraType>("back");
   const [flash, setFlash] = useState<FlashMode>("auto");
+  /** 0 is no zoom, 1 the most this camera can do. Set by pinching. */
+  const [zoom, setZoom] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** A passing word on the viewfinder, such as Dual being on its way. */
@@ -1528,6 +1531,7 @@ export default function CaptureScreen() {
           style={StyleSheet.absoluteFill}
           facing={facing}
           flash={flash}
+          zoom={zoom}
           animateShutter
           onCameraReady={() => {
             cameraFailed.current = false;
@@ -1540,6 +1544,7 @@ export default function CaptureScreen() {
           }}
         />
       ) : null}
+      {cameraLive ? <PinchZoomLayer zoom={zoom} onZoom={setZoom} /> : null}
 
       {/*
         Rule-of-thirds grid. Hairlines only, and not touchable: it is there to
@@ -1647,7 +1652,10 @@ export default function CaptureScreen() {
               style={styles.roundButton}
               hitSlop={4}
               accessibilityLabel="Switch camera"
-              onPress={() => setFacing(facing === "back" ? "front" : "back")}
+              onPress={() => {
+                setFacing(facing === "back" ? "front" : "back");
+                setZoom(0);
+              }}
             >
               <Icon icon={SwitchCamera} size="md" color={CHROME_FG} />
             </Pressable>
