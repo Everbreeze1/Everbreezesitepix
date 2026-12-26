@@ -1,0 +1,62 @@
+# Builds the iPhone app (apps/mobile) on Expo's servers with the "production"
+# profile in apps/mobile/eas.json, then sends it to TestFlight.
+#
+# How to run: GitHub > Actions > "iPhone TestFlight build" > Run workflow.
+# Apple processes the upload before it shows in the TestFlight app.
+#
+# Needs the EXPO_TOKEN repository secret, as the Android workflow does. The
+# Apple signing files and App Store Connect key are stored on Expo.
+name: iPhone TestFlight build
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: EAS build (iOS, TestFlight)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Check the Expo token is set
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the EXPO_TOKEN repository secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      # app.config.js and the config plugins are evaluated locally before the
+      # upload, so the app's own dependencies must be installed.
+      - name: Install app dependencies
+        run: npm ci
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # Capability sync needs an Apple login, which CI does not have. Push is
+      # already switched on for the app at developer.apple.com.
+      - name: Build on Expo and send to TestFlight
+        env:
+          EXPO_NO_CAPABILITY_SYNC: "1"
+        run: eas build --platform ios --profile production --non-interactive --wait --auto-submit
