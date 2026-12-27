@@ -30,7 +30,7 @@ describe("the camera is ready for the next shot", () => {
 
   it("only holds the camera while it is the screen in front", () => {
     expect(s).toContain("const focused = useIsFocused();");
-    expect(s).toContain("{cameraLive ? (");
+    expect(s).toContain("{cameraLive && !liveMeasure ? (");
     expect(s).toContain("key={cameraKey}");
     expect(s).toContain("setTimeout(restartCamera, CAMERA_REBIND_MS)");
   });
