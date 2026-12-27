@@ -14,7 +14,6 @@ import {
   Camera,
   ChevronUp,
   Footprints,
-  Layers,
   Ruler,
   ScanLine,
   Tag,
@@ -28,8 +27,7 @@ export type CameraMode =
   | "untagged"
   | "scan"
   | "video"
-  | "walkthrough"
-  | "dual";
+  | "walkthrough";
 
 export type CameraModeOption = {
   id: CameraMode;
@@ -37,8 +35,6 @@ export type CameraModeOption = {
   /** Spoken by screen readers; what the mode does, not just its name. */
   hint: string;
   icon: LucideIcon;
-  /** Shown in the bar, as web shows it, but tapping it only says it is coming. */
-  comingSoon?: boolean;
 };
 
 /**
@@ -46,9 +42,8 @@ export type CameraModeOption = {
  * mode bar uses.
  *
  * Measure is Pro/Team on a supported phone; `cameraModes` leaves it out for
- * everyone else. Dual is "coming soon" on web, and here too: it sits in the
- * bar so the two cameras match, and says so when tapped rather than faking a
- * second stream.
+ * everyone else. Web's Dual is left out: two cameras belong only in
+ * walkthroughs, where the recorder has its own switch for them.
  */
 export const CAMERA_MODES: CameraModeOption[] = [
   { id: "photo", label: "Picture", hint: "Normal photos", icon: Camera },
@@ -73,7 +68,6 @@ export const CAMERA_MODES: CameraModeOption[] = [
     hint: "Open the walkthrough recorder",
     icon: Footprints,
   },
-  { id: "dual", label: "Dual", hint: "Coming soon", icon: Layers, comingSoon: true },
 ];
 
 /** The bar for this viewer: Measure only when `canMeasure`. */
@@ -190,7 +184,7 @@ export function CameraModeRow({
               key={mode.id}
               accessibilityRole="radio"
               accessibilityState={{ selected: active, disabled }}
-              accessibilityLabel={mode.comingSoon ? `${label}, coming soon` : label}
+              accessibilityLabel={label}
               accessibilityHint={mode.hint}
               disabled={disabled}
               hitSlop={4}

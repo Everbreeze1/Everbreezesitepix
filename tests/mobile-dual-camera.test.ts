@@ -15,6 +15,10 @@ describe("dual camera in walkthroughs", () => {
     expect(read("apps/mobile/src/lib/dual-camera.ts")).toContain("requireOptionalNativeModule");
   });
 
+  it("is not a mode of the ordinary camera", () => {
+    expect(read("apps/mobile/src/components/CameraModeRow.tsx")).not.toContain('"dual"');
+  });
+
   it("cannot be switched during a recording", () => {
     expect(screen()).toContain('disabled={stage !== "idle" || swapping}');
   });

@@ -271,7 +271,7 @@ export default function CaptureScreen() {
   const [zoom, setZoom] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** A passing word on the viewfinder, such as Dual being on its way. */
+  /** A passing word on the viewfinder, such as why a scan did not finish. */
   const [notice, setNotice] = useState<string | null>(null);
 
   const [phase, setPhase] = useState<PhotoPhase>("untagged");
@@ -542,11 +542,6 @@ export default function CaptureScreen() {
           params: next === "video" ? { id: projectId, kind: "video" } : { id: projectId },
         });
       }, CAMERA_HANDOFF_MS);
-      return;
-    }
-    if (next === "dual") {
-      // Coming soon on web too; say so rather than fake a second stream.
-      showNotice("Dual camera is coming soon");
       return;
     }
     if (next === "measure" && !canMeasure) return;
