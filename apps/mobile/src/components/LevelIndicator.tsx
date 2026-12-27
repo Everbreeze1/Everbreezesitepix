@@ -5,9 +5,7 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
 } from "react-native-reanimated";
-
-/** Within this many degrees of level the bar turns green, as on web. */
-const LEVEL_TOLERANCE = 2;
+import { readLevel } from "@/lib/camera-level";
 
 /**
  * The camera's level: a short bar that stays parallel to the real horizon and
@@ -18,25 +16,25 @@ const LEVEL_TOLERANCE = 2;
  * was added for it. The whole thing runs on the UI thread: a level that lags a
  * frame behind the hand holding it is worse than none.
  *
- * Reanimated reports gravity in Android's convention on both platforms: an
- * upright portrait phone reads y = +9.8. Rolling the top of the phone to the
- * right by t gives x = -9.8 sin t, y = 9.8 cos t, so atan2(x, y) is minus the
- * roll, which is exactly the rotation that keeps the bar level on screen.
+ * The maths is in `readLevel`, which gives the same answer whichever way round
+ * the platform signs gravity. Pointed almost straight down there is no horizon,
+ * so the bar goes grey and straight, and green once the phone is truly flat.
  */
 export function LevelIndicator({ size = 56 }: { size?: number }) {
   const sensor = useAnimatedSensor(SensorType.GRAVITY, { interval: 50 });
 
-  const angle = useDerivedValue(() => {
-    const { x, y } = sensor.sensor.value;
-    if (!x && !y) return 0;
-    const deg = (Math.atan2(x, y) * 180) / Math.PI;
-    return Math.max(-45, Math.min(45, deg));
+  const reading = useDerivedValue(() => {
+    const { x, y, z } = sensor.sensor.value;
+    return readLevel(x, y, z);
   });
 
-  const barStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${angle.value}deg` }],
-    backgroundColor: Math.abs(angle.value) < LEVEL_TOLERANCE ? "#34d399" : "#fbbf24",
-  }));
+  const barStyle = useAnimatedStyle(() => {
+    const { angle, level, flat } = reading.value;
+    return {
+      transform: [{ rotate: `${angle}deg` }],
+      backgroundColor: level ? "#34d399" : flat ? "rgba(255,255,255,0.7)" : "#fbbf24",
+    };
+  });
 
   if (!sensor.isAvailable) {
     return (
