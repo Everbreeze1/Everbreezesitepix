@@ -16,8 +16,11 @@ import { fileGeneratedPdf } from "@/api/pdf-export";
 import { ShotAnnotator, type ShotAnnotatorTool } from "@/components/ShotAnnotator";
 import { ShotCropper } from "@/components/ShotCropper";
 import { ScanCropper } from "@/components/ScanCropper";
+import { ScanTextSheet } from "@/components/ScanTextSheet";
 import { TagPickerSheet } from "@/components/TagPickerSheet";
-import { jpegFileToPdfBase64 } from "@/components/scan-pdf";
+import { jpegFilesToPdfBase64 } from "@/components/scan-pdf";
+import { readPageText } from "@/lib/document-scanner";
+import { appendTranscript } from "@/lib/voice-note";
 import { HIT_TARGET, radius, spacing, useTheme } from "@/theme";
 import { Icon, type LucideIcon } from "@/ui";
 import {
@@ -31,6 +34,7 @@ import {
   Share2,
   StickyNote,
   Tag,
+  TextSelect,
   Trash2,
 } from "@/ui/icons";
 
@@ -39,6 +43,8 @@ export type EditableShot = {
   width?: number | null;
   height?: number | null;
   scan?: boolean;
+  /** Every page of the document this scan belongs to, in order, for its PDF. */
+  scanPages?: string[];
   caption?: string;
   tags?: string[];
   /** Before/None/After. Left out for a scan, which never takes one. */
@@ -68,7 +74,8 @@ const PHASES: { id: PhotoPhase; label: string }[] = [
  *
  * Before/None/After, voice note and caption (the keyboard-safe note editor,
  * opened by `onNote`), tags, annotate, measure (Pro/Team, supported iPhone),
- * crop, share, retake, delete, and for a scan, Save as PDF.
+ * crop, share, retake, delete, and for a scan, the text on the page and Save
+ * as PDF.
  *
  * An overlay drawn over the live camera rather than a screen of its own, so
  * the camera underneath stays running and is ready the instant this closes.
@@ -119,6 +126,29 @@ export function ShotEditor({
   const [pdfBusy, setPdfBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
+  /*
+   * The words on a scanned page, read on the phone as soon as it opens, and
+   * again if its picture is changed. Null while reading, or if this build has
+   * no reader: Text then stays off the toolbar rather than failing on a tap.
+   */
+  const [pageText, setPageText] = useState<string | null>(null);
+  const [textOpen, setTextOpen] = useState(false);
+  const isScan = Boolean(shot.scan);
+  useEffect(() => {
+    if (!isScan) return;
+    let cancelled = false;
+    setPageText(null);
+    readPageText(shot.uri)
+      .then((text) => {
+        if (!cancelled) setPageText(text);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isScan, shot.uri]);
+
+  const pages = shot.scanPages?.length ? shot.scanPages : [shot.uri];
   const tags = shot.tags ?? [];
   const caption = shot.caption?.trim() ?? "";
 
@@ -146,13 +176,19 @@ export function ShotEditor({
     setPdfBusy(true);
     setMessage(null);
     try {
-      const pdfBase64 = await jpegFileToPdfBase64(shot.uri);
+      const pdfBase64 = await jpegFilesToPdfBase64(pages);
       const result = await fileGeneratedPdf({
         projectId,
         pdfBase64,
         filename: `scan-${Date.now()}.pdf`,
       });
-      setMessage({ text: "PDF saved to this project's Documents", error: false });
+      setMessage({
+        text:
+          pages.length > 1
+            ? `${pages.length} pages saved as one PDF in this project's Documents`
+            : "PDF saved to this project's Documents",
+        error: false,
+      });
       await WebBrowser.openBrowserAsync(result.url);
     } catch (e) {
       setMessage({
@@ -177,6 +213,9 @@ export function ShotEditor({
     active?: boolean;
     danger?: boolean;
   }[] = [
+    ...(pageText
+      ? [{ id: "text", label: "Text", icon: TextSelect, onPress: () => setTextOpen(true) }]
+      : []),
     { id: "voice", label: "Voice", icon: Mic, onPress: () => onNote("voice") },
     {
       id: "note",
@@ -318,7 +357,7 @@ export function ShotEditor({
           {shot.scan ? (
             <View style={[styles.scanBadge, { backgroundColor: theme.colors.primary }]}>
               <Text style={[styles.scanBadgeText, { color: theme.colors.primaryForeground }]}>
-                SCAN
+                {pages.length > 1 ? `SCAN, ${pages.length} PAGES` : "SCAN"}
               </Text>
             </View>
           ) : null}
@@ -382,6 +421,20 @@ export function ShotEditor({
           >
             <Text style={styles.captionText} numberOfLines={2}>
               {caption}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        {pageText ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Text on this page. Open"
+            onPress={() => setTextOpen(true)}
+            style={styles.captionLine}
+          >
+            <Text style={styles.pageTextLabel}>TEXT ON THIS PAGE</Text>
+            <Text style={styles.captionText} numberOfLines={2}>
+              {pageText}
             </Text>
           </Pressable>
         ) : null}
@@ -452,6 +505,17 @@ export function ShotEditor({
           onChange(result);
           setMessage({ text: "Cropped", error: false });
         }}
+      />
+
+      <ScanTextSheet
+        visible={textOpen}
+        text={pageText ?? ""}
+        onAddToNote={(text) => {
+          setTextOpen(false);
+          onChange({ caption: appendTranscript(shot.caption ?? "", text) });
+          setMessage({ text: "Text added to the note", error: false });
+        }}
+        onClose={() => setTextOpen(false)}
       />
 
       <TagPickerSheet
@@ -558,6 +622,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+  },
+  pageTextLabel: {
+    color: "rgba(255,255,255,0.7)",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.6,
   },
   captionText: { color: "#fff", fontSize: 14 },
   toolbarWrap: {

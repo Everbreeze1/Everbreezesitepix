@@ -1,0 +1,69 @@
+# Compiles the app's own native code (apps/mobile/modules) for iPhone and
+# Android, so a mistake in Swift or Kotlin fails here rather than using up one
+# of the month's Expo builds. Only runs when that code changes.
+name: Mobile native modules
+
+on:
+  pull_request:
+    paths:
+      - "apps/mobile/modules/**"
+      - ".github/workflows/mobile-native-modules.yml"
+
+concurrency:
+  group: mobile-native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android (Kotlin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Compile
+        working-directory: apps/mobile/android
+        run: ./gradlew :everlumen-scan:compileReleaseKotlin :app:processReleaseMainManifest --console=plain
+
+  ios:
+    name: iPhone (Swift)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: apps/mobile/ios
+      - name: Compile
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild build -workspace Everlumen.xcworkspace -scheme EverlumenScan \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO -quiet

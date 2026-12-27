@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'co.everlumen.scan'
+version = '1.0.0'
+
+android {
+  namespace "co.everlumen.scan"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Google's document scanner. The scanner itself lives in Play services.
+  implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
+  // The bundled text reader, so it works on a site with no signal the first time.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

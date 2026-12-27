@@ -32,6 +32,7 @@ import { ScanCanvas } from "@/components/ScanCanvas";
 import { ScanCropper } from "@/components/ScanCropper";
 import { prepareScanSource } from "@/components/ScanSurface";
 import { guideToImageQuad, type Quad } from "@/components/scan-warp";
+import { hasDocumentScanner, scanDocument } from "@/lib/document-scanner";
 import { CameraModeRow, cameraModes, type CameraMode } from "@/components/CameraModeRow";
 import { LevelIndicator } from "@/components/LevelIndicator";
 import { ShotAnnotator } from "@/components/ShotAnnotator";
@@ -119,6 +120,8 @@ type RecentShot = {
   thumb?: string;
   /** Taken in Scan mode: filed with the scan tag, never given a pill. */
   scan: boolean;
+  /** The document this page was scanned with, and its place in it. */
+  scanPage?: ScanPage;
   /** Before/After as selected when this shot's shutter fired, or as retagged since. */
   phase: PhotoPhase;
   caption: string;
@@ -128,6 +131,8 @@ type RecentShot = {
   /** Could not be stored on the device. Still on screen, with a retry. */
   failed?: boolean;
 };
+
+type ScanPage = { document: string; index: number };
 
 /** The camera file work for one queued shot: its pill, or an edit's new picture. */
 type FileJob = { gen: number; running: boolean; edited: boolean };
@@ -318,6 +323,11 @@ export default function CaptureScreen() {
     asset: CapturedAsset;
     quad: Quad | null;
   } | null>(null);
+  /**
+   * Scan opens the phone's own document scanner. Turned off when this build or
+   * this phone has none, which leaves the page capture with its corner step.
+   */
+  const [phoneScanner, setPhoneScanner] = useState(hasDocumentScanner);
   /** The paper guide and the viewfinder it sits in, as laid out, for that start. */
   const scanGuide = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
   const scanView = useRef<{ width: number; height: number } | null>(null);
@@ -503,6 +513,54 @@ export default function CaptureScreen() {
     // Untagged is where tags are picked, as web's tag picker: it opens the
     // picker every time it is tapped, and the bar then shows what was picked.
     if (next === "untagged") setTagsFor("next");
+    // Straight into the scanner: picking Scan is asking to scan something.
+    if (next === "scan" && phoneScanner) void openScanner();
+  }
+
+  /**
+   * The phone's document scanner, over this camera. It finds the page,
+   * flattens it and takes several, so each page comes back finished and is
+   * saved as it is: no corner step and no document look of our own on top.
+   *
+   * This camera lets go first and is remade after, as for the video recorder.
+   */
+  async function openScanner() {
+    if (busy || shooting.current) return;
+    shooting.current = true;
+    setBusy(true);
+    setError(null);
+    setModeBarOpen(false);
+    setCameraLive(false);
+    setCameraReady(false);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, CAMERA_HANDOFF_MS));
+      const result = await scanDocument();
+      if (result.status === "unsupported") {
+        setPhoneScanner(false);
+        return;
+      }
+      const document = newOutboxId();
+      result.pages.forEach((page, index) => {
+        saveShot(
+          { ...page, mimeType: "image/jpeg", exif: null },
+          true,
+          "untagged",
+          // The first page opens; the rest are in the strip and in its PDF.
+          index === 0,
+          { document, index },
+        );
+      });
+    } catch {
+      showNotice("The scanner did not finish. Try again.");
+    } finally {
+      shooting.current = false;
+      if (alive.current) {
+        setBusy(false);
+        setTimeout(() => {
+          if (alive.current) restartCamera();
+        }, CAMERA_REBIND_MS);
+      }
+    }
   }
 
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -572,6 +630,10 @@ export default function CaptureScreen() {
 
   async function takeShot() {
     if (busy || shooting.current) return;
+    if (mode === "scan" && phoneScanner) {
+      await openScanner();
+      return;
+    }
     const camera = cameraRef.current;
     if (!camera || !cameraLive || !cameraReady) {
       // A camera that failed to start is remade by the next press.
@@ -802,7 +864,13 @@ export default function CaptureScreen() {
    * away. No Save step: it is on its way to the project timeline before the
    * next shot.
    */
-  function saveShot(asset: CapturedAsset, scan: boolean, phase: PhotoPhase, openEditor = true) {
+  function saveShot(
+    asset: CapturedAsset,
+    scan: boolean,
+    phase: PhotoPhase,
+    openEditor = true,
+    scanPage?: ScanPage,
+  ) {
     const meta = metaForNewShot(note, scan);
     const shot: RecentShot = {
       id: newOutboxId(),
@@ -812,6 +880,7 @@ export default function CaptureScreen() {
       height: asset.height,
       localUri: null,
       scan,
+      scanPage,
       phase: scan ? "untagged" : phase,
       caption: meta.caption,
       tags: meta.tags,
@@ -1258,6 +1327,15 @@ export default function CaptureScreen() {
    */
   const editingShot = editingId ? recent.find((shot) => shot.id === editingId) : undefined;
 
+  /** Every page scanned with the open one, in order, for its PDF. */
+  const scanned = editingShot?.scanPage;
+  const scanPages = scanned
+    ? recent
+        .filter((shot) => shot.scanPage?.document === scanned.document)
+        .sort((a, b) => a.scanPage!.index - b.scanPage!.index)
+        .map((shot) => shot.source)
+    : undefined;
+
   const lastShot = recent[0] ?? null;
   const projectLabel = project
     ? (formatAddress(project) ?? projectDisplayName(project))
@@ -1563,7 +1641,12 @@ export default function CaptureScreen() {
         Scan mode frames the page, the way document scanners do, and says what
         will happen to the shot so the greyscale result is not a surprise.
       */}
-      {mode === "scan" ? (
+      {mode === "scan" && phoneScanner ? (
+        <View style={styles.scanOverlay} pointerEvents="none">
+          <Text style={styles.scanHint}>Tap the button to scan a document</Text>
+        </View>
+      ) : null}
+      {mode === "scan" && !phoneScanner ? (
         <View
           style={styles.scanOverlay}
           pointerEvents="none"
@@ -1807,6 +1890,7 @@ export default function CaptureScreen() {
             width: editingShot.width,
             height: editingShot.height,
             scan: editingShot.scan,
+            scanPages,
             caption: editingShot.caption,
             tags: editingShot.tags,
             phase: editingShot.phase,
