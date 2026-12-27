@@ -17,13 +17,15 @@ import {
   ADDABLE_KINDS,
   addableEntries,
   addRefusal,
+  contentsSummary,
   filterTargets,
   kindName,
+  movedWithinKind,
   multiApplyHeadline,
   nextSectionPosition,
+  sectionGroups,
   sectionRows,
   shownSection,
-  swapped,
   targetAddress,
   type SectionRow,
   type TargetOutcome,
@@ -40,31 +42,28 @@ import {
   errorText,
   TradeChips,
 } from "@/components/TemplateLibraryParts";
-import { spacing, useLayout } from "@/theme";
+import { KIND_ICON, KindTile } from "@/components/TemplateKind";
+import { spacing, useLayout, useTheme } from "@/theme";
 import {
   Archive,
-  Camera,
   Check,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
   Copy,
   EllipsisVertical,
-  FileText,
   FolderInput,
+  LayoutTemplate,
   Pencil,
   Plus,
-  ScrollText,
   Star,
   Tag,
   Trash2,
-  TriangleAlert,
-  Workflow,
 } from "@/ui/icons";
 import {
   ActionSheet,
   Badge,
   Button,
+  Card,
   Chip,
   EmptyState,
   ErrorState,
@@ -80,17 +79,7 @@ import {
   Sheet,
   SkeletonList,
   Text,
-  type LucideIcon,
 } from "@/ui";
-
-const KIND_ICON: Record<BlueprintItemKind, LucideIcon> = {
-  checklist: ClipboardCheck,
-  workflow: Workflow,
-  document: FileText,
-  report: ScrollText,
-  walkthrough: Camera,
-  label_set: Tag,
-};
 
 /** Where each kind of section is authored on the phone. */
 function editorHref(section: SectionRow): Href | null {
@@ -117,17 +106,21 @@ function editorHref(section: SectionRow): Href | null {
  * One blueprint: what it is, what is in it, and applying it to projects that
  * already exist. The web's blueprint editor and its Apply dialog.
  *
- * Sections reorder with arrows, like every list editor in the app, and the
- * order written back is the order the apply service runs them in. Tapping a
- * section opens that template in its own editor.
+ * The template is a card at the top; what is inside it hangs off a line below,
+ * grouped by kind with each kind in its own colour. As one flat list the items
+ * read as the template's equals, and people renamed them just to say what they
+ * were. Moving and removing sit in each item's menu so its name gets the row.
+ * Tapping an item opens that template in its own editor.
  */
 export default function BlueprintScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
   const layout = useLayout();
+  const theme = useTheme();
   const labels = useLabelCatalog();
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sectionMenu, setSectionMenu] = useState<SectionRow | null>(null);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addKind, setAddKind] = useState<BlueprintItemKind>("checklist");
@@ -220,20 +213,9 @@ export default function BlueprintScreen() {
     );
   };
 
-  const move = (index: number, by: -1 | 1) => {
-    const target = sections[index + by];
-    if (!target) return;
-    if (sections.length === allSections.length) {
-      run.mutate(() => saveSectionOrder(id!, swapped(sections, index, by)));
-      return;
-    }
-    // Swap the two listed rows within the whole order, so a hidden section
-    // keeps its own place rather than being renumbered over.
-    const from = allSections.indexOf(sections[index]);
-    const to = allSections.indexOf(target);
-    const next = [...allSections];
-    [next[from], next[to]] = [next[to], next[from]];
-    run.mutate(() => saveSectionOrder(id!, next));
+  const move = (section: SectionRow, by: -1 | 1) => {
+    const next = movedWithinKind(allSections, section, by);
+    if (next) run.mutate(() => saveSectionOrder(id!, next));
   };
 
   const remove = (section: SectionRow) =>
@@ -356,6 +338,7 @@ export default function BlueprintScreen() {
 
   const addable = libraries ? addableEntries(addKind, libraries, allSections) : [];
   const refusal = addRefusal(addKind, allSections);
+  const groups = sectionGroups(sections);
   const targets = filterTargets(targetsQuery.data ?? [], targetSearch);
 
   return (
@@ -403,24 +386,37 @@ export default function BlueprintScreen() {
         bottomInset={spacing.xxl}
       >
         <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.sm }}>
-          <Text variant="title">{blueprint.name}</Text>
-          {blueprint.description ? (
-            <Text variant="body" tone="muted">
-              {blueprint.description}
-            </Text>
-          ) : null}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            <Badge label={tradeOf(blueprint.category)} tone="neutral" variant="outline" />
-            {blueprint.isDefault ? (
-              <Badge label="Trade default" icon={Star} tone="primary" variant="soft" />
+          <Card style={{ borderColor: theme.colors.primary, gap: spacing.sm }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+              <Icon icon={LayoutTemplate} size="sm" tone="primary" />
+              <Text variant="overline" tone="primary">
+                PROJECT TEMPLATE
+              </Text>
+            </View>
+            <Text variant="title">{blueprint.name}</Text>
+            {blueprint.description ? (
+              <Text variant="body" tone="muted">
+                {blueprint.description}
+              </Text>
             ) : null}
-            {blueprint.archived ? (
-              <Badge label="Archived" tone="neutral" variant="outline" />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+              <Badge label={tradeOf(blueprint.category)} tone="neutral" variant="outline" />
+              {blueprint.isDefault ? (
+                <Badge label="Trade default" icon={Star} tone="primary" variant="soft" />
+              ) : null}
+              {blueprint.archived ? (
+                <Badge label="Archived" tone="neutral" variant="outline" />
+              ) : null}
+              {blueprint.labels.map((label) => (
+                <Badge key={label} label={label} icon={Tag} tone="neutral" variant="soft" />
+              ))}
+            </View>
+            {sections.length > 0 ? (
+              <Text variant="caption" tone="muted">
+                {`Contains ${contentsSummary(groups.flatMap((g) => g.rows))}`}
+              </Text>
             ) : null}
-            {blueprint.labels.map((label) => (
-              <Badge key={label} label={label} icon={Tag} tone="neutral" variant="soft" />
-            ))}
-          </View>
+          </Card>
           {failure ? (
             <Text variant="caption" tone="destructive">
               {failure}
@@ -428,7 +424,7 @@ export default function BlueprintScreen() {
           ) : null}
         </View>
 
-        <SectionHeader title={`Sections (${sections.length})`} />
+        <SectionHeader title="Inside this template" />
         <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
           {sections.length === 0 ? (
             <EmptyState
@@ -442,60 +438,69 @@ export default function BlueprintScreen() {
               }
             />
           ) : (
-            <ListGroup>
-              {sections.map((section, index) => {
-                const href = editorHref(section);
-                return (
-                  <View key={section.id}>
-                    {index > 0 ? <RowDivider /> : null}
-                    <ListRow
-                      icon={section.missing ? TriangleAlert : KIND_ICON[section.kind]}
-                      iconTone={section.missing ? "destructive" : "primary"}
-                      title={section.name}
-                      subtitle={`${OUTCOME[section.kind].one} · lands in ${OUTCOME[section.kind].where}`}
-                      chevron={false}
-                      onPress={href && !section.missing ? () => router.push(href) : undefined}
-                      right={
-                        canManage ? (
-                          <View
-                            style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}
-                          >
-                            <IconButton
-                              icon={ChevronUp}
-                              tone="muted"
-                              surface={false}
-                              accessibilityLabel={`Move ${section.name} up`}
-                              disabled={index === 0 || run.isPending}
-                              onPress={() => move(index, -1)}
-                            />
-                            <IconButton
-                              icon={ChevronDown}
-                              tone="muted"
-                              surface={false}
-                              accessibilityLabel={`Move ${section.name} down`}
-                              disabled={index === sections.length - 1 || run.isPending}
-                              onPress={() => move(index, 1)}
-                            />
-                            <IconButton
-                              icon={Trash2}
-                              tone="destructive"
-                              surface={false}
-                              accessibilityLabel={`Remove ${section.name}`}
-                              onPress={() => remove(section)}
+            <>
+              <View
+                style={{
+                  marginLeft: spacing.sm,
+                  paddingLeft: spacing.lg,
+                  borderLeftWidth: 2,
+                  borderLeftColor: theme.colors.border,
+                  gap: spacing.xl,
+                }}
+              >
+                {groups.map((group) => (
+                  <View key={group.kind} style={{ gap: spacing.sm }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+                      <KindTile kind={group.kind} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text variant="heading" accessibilityRole="header">
+                          {group.title}
+                        </Text>
+                        <Text variant="caption" tone="muted">
+                          {`Added to ${group.where} when you use this`}
+                        </Text>
+                      </View>
+                    </View>
+                    <ListGroup>
+                      {group.rows.map((section, index) => {
+                        const href = editorHref(section);
+                        return (
+                          <View key={section.id}>
+                            {index > 0 ? <RowDivider inset={false} /> : null}
+                            <ListRow
+                              title={section.name}
+                              titleLines={4}
+                              subtitle={section.missing ? "Deleted. Remove it here." : undefined}
+                              destructive={section.missing}
+                              chevron={!canManage}
+                              onPress={
+                                href && !section.missing ? () => router.push(href) : undefined
+                              }
+                              right={
+                                canManage ? (
+                                  <IconButton
+                                    icon={EllipsisVertical}
+                                    tone="muted"
+                                    surface={false}
+                                    accessibilityLabel={`Move or remove ${section.name}`}
+                                    disabled={run.isPending}
+                                    onPress={() => setSectionMenu(section)}
+                                  />
+                                ) : undefined
+                              }
                             />
                           </View>
-                        ) : undefined
-                      }
-                    />
+                        );
+                      })}
+                    </ListGroup>
                   </View>
-                );
-              })}
-            </ListGroup>
+                ))}
+              </View>
+              <Text variant="caption" tone="muted">
+                Tap an item to edit it. The change shows in every project template that uses it.
+              </Text>
+            </>
           )}
-          <Text variant="caption" tone="muted">
-            Sections apply in this order. Tap one to edit it; every project template using it stays
-            in step.
-          </Text>
         </View>
       </Screen>
 
@@ -529,6 +534,36 @@ export default function BlueprintScreen() {
               ),
           },
         ]}
+      />
+
+      <ActionSheet
+        visible={sectionMenu !== null}
+        onClose={() => setSectionMenu(null)}
+        title={sectionMenu?.name}
+        actions={
+          sectionMenu
+            ? [
+                {
+                  label: "Move up",
+                  icon: ChevronUp,
+                  disabled: !movedWithinKind(allSections, sectionMenu, -1),
+                  onPress: () => move(sectionMenu, -1),
+                },
+                {
+                  label: "Move down",
+                  icon: ChevronDown,
+                  disabled: !movedWithinKind(allSections, sectionMenu, 1),
+                  onPress: () => move(sectionMenu, 1),
+                },
+                {
+                  label: "Remove from this template",
+                  icon: Trash2,
+                  destructive: true,
+                  onPress: () => remove(sectionMenu),
+                },
+              ]
+            : []
+        }
       />
 
       <Sheet visible={editing} onClose={() => setEditing(false)} title="Template details">
