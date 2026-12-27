@@ -102,7 +102,6 @@ describe("the screens that were fixed keep their subtitle", () => {
    * along with the duplicate title would have been a quiet loss.
    */
   const CASES: [string, string][] = [
-    ["(app)/assistant.tsx", "threadSummary"],
     ["(app)/photo/[id]/comments.tsx", "commentsSummary"],
     ["(app)/trash.tsx", "trashSummary"],
     ["(app)/activity.tsx", "Your team, most recent first"],

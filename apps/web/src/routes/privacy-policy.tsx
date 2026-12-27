@@ -113,14 +113,12 @@ function PrivacyPolicyPage() {
                 <h3 className="font-medium text-foreground">AI Analysis Data</h3>
                 <p>
                   When you use our AI-powered features, we process your uploaded photos and text
-                  queries to generate analysis, summaries, and recommendations. The content of your
-                  conversations and uploaded images are sent to AI providers (such as Google Gemini)
-                  for processing.
+                  notes to generate summaries and reports. That content is sent to AI providers
+                  (such as Google Gemini) for processing.
                 </p>
                 <p className="mt-2">
-                  Concretely: photo analysis, AI-assisted captions, site logs, project reports,
-                  walkthrough summaries, and the in-app assistant all send your photos and the
-                  associated captions, tags, and notes to{" "}
+                  Concretely: AI-assisted captions, site logs, project reports, and walkthrough
+                  summaries all send your photos and the associated captions, tags, and notes to{" "}
                   <strong className="text-foreground">Google Gemini</strong>. Photos are shared as
                   short-lived signed links to our storage that Google fetches to read the image.
                   Walkthrough audio and video is uploaded to Gemini for speech-to-text

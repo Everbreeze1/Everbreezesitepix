@@ -203,8 +203,7 @@ export function SelectPhotosForPageDialog({
         <DialogHeader className="border-b px-6 pb-4 pt-5 text-left">
           <DialogTitle>Select up to {MAX_PHOTOS} photos</DialogTitle>
           <DialogDescription>
-            {templateLabel} will be drafted from the photos you pick - their captions, tags and any
-            AI analysis.
+            {templateLabel} will be drafted from the photos you pick, with their captions and tags.
           </DialogDescription>
         </DialogHeader>
 

@@ -150,9 +150,9 @@ const whatsNew = [
     icon: Sparkles,
     iconBg: "#A78BFA",
     ring: "#DDD6FE",
-    badge: "Ask, investigate, locate",
-    title: "AI assistant",
-    desc: "Use the assistant for ad hoc project questions: what changed, what is unresolved, and where the evidence is. Reports use the same project record to produce the formal document.",
+    badge: "Drafted for you",
+    title: "Reports that write themselves",
+    desc: "Pick the photos and Everlumen drafts the report from your own project record. Review it, edit anything, and share it with one link.",
     span: "narrow",
   },
   {

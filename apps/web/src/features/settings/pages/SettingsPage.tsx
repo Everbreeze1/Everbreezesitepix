@@ -1525,11 +1525,11 @@ function BillingSection({
     : isPro
       ? {
           title: "Everything a pro job site needs.",
-          desc: `AI photo analysis, watermarks, unlimited projects, and ${PRO_AUTO_REPORTS_PER_MONTH} Auto Reports a month.`,
+          desc: `Watermarks, unlimited projects, and ${PRO_AUTO_REPORTS_PER_MONTH} Auto Reports a month.`,
         }
       : {
           title: "Upgrade when you're ready.",
-          desc: "Unlock Auto Reports, AI photo analysis, watermarks, and team collaboration.",
+          desc: "Unlock Auto Reports, watermarks, and team collaboration.",
         };
 
   return (
