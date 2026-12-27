@@ -1,9 +1,9 @@
 import { Platform } from "react-native";
-import type { CameraView } from "expo-camera";
 import { createVideoPlayer } from "expo-video";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { Coords } from "./photo-meta";
 import { snapNeedsFrame, type WalkthroughSnap } from "./walkthrough-snap-rules";
+import type { RecorderCamera } from "@/lib/dual-camera";
 import { persistCapture } from "@/offline/media";
 import { enqueue, newOutboxId } from "@/offline/outbox";
 import type { PhotoUploadPayload, WalkthroughPhotoPayload } from "@/offline/handlers";
@@ -95,7 +95,7 @@ export function newWalkthroughSnap(offsetSeconds: number): WalkthroughSnap {
  * recording at Stop, which is what Android always does.
  */
 export async function captureSnapStill(
-  camera: CameraView | null,
+  camera: RecorderCamera | null,
   snap: WalkthroughSnap,
 ): Promise<WalkthroughSnap> {
   if (!camera || snapNeedsFrame(Platform.OS)) return snap;

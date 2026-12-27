@@ -49,6 +49,7 @@ import {
 import { routesAfterWalkthrough } from "@/lib/after-walkthrough";
 import { useAuth } from "@/lib/auth";
 import { leaveCaptureNotice } from "@/lib/capture-notice";
+import { DualCameraView, supportsDualCamera, type RecorderCamera } from "@/lib/dual-camera";
 import { useKeepAwakeWhile } from "@/lib/keep-awake";
 import type { VideoUploadPayload, WalkthroughVideoPayload } from "@/offline/handlers";
 import { discardRecording, persistRecording } from "@/offline/media";
@@ -83,6 +84,9 @@ const SITE_VIDEO_LEAVE_MS = 600;
 
 /** Past this with no `onCameraReady`, Record may try anyway, as on the camera. */
 const CAMERA_READY_FALLBACK_MS = 2500;
+
+/** How long one camera gets to let go before the other takes over. */
+const CAMERA_SWAP_MS = 450;
 
 /**
  * The longest a queued walkthrough is held back while its snaps are taken
@@ -137,7 +141,10 @@ export default function WalkthroughRecordScreen() {
 
   const [cameraPermission, requestCamera] = useCameraPermissions();
   const [micPermission, requestMic] = useMicrophonePermissions();
-  const cameraRef = useRef<CameraView>(null);
+  const cameraRef = useRef<RecorderCamera | null>(null);
+  const holdCamera = useCallback((camera: RecorderCamera | null) => {
+    cameraRef.current = camera;
+  }, []);
 
   /*
    * Record waits for the camera to say it is ready, as the photo camera's
@@ -147,6 +154,16 @@ export default function WalkthroughRecordScreen() {
   const [cameraKey, setCameraKey] = useState(0);
   const [cameraReady, setCameraReady] = useState(false);
   const cameraFailed = useRef(false);
+
+  /*
+   * Dual camera: the person talking, in a small window over the back camera,
+   * both in the one video. Chosen before Record, since the cameras restart to
+   * change over. Phones that cannot run both are never offered it.
+   */
+  const canDual = !siteVideo && supportsDualCamera();
+  const [dual, setDual] = useState(false);
+  /** Between the two: neither camera is on the screen. */
+  const [swapping, setSwapping] = useState(false);
 
   const [facing] = useState<CameraType>("back");
   /** 0 is no zoom, 1 the most this camera can do. Set by pinching. */
@@ -240,16 +257,33 @@ export default function WalkthroughRecordScreen() {
    * Record is allowed to try; a failure remakes the camera.
    */
   useEffect(() => {
-    if (cameraReady) return;
+    // The dual camera always answers, ready or failed, so there is no guessing.
+    if (cameraReady || dual) return;
     const timer = setTimeout(() => setCameraReady(true), CAMERA_READY_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [cameraReady, cameraKey]);
+  }, [cameraReady, cameraKey, dual]);
 
   const restartCamera = useCallback(() => {
     cameraFailed.current = false;
     setCameraReady(false);
     setCameraKey((key) => key + 1);
   }, []);
+
+  const switchCamera = useCallback(
+    (toDual: boolean) => {
+      setError(null);
+      setZoom(0);
+      setCameraReady(false);
+      setSwapping(true);
+      setDual(toDual);
+      setTimeout(() => {
+        if (!mounted.current) return;
+        setSwapping(false);
+        restartCamera();
+      }, CAMERA_SWAP_MS);
+    },
+    [restartCamera],
+  );
 
   /** A short line over the camera, or on the camera behind if this has closed. */
   const showNotice = useCallback((text: string) => {
@@ -752,25 +786,42 @@ export default function WalkthroughRecordScreen() {
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ headerShown: false }} />
-      <CameraView
-        key={cameraKey}
-        ref={cameraRef}
-        style={StyleSheet.absoluteFill}
-        facing={facing}
-        zoom={zoom}
-        mode="video"
-        videoQuality={VIDEO_QUALITY}
-        videoBitrate={VIDEO_BITRATE}
-        onCameraReady={() => {
-          cameraFailed.current = false;
-          setCameraReady(true);
-        }}
-        onMountError={() => {
-          cameraFailed.current = true;
-          setCameraReady(false);
-          setError("The camera did not start. Tap Record to try again.");
-        }}
-      />
+      {swapping ? null : dual && DualCameraView ? (
+        <DualCameraView
+          key={cameraKey}
+          ref={holdCamera}
+          style={StyleSheet.absoluteFill}
+          zoom={zoom}
+          insetTop={insets.top + spacing.sm + HIT_TARGET + spacing.md}
+          insetLeft={insets.left + spacing.lg}
+          onCameraReady={() => setCameraReady(true)}
+          onMountError={({ nativeEvent }) => {
+            console.warn("Dual camera failed", nativeEvent.message);
+            switchCamera(false);
+            showNotice("Both cameras could not run together. Using the back camera.");
+          }}
+        />
+      ) : (
+        <CameraView
+          key={cameraKey}
+          ref={holdCamera}
+          style={StyleSheet.absoluteFill}
+          facing={facing}
+          zoom={zoom}
+          mode="video"
+          videoQuality={VIDEO_QUALITY}
+          videoBitrate={VIDEO_BITRATE}
+          onCameraReady={() => {
+            cameraFailed.current = false;
+            setCameraReady(true);
+          }}
+          onMountError={() => {
+            cameraFailed.current = true;
+            setCameraReady(false);
+            setError("The camera did not start. Tap Record to try again.");
+          }}
+        />
+      )}
       <PinchZoomLayer zoom={zoom} onZoom={setZoom} />
 
       <View
@@ -983,7 +1034,26 @@ export default function WalkthroughRecordScreen() {
           </Pressable>
         )}
 
-        <View style={styles.sideAction} />
+        {canDual ? (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="Dual camera"
+            accessibilityHint="Shows you in a small window while the back camera records"
+            accessibilityState={{ checked: dual, disabled: stage !== "idle" || swapping }}
+            style={[
+              styles.chip,
+              styles.sideAction,
+              dual && styles.dualOn,
+              stage !== "idle" && { opacity: 0.4 },
+            ]}
+            disabled={stage !== "idle" || swapping}
+            onPress={() => switchCamera(!dual)}
+          >
+            <Text style={[styles.chipText, dual && styles.dualOnText]}>Dual camera</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.sideAction} />
+        )}
       </View>
     </View>
   );
@@ -1085,6 +1155,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  dualOn: { backgroundColor: "#fff" },
+  dualOnText: { color: "#18130d" },
   recordButton: {
     width: 78,
     height: 78,
