@@ -35,6 +35,7 @@ import {
   type TeamInvite,
   type TeamMember,
 } from "@/api/team-roster";
+import { withMenu } from "@/components/AppMenu";
 import { useAuth } from "@/lib/auth";
 import { webAppUrl } from "@/lib/api";
 import { createTeam } from "@/api/invites";
@@ -346,7 +347,7 @@ export default function TeamScreen() {
            * shrink as the list grows: below the rows, the cost of creating one
            * more rises with how many you already have.
            */
-          headerRight: () =>
+          headerRight: withMenu(() =>
             blocked === null ? (
               <IconButton
                 icon={UserPlus}
@@ -357,6 +358,7 @@ export default function TeamScreen() {
                 onPress={openInvite}
               />
             ) : null,
+          ),
         }}
       />
 

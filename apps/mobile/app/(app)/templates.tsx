@@ -15,6 +15,7 @@ import {
   type WorkflowTemplateRow,
 } from "@/api/workflow-template-admin";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { canManageLibrary, confirmDelete, errorText } from "@/components/TemplateLibraryParts";
 import { spacing } from "@/theme";
 import {
@@ -224,7 +225,7 @@ export function TemplateLibrary({ checklistsOnly = false }: { checklistsOnly?: b
            * shrink as the list grows: below the rows, the cost of creating one
            * more rises with how many you already have.
            */
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage ? (
               <IconButton
                 icon={Plus}
@@ -239,6 +240,7 @@ export function TemplateLibrary({ checklistsOnly = false }: { checklistsOnly?: b
                 }
               />
             ) : null,
+          ),
         }}
       />
 

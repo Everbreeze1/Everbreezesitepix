@@ -8,6 +8,7 @@ import type { ProjectListItem } from "@/api/projects";
 import { listAllReports, listReportCardExtras } from "@/api/report-index";
 import { groupReportIndex, reportIndexSubtitle, searchReportIndex } from "@/api/report-index-view";
 import { groupTemplates } from "@/api/template-picker-view";
+import { withMenu } from "@/components/AppMenu";
 import { GenerateReportSheet } from "@/components/GenerateReportSheet";
 import { useReportActions, type ReportMenuTarget } from "@/components/ReportActionsSheet";
 import { ReportCard } from "@/components/ReportCard";
@@ -116,7 +117,7 @@ export default function ReportsScreen() {
       <Stack.Screen
         options={{
           title: "Reports",
-          headerRight: () => (
+          headerRight: withMenu(() => (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="New report"
@@ -133,7 +134,7 @@ export default function ReportsScreen() {
             >
               <Icon icon={Plus} size="md" tone="primary" />
             </Pressable>
-          ),
+          )),
         }}
       />
 
@@ -246,9 +247,7 @@ export default function ReportsScreen() {
                           subtitle={reportIndexSubtitle(item)}
                           status={item.status}
                           isPage={item.kind === "page"}
-                          selected={
-                            twoPane && item.kind === "report" && openReport?.id === item.id
-                          }
+                          selected={twoPane && item.kind === "report" && openReport?.id === item.id}
                           thumbUri={extrasQuery.data?.thumbs[item.id]}
                           blueprint={extrasQuery.data?.blueprints[item.id]}
                           onPress={() => openItem(item)}

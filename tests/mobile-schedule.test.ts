@@ -104,7 +104,7 @@ describe("the Schedule screen", () => {
 
   it("is registered with the menu button and listed in the app menu", () => {
     expect(read("apps/mobile/app/(app)/_layout.tsx")).toContain(
-      '<Stack.Screen name="schedule" options={{ title: "Schedule", ...MENU_DESTINATION }} />',
+      '<Stack.Screen name="schedule" options={{ title: "Schedule" }} />',
     );
     expect(read("apps/mobile/src/lib/app-menu.ts")).toContain(
       '{ label: "Schedule", href: "/schedule", icon: "schedule" }',

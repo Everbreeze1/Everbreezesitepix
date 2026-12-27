@@ -29,6 +29,7 @@ import * as WebBrowser from "expo-web-browser";
 import Constants from "expo-constants";
 import { useQuery } from "@tanstack/react-query";
 import { ApiClientError } from "@everlumen/api-client";
+import { MenuButton } from "@/components/AppMenu";
 import { getMyProfile } from "@/api/profile";
 import { getUnreadNotificationCount } from "@/api/notifications";
 import { getTrashCounts } from "@/api/trash";
@@ -209,6 +210,7 @@ export default function AccountScreen() {
             {profileName ? (user?.email ?? "") : "Everlumen field app"}
           </Text>
         </View>
+        <MenuButton />
       </View>
 
       {/*

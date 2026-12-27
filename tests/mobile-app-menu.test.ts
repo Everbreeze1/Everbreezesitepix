@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { APP_MENU, isMenuItemActive } from "../apps/mobile/src/lib/app-menu";
@@ -187,6 +187,35 @@ describe("how the menu is reached", () => {
     expect(home).not.toContain("<MenuButton />");
     const bar = read("apps/mobile/src/components/TabBar.tsx");
     expect(bar).toContain('justifyContent: "flex-end"');
+  });
+
+  it("is at the right end of every other page's header", () => {
+    // Aj, 2026-12-27: "pop it open without having to come back to the home
+    // page", and not "sticking out there in the middle of the page".
+    const layout = read(`${APP}/_layout.tsx`);
+    expect(layout).toContain("headerRight: withMenu(),");
+    for (const tab of ["projects", "gallery", "account"]) {
+      expect(read(`${APP}/(tabs)/${tab}.tsx`), tab).toContain("<MenuButton />");
+    }
+    expect(read("apps/mobile/src/components/ProjectSubPageHeader.tsx")).toContain("<MenuButton />");
+    expect(read(`${APP}/project/[id]/index.tsx`)).toContain("onPress={menu.open}");
+    expect(read("apps/mobile/src/components/TabBar.tsx")).toContain(
+      'if (rail && state.routes[state.index].name !== "index") return null;',
+    );
+  });
+
+  it("survives a screen's own header actions", () => {
+    /*
+     * A bare `headerRight` replaces the menu. Only editors that end in Done or
+     * Save may do that: leaving one mid-edit through the menu would lose work.
+     */
+    const EDITORS = ["report/edit/[reportId].tsx", "page/[pageId].tsx"];
+    const files = readdirSync(join(ROOT, APP), { recursive: true, encoding: "utf8" })
+      .map((file) => file.replaceAll("\\", "/"))
+      .filter((file) => file.endsWith(".tsx"));
+    expect(files.length).toBeGreaterThan(50);
+    const bare = files.filter((file) => /headerRight: \(\) =>/.test(read(`${APP}/${file}`)));
+    expect(bare.sort()).toEqual([...EDITORS].sort());
   });
 
   it("keeps the phone's bottom bar of four tabs", () => {

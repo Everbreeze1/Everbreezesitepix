@@ -18,6 +18,7 @@ import {
   useAdminCan,
   useReasonPrompt,
 } from "@/components/admin/AdminKit";
+import { withMenu } from "@/components/AppMenu";
 import { CreateUserSheet } from "@/components/admin/CreateUserSheet";
 import { spacing } from "@/theme";
 import { UserPlus, UserRound } from "@/ui/icons";
@@ -119,7 +120,7 @@ function TeamDetail() {
       <Stack.Screen
         options={{
           title: team.name,
-          headerRight: () =>
+          headerRight: withMenu(() =>
             deniedCreate ? null : (
               <IconButton
                 icon={UserPlus}
@@ -129,6 +130,7 @@ function TeamDetail() {
                 onPress={() => setAdding(true)}
               />
             ),
+          ),
         }}
       />
       <Screen

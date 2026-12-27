@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ChevronLeft, Search, X } from "@/ui/icons";
 import { TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HIT_TARGET, radius, spacing, typography, useTheme } from "@/theme";
+import { HIT_TARGET, radius, spacing, typography, useRightRail, useTheme } from "@/theme";
 import { IconButton } from "./Button";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
@@ -25,6 +25,7 @@ export function PageHeader({
   subtitle,
   onBack,
   actions,
+  menu,
   children,
 }: {
   title: string;
@@ -37,22 +38,46 @@ export function PageHeader({
   onBack?: () => void;
   /** Icon buttons, right-aligned against the title. */
   actions?: ReactNode;
+  /**
+   * The app menu button, outermost on the right. With one, a phone held upright
+   * gives the buttons a row of their own above the title, as `SubPageHeader`
+   * does: beside it they would squeeze the title down to a few letters.
+   */
+  menu?: ReactNode;
   /** A search field, a chip row, or anything else pinned under the title. */
   children?: ReactNode;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const wide = useRightRail();
+  const stacked = Boolean(menu) && !wide;
+
+  const back = onBack ? (
+    <IconButton icon={ChevronLeft} accessibilityLabel="Back" surface={false} onPress={onBack} />
+  ) : null;
+  const heading = (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text variant="display" numberOfLines={1}>
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </View>
+  );
 
   return (
     <View
       style={{
-        paddingTop: insets.top + spacing.sm,
+        paddingTop: insets.top + (stacked ? spacing.xs : spacing.sm),
         paddingBottom: spacing.sm,
         // Clear of the notch when the phone is on its side; zero upright.
         paddingLeft: insets.left,
         paddingRight: insets.right,
         backgroundColor: theme.colors.background,
-        gap: spacing.md,
+        gap: stacked ? spacing.xs : spacing.md,
       }}
     >
       <View
@@ -63,26 +88,18 @@ export function PageHeader({
           paddingHorizontal: spacing.lg,
         }}
       >
-        {onBack ? (
-          <IconButton
-            icon={ChevronLeft}
-            accessibilityLabel="Back"
-            surface={false}
-            onPress={onBack}
-          />
-        ) : null}
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="display" numberOfLines={1}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text variant="caption" tone="muted" numberOfLines={1}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
+        {back}
+        {stacked ? <View style={{ flex: 1 }} /> : heading}
         {actions}
+        {menu}
       </View>
+      {stacked ? (
+        <View
+          style={{ flexDirection: "row", paddingHorizontal: spacing.lg, paddingBottom: spacing.xs }}
+        >
+          {heading}
+        </View>
+      ) : null}
       {children}
     </View>
   );

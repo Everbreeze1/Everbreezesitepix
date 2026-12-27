@@ -11,6 +11,7 @@ import {
 } from "@/api/admin";
 import { formatBytes, PLANS, TEAM_FILTERS, type Plan } from "@/api/admin-view";
 import { openShareSheet } from "@/api/sharing";
+import { withMenu } from "@/components/AppMenu";
 import { AdminGate, CapabilityNotice, useAdminCan, useSettled } from "@/components/admin/AdminKit";
 import { spacing } from "@/theme";
 import { Building2, Download, RefreshCw } from "@/ui/icons";
@@ -117,14 +118,14 @@ function TeamsDirectory() {
     <>
       <Stack.Screen
         options={{
-          headerRight: () => (
+          headerRight: withMenu(() => (
             <IconButton
               icon={Download}
               accessibilityLabel="Export the filtered list"
               surface={false}
               onPress={() => void doExport()}
             />
-          ),
+          )),
         }}
       />
       <Screen

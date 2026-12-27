@@ -32,6 +32,7 @@ import {
   type WorkflowPhase,
   type WorkflowTemplateItem,
 } from "@/api/workflow-template-edit";
+import { withMenu } from "@/components/AppMenu";
 import { spacing } from "@/theme";
 import { ChevronLeft, ChevronRight, CircleCheck, Plus, Trash2, TriangleAlert } from "@/ui/icons";
 import {
@@ -309,7 +310,7 @@ function WorkflowTemplateEditor() {
            * could not know which one was meant; adding a PHASE is the screen's
            * own action and belongs where the list cannot push it away.
            */
-          headerRight: () => (
+          headerRight: withMenu(() => (
             <IconButton
               icon={Plus}
               accessibilityLabel="Add a phase"
@@ -317,7 +318,7 @@ function WorkflowTemplateEditor() {
               tone="primary"
               onPress={startNewPhase}
             />
-          ),
+          )),
         }}
       />
 
