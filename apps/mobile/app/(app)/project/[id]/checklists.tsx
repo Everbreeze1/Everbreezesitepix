@@ -14,7 +14,7 @@ import {
   listChecklistTemplates,
   type TemplateSummary,
 } from "@/api/templates";
-import { getProjectContributors } from "@/api/task-comments";
+import { listProjectPeople } from "@/api/task-comments";
 import { memberLabel } from "@/api/task-mentions";
 import { ActionRail } from "@/components/ActionRail";
 import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
@@ -132,8 +132,8 @@ export default function ProjectChecklistsScreen() {
    * is how a job gets signed off twice and inspected once.
    */
   const membersQuery = useQuery({
-    queryKey: ["project-contributors", id],
-    queryFn: () => getProjectContributors(id!),
+    queryKey: ["project-people", id],
+    queryFn: () => listProjectPeople(id!),
     enabled: Boolean(id),
     staleTime: 10 * 60 * 1000,
   });

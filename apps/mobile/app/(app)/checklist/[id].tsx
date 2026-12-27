@@ -49,7 +49,7 @@ import {
   recordPrintLinks,
   reopenChecklistPatch,
 } from "@/api/record-edit-rules";
-import { getProjectContributors } from "@/api/task-comments";
+import { listProjectPeople } from "@/api/task-comments";
 import { memberLabel } from "@/api/task-mentions";
 import { isShareLive, openShareSheet, publicUrl, setRecordShareEnabled } from "@/api/sharing";
 import { moved, nextPosition, ordered, positionChanges } from "@/api/template-edit";
@@ -343,8 +343,8 @@ export default function ChecklistRunnerScreen() {
    * shared rule falls back to anyway.
    */
   const membersQuery = useQuery({
-    queryKey: ["project-contributors", data?.project_id],
-    queryFn: () => getProjectContributors(data!.project_id),
+    queryKey: ["project-people", data?.project_id],
+    queryFn: () => listProjectPeople(data!.project_id),
     enabled: Boolean(data?.project_id),
     staleTime: 10 * 60 * 1000,
   });

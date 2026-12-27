@@ -26,7 +26,7 @@ import {
   workflowDeleteMessage,
   workflowReadiness,
 } from "@/api/record-edit-rules";
-import { getProjectContributors } from "@/api/task-comments";
+import { listProjectPeople } from "@/api/task-comments";
 import { memberLabel } from "@/api/task-mentions";
 import {
   completeWorkflow,
@@ -194,8 +194,8 @@ function WorkflowRunner() {
   }, [data, queryClient, refetch]);
 
   const membersQuery = useQuery({
-    queryKey: ["project-contributors", data?.project_id],
-    queryFn: () => getProjectContributors(data!.project_id),
+    queryKey: ["project-people", data?.project_id],
+    queryFn: () => listProjectPeople(data!.project_id),
     enabled: Boolean(data?.project_id),
     staleTime: 10 * 60 * 1000,
   });

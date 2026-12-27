@@ -1,6 +1,8 @@
 import { randomUUID } from "expo-crypto";
 import { api, webAppUrl } from "@/lib/api";
-import type { MentionMember } from "./task-mentions";
+import { getProjectContributorLog } from "./project-contributors";
+import { assignableMembers, type MentionMember } from "./task-mentions";
+import { getMyTeam } from "./team";
 
 /**
  * Task conversation.
@@ -105,15 +107,19 @@ export async function deleteTaskComment(commentId: string): Promise<void> {
   await api.rpc("deleteTaskComment", { commentId });
 }
 
-/** Teammates on this project, used for the mention picker. */
-export async function getProjectContributors(projectId: string): Promise<MentionMember[]> {
-  const result = await api.rpc<{ contributors?: MentionMember[] } | MentionMember[]>(
-    "getProjectContributors",
-    { projectId },
-  );
-
-  if (Array.isArray(result)) return result;
-  return result?.contributors ?? [];
+/**
+ * Everyone work on this project can be assigned to, for the assignee, mention
+ * and watcher pickers.
+ *
+ * The contributor log is optional: it only adds names for people who have left
+ * the team, so losing it should not empty the picker.
+ */
+export async function listProjectPeople(projectId: string): Promise<MentionMember[]> {
+  const [team, contributors] = await Promise.all([
+    getMyTeam(),
+    getProjectContributorLog(projectId).catch(() => []),
+  ]);
+  return assignableMembers(team.members, contributors);
 }
 
 /**

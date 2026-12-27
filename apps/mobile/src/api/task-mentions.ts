@@ -15,6 +15,49 @@ export type MentionMember = {
   email: string | null;
 };
 
+/** A row of `getMyTeam().members`, as far as a picker needs it. */
+type RosterRow = {
+  user_id: string;
+  profile: { full_name: string | null; email: string | null } | null;
+};
+
+/** A row of `getProjectContributors`: camelCase, unlike the roster. */
+type ContributorRow = { userId: string; fullName: string | null; email: string | null };
+
+/**
+ * Who work on a project can be given to: the whole team, by name.
+ *
+ * Contributors are merged in rather than used alone. That list holds only
+ * people who have already added something to the project, so on its own it hides
+ * the teammate who was just invited; but somebody who has left the team still
+ * needs a name against the work they hold. Roster values win where both have
+ * one. Same rule as web's `useAssignableTeammates`.
+ */
+export function assignableMembers(
+  roster: readonly RosterRow[],
+  contributors: readonly ContributorRow[],
+): MentionMember[] {
+  const byId = new Map<string, MentionMember>();
+  for (const row of roster) {
+    if (!row.user_id) continue;
+    byId.set(row.user_id, {
+      user_id: row.user_id,
+      full_name: row.profile?.full_name ?? null,
+      email: row.profile?.email ?? null,
+    });
+  }
+  for (const row of contributors) {
+    if (!row.userId) continue;
+    const known = byId.get(row.userId);
+    byId.set(row.userId, {
+      user_id: row.userId,
+      full_name: known?.full_name ?? row.fullName ?? null,
+      email: known?.email ?? row.email ?? null,
+    });
+  }
+  return [...byId.values()].sort((a, b) => memberLabel(a).localeCompare(memberLabel(b)));
+}
+
 /**
  * The handle typed after the `@`.
  *
