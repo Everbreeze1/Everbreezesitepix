@@ -102,6 +102,12 @@ const LIBRARIES: {
  * the "Workflow" choice are left out; the templates themselves are kept.
  */
 export default function TemplatesScreen() {
+  return <TemplateLibrary />;
+}
+
+/** `checklistsOnly` is the Checklists screen: the same list with nothing else around it. */
+export function TemplateLibrary({ checklistsOnly = false }: { checklistsOnly?: boolean }) {
+  const showWorkflows = SHOW_WORKFLOWS && !checklistsOnly;
   const queryClient = useQueryClient();
   const [chooserOpen, setChooserOpen] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -120,7 +126,7 @@ export default function TemplatesScreen() {
   const workflowsQuery = useQuery({
     queryKey: ["workflow-templates-admin"],
     queryFn: listAllWorkflowTemplates,
-    enabled: SHOW_WORKFLOWS,
+    enabled: showWorkflows,
   });
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
 
@@ -212,7 +218,7 @@ export default function TemplatesScreen() {
     <>
       <Stack.Screen
         options={{
-          title: "Templates",
+          title: checklistsOnly ? "Checklists" : "Templates",
           /*
            * In the header, not under the list. The action's reach must not
            * shrink as the list grows: below the rows, the cost of creating one
@@ -226,7 +232,11 @@ export default function TemplatesScreen() {
                 surface={false}
                 tone="primary"
                 disabled={save.isPending}
-                onPress={() => setChooserOpen(true)}
+                onPress={() =>
+                  checklistsOnly
+                    ? openDraft({ kind: "checklist", editing: null })
+                    : setChooserOpen(true)
+                }
               />
             ) : null,
         }}
@@ -239,26 +249,30 @@ export default function TemplatesScreen() {
         onRefresh={() => {
           void checklistsQuery.refetch();
           // `refetch` ignores `enabled`, so the hidden library is skipped here too.
-          if (SHOW_WORKFLOWS) void workflowsQuery.refetch();
+          if (showWorkflows) void workflowsQuery.refetch();
         }}
         bottomInset={spacing.xxl}
       >
-        <SectionHeader title="Libraries" />
-        <View style={{ paddingHorizontal: spacing.lg }}>
-          <ListGroup>
-            {LIBRARIES.map((library, index) => (
-              <View key={library.title}>
-                {index > 0 ? <RowDivider /> : null}
-                <ListRow
-                  icon={library.icon}
-                  title={library.title}
-                  subtitle={library.subtitle}
-                  onPress={() => router.push(library.href)}
-                />
-              </View>
-            ))}
-          </ListGroup>
-        </View>
+        {checklistsOnly ? null : (
+          <>
+            <SectionHeader title="Libraries" />
+            <View style={{ paddingHorizontal: spacing.lg }}>
+              <ListGroup>
+                {LIBRARIES.map((library, index) => (
+                  <View key={library.title}>
+                    {index > 0 ? <RowDivider /> : null}
+                    <ListRow
+                      icon={library.icon}
+                      title={library.title}
+                      subtitle={library.subtitle}
+                      onPress={() => router.push(library.href)}
+                    />
+                  </View>
+                ))}
+              </ListGroup>
+            </View>
+          </>
+        )}
 
         {checklistsQuery.isLoading ? (
           <SkeletonList rows={5} />
@@ -330,7 +344,7 @@ export default function TemplatesScreen() {
               ) : null}
             </View>
 
-            {SHOW_WORKFLOWS ? (
+            {showWorkflows ? (
               <>
                 <SectionHeader title={`Workflows (${visibleWorkflows.length})`} />
                 <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>

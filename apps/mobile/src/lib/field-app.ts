@@ -9,10 +9,13 @@ import type { AppMenuGroup } from "./app-menu";
  *
  * Nothing is deleted. The office screens keep their routes, so an alert or a
  * link that points at a report or a task still opens it; they are only left
- * out of the menu, Account and the project page. Set this to `false` to bring
- * every one of them back.
+ * out of the menu, Account and the project page.
+ *
+ * Off since 2026-12-26, when Aj asked for templates, documents, checklists "as
+ * well as other items so we can fully use the app". The trim is kept as a
+ * switch: `true` hides the office screens again.
  */
-export const FIELD_APP: boolean = true;
+export const FIELD_APP: boolean = false;
 
 /** Menu rows the field app keeps, by route. */
 const FIELD_MENU: readonly string[] = ["/", "/projects", "/gallery", "/account", "/report-issue"];

@@ -14,6 +14,7 @@ import {
   Calendar,
   CalendarClock,
   CircleQuestionMark,
+  ClipboardCheck,
   ExternalLink,
   FileText,
   FolderKanban,
@@ -23,9 +24,11 @@ import {
   Layers,
   LayoutDashboard,
   LayoutTemplate,
+  Library,
   LifeBuoy,
   MapPin,
   Menu,
+  ScrollText,
   ShieldCheck,
   UserRound,
   Users,
@@ -33,7 +36,8 @@ import {
 } from "@/ui/icons";
 import { Icon, Text, type LucideIcon } from "@/ui";
 
-const ICONS: Record<AppMenuIcon, LucideIcon> = {
+/** The glyph for each row. Home draws its tool tiles from the same table. */
+export const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
   overview: LayoutDashboard,
   projects: FolderKanban,
   photos: Images,
@@ -45,6 +49,9 @@ const ICONS: Record<AppMenuIcon, LucideIcon> = {
   groups: Folders,
   activity: Activity,
   templates: LayoutTemplate,
+  checklists: ClipboardCheck,
+  documents: ScrollText,
+  library: Library,
   team: Users,
   portfolio: Layers,
   account: UserRound,
@@ -275,7 +282,7 @@ function AppMenuPanel({ visible, onClose }: { visible: boolean; onClose: () => v
                       })}
                     >
                       <Icon
-                        icon={ICONS[item.icon]}
+                        icon={MENU_ICONS[item.icon]}
                         size="md"
                         color={active ? theme.colors.primary : theme.colors.mutedForeground}
                       />

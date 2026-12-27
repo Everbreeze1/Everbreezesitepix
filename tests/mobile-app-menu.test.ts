@@ -34,8 +34,7 @@ describe("the menu's destinations", () => {
   it("offers every row the web sidebar has", () => {
     /*
      * Upgrade is the one deliberate omission (a purchase link in an app's main
-     * menu does not get through store review), and Blueprints, Checklists and
-     * Documents are one Templates screen in the app.
+     * menu does not get through store review).
      */
     for (const label of [
       "Overview",
@@ -44,6 +43,8 @@ describe("the menu's destinations", () => {
       "Reports",
       "Maps",
       "Templates",
+      "Checklists",
+      "Documents",
       "Teams",
       "Portfolio",
       "Knowledge Base",
