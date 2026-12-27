@@ -181,7 +181,10 @@ export default function AppLayout() {
         <Stack.Screen name="workspace" options={{ title: "Workspace" }} />
         <Stack.Screen name="labels" options={{ title: "Labels" }} />
         <Stack.Screen name="checklists" options={{ title: "Checklists" }} />
-        <Stack.Screen name="templates" options={{ title: "Templates", ...MENU_DESTINATION }} />
+        <Stack.Screen
+          name="templates"
+          options={{ title: "Template library", ...MENU_DESTINATION }}
+        />
         <Stack.Screen
           name="workflow-template/[templateId]"
           options={{ title: "Workflow template" }}
