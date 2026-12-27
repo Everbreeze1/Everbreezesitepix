@@ -44,9 +44,9 @@ describe("SHOW_WORKFLOWS", () => {
   });
 
   it("keeps the blueprint editor and Templates hub from offering one", () => {
-    expect(read("apps/web/src/features/settings/components/BlueprintLibraryContent.tsx")).toMatch(
-      /\{SHOW_WORKFLOWS && \(\s*<div>\s*\{\/\* Workflow phases \*\/\}/,
-    );
+    const hub = read("apps/web/src/features/settings/pages/TemplatesPage.tsx");
+    expect(hub).toMatch(/return SHOW_WORKFLOWS \|\| \(kind !== "workflow"/);
+    expect(hub).toMatch(/if \(!kindShown\(kind\)\) return false;/);
     expect(read("apps/web/src/features/settings/pages/TemplatesPage.tsx")).toMatch(
       /!SHOW_WORKFLOWS && requestedTab === "workflows"/,
     );

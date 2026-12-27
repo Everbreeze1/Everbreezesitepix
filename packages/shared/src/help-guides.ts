@@ -393,8 +393,8 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         steps: [
           "Open Templates in the sidebar. You land on your project templates.",
           "Click “Use a pre-built template” to install a complete worked example, or New template to build your own.",
-          "With the template selected, add sections from the picker: checklists, documents and reports.",
-          "Drag the sections into the order you want them created in.",
+          "Open the template and use the Add links to put in checklists, documents and report templates. Each change saves as you make it.",
+          "Use the arrows to reorder and the X to remove. Rename or edit changes its name, trade and description. Duplicate, Archive and Delete are under More actions.",
         ],
         tips: [
           "Set a Trade on the template and tick “Default for that trade”, and a new project of that trade starts pre-selected on it. Only one template per trade can be the default.",
@@ -402,13 +402,13 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       },
       {
         id: "apply-blueprint",
-        title: "Apply a template to projects",
+        title: "Use a template on projects",
         summary: "One click on a new job, or a dozen already running.",
         steps: [
-          "Select the template and click Apply to projects.",
+          "Open the template and click Use on a project.",
           "Tick one project or a dozen. Nothing is created until you confirm.",
           "Everything lands in the matching project tab, pre-filled with that project's details. The result screen lists exactly what was created on each job.",
-          "To start a fresh job from it instead, use More actions, then New project from this.",
+          "To start a fresh job from it instead, click Start a project.",
         ],
         tips: [
           "Building project templates is available on Pro and Team. Applying them to projects is a Team plan feature, enforced on the server as well as in the app.",

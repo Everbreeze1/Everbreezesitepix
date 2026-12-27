@@ -207,7 +207,7 @@ export function ApplyBlueprintDialog({
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle>
             {!results
-              ? `Apply “${blueprintName}”`
+              ? `Use “${blueprintName}” on a project`
               : allErrored
                 ? "Couldn’t apply"
                 : anyDegraded
@@ -437,7 +437,7 @@ export function ApplyBlueprintDialog({
                 ) : (
                   <Sparkles className="mr-1.5 h-4 w-4" />
                 )}
-                Apply template
+                Use template
               </Button>
             </>
           )}
