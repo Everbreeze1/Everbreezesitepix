@@ -26,6 +26,7 @@ import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { AnnotationCanvas } from "@/components/AnnotationCanvas";
+import { remeasure, type MeasuredPhoto } from "./depth";
 import { ToolIcon, type IconName } from "./icons";
 import {
   cropCornerAt,
@@ -33,7 +34,6 @@ import {
   DEFAULT_COLOR,
   DEFAULT_STICKER,
   DEFAULT_WIDTH,
-  defaultPxPerInch,
   dist,
   dragCrop,
   EMPTY_HISTORY,
@@ -64,6 +64,9 @@ import {
   stickerSizeFor,
   textSizeFor,
   timestampSizeFor,
+  toInches,
+  toPhotoAfterCrop,
+  toPhotoAfterRotate,
   transformShape,
   translateShape,
   undoHistory,
@@ -106,7 +109,9 @@ import {
  *   also where a right thumb holding the phone reaches, and the rail scrolls
  *   when it is taller than the screen. Buttons are 46pt, over the 44pt floor.
  * - Measure is a ruler: tap to drop the first point (or press and drag
- *   straight to the second), and both ends stay draggable afterwards.
+ *   straight to the second), and both ends stay draggable afterwards. On a
+ *   photo taken in the live Measure camera the numbers come from the phone's
+ *   depth sensor; on any other photo the person types one length to set scale.
  * - Hover does not exist, so the precision loupe shows while a finger is down.
  */
 
@@ -131,6 +136,8 @@ type Props = {
   height?: number | null;
   /** Pro/Team: shows the Measure tool. */
   canMeasure: boolean;
+  /** From the live Measure camera: its lines, and the depth to measure more. */
+  measured?: MeasuredPhoto | null;
   initialTool?: Tool;
   /** The photo's capture time, stamped by the Timestamp tool. */
   capturedAt?: string | null;
@@ -198,6 +205,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
     width: hintW,
     height: hintH,
     canMeasure,
+    measured,
     initialTool,
     capturedAt,
     title = "Annotate",
@@ -264,7 +272,9 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
   const image = doc?.image ?? null;
   const shapes = doc?.shapes ?? [];
   const selected = shapes.find((s) => s.id === selectedId) ?? null;
-  const scale = image ? (pxPerInch ?? defaultPxPerInch(image)) : 1;
+  const depth = measured?.depth ?? null;
+  /** A measurement with its length read again after either end has moved. */
+  const measuredAt = (s: Shape): Shape => (image ? remeasure(s, image, depth) : s);
 
   const setTool = (t: Tool) => {
     setToolState(t);
@@ -309,7 +319,14 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       }
       const img = { uri: local, w: size.w, h: size.h };
       setOriginalImage(img);
-      setDoc({ shapes: [], image: img });
+      const lines: Shape[] = (measured?.lines ?? []).map((line) => ({
+        ...line,
+        id: nextId(),
+        kind: "measure",
+        color: DEFAULT_COLOR,
+        width: measureWidth(DEFAULT_WIDTH),
+      }));
+      setDoc({ shapes: lines, image: img });
       setHistory(EMPTY_HISTORY);
     })();
     return () => {
@@ -511,7 +528,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
       const cur = docRef.current;
       if (!cur) return;
-      const next = transformShape(drag.original, drag.handle, dx, dy, p);
+      const next = measuredAt(transformShape(drag.original, drag.handle, dx, dy, p));
       setDoc({ ...cur, shapes: cur.shapes.map((s) => (s.id === drag.shapeId ? next : s)) });
       return;
     }
@@ -526,7 +543,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       d.kind === "ellipse" ||
       d.kind === "measure"
     )
-      next = { ...d, to: p };
+      next = measuredAt({ ...d, to: p });
     draftRef.current = next;
     setDraft(next);
   };
@@ -587,8 +604,8 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
     // still draggable. Every other tool returns to Select, as on web.
     if (d.kind === "measure") setMeasureAnchor(null);
     else setToolState("select");
-    // First measurement: ask for its real length, so the numbers are real.
-    if (d.kind === "measure" && pxPerInch === null) {
+    // Nothing to measure it by: ask for its real length, so the number is real.
+    if (d.kind === "measure" && d.inches == null && pxPerInch === null) {
       setCalibrate({ shapeId: d.id, value: "", unit: "ft" });
     }
   };
@@ -742,6 +759,16 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
     if (!c) return;
     const shape = shapes.find((s) => s.id === c.shapeId);
     if (!shape || shape.kind !== "measure") return;
+    if (depth) {
+      // The other lines have their own readings, so this changes only this one.
+      const inches = toInches(parseFloat(c.value), c.unit);
+      if (inches) {
+        changeShapes((s) =>
+          s.map((sh) => (sh.id === shape.id && sh.kind === "measure" ? { ...sh, inches } : sh)),
+        );
+      }
+      return;
+    }
     const next = pxPerInchFromCalibration(dist(shape.from, shape.to), parseFloat(c.value), c.unit);
     if (next) setPxPerInch(next);
   };
@@ -782,7 +809,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
     if (!selected || !image) return;
     const id = nextId();
     const offset = Math.max(20, image.w * 0.03);
-    const clone = translateShape({ ...selected, id }, offset, offset);
+    const clone = measuredAt(translateShape({ ...selected, id }, offset, offset));
     changeShapes((s) => [...s, clone]);
     setSelectedId(id);
   };
@@ -844,7 +871,15 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       const turned = rotateShapesCW(d.shapes, d.image).map((s) =>
         sx === 1 && sy === 1 ? s : scaleShape(s, sx, sy),
       );
-      return { shapes: turned, image: { uri: out.uri, w: out.width, h: out.height } };
+      return {
+        shapes: turned,
+        image: {
+          uri: out.uri,
+          w: out.width,
+          h: out.height,
+          toPhoto: toPhotoAfterRotate(d.image),
+        },
+      };
     });
 
   const applyCrop = (rect: Rect) =>
@@ -857,7 +892,12 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 1 });
       return {
         shapes: cropShapes(d.shapes, r),
-        image: { uri: out.uri, w: out.width, h: out.height },
+        image: {
+          uri: out.uri,
+          w: out.width,
+          h: out.height,
+          toPhoto: toPhotoAfterCrop(d.image, r),
+        },
       };
     });
 
@@ -1121,9 +1161,9 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
   else if (tool === "measure" && !draft)
     hint = measureAnchor
       ? "Tap or drag to the second point"
-      : pxPerInch
-        ? "Tap a point, drag to the second. Drag either end to adjust"
-        : "Tap a point, drag to the second · then Calibrate to set scale";
+      : depth || pxPerInch
+        ? "Drag an end to adjust, or drag a new line"
+        : "Drag from one side to the other, then type its real size";
   else if (tool === "sticker") hint = "Tap the photo to place the sticker";
   else if (tool === "text") hint = "Tap the photo to add text";
   else if (tool === "timestamp") hint = "Tap the photo to stamp the capture time";
@@ -1266,7 +1306,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
           height={LOUPE}
           image={image}
           shapes={renderShapes}
-          pxPerInch={scale}
+          pxPerInch={pxPerInch}
           adjust={adjust}
           viewBox={vb}
           overlay={
@@ -1322,7 +1362,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
         {selected.kind === "measure" ? (
           <BarButton
             icon="measure"
-            label="Calibrate"
+            label={depth ? "Type size" : "Calibrate"}
             accent
             onPress={() => setCalibrate({ shapeId: selected.id, value: "", unit: "in" })}
           />
@@ -1366,7 +1406,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
                 height={display.h}
                 image={image}
                 shapes={renderShapes}
-                pxPerInch={scale}
+                pxPerInch={pxPerInch}
                 adjust={adjust}
                 overlay={overlay}
               />
@@ -1432,6 +1472,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
           <CalibrateCard
             value={calibrate.value}
             unit={calibrate.unit}
+            onlyThisLine={!!depth}
             onValue={(value) => setCalibrate({ ...calibrate, value })}
             onUnit={(unit) => setCalibrate({ ...calibrate, unit })}
             onCancel={() => setCalibrate(null)}
@@ -1539,7 +1580,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
             height={image.h}
             image={image}
             shapes={shapes}
-            pxPerInch={scale}
+            pxPerInch={pxPerInch}
             adjust={adjust}
           />
         </View>

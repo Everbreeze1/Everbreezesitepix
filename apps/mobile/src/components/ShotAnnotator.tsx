@@ -7,6 +7,7 @@ import {
   type AnnotatorSaveOutput,
   type PhotoAnnotatorHandle,
 } from "@/components/annotator/PhotoAnnotator";
+import type { MeasuredPhoto } from "@/components/annotator/depth";
 import { deviceSupportsMeasure } from "@/lib/measure-support";
 
 export type ShotAnnotatorTool = AnnotationTool | "measure";
@@ -30,6 +31,7 @@ export function ShotAnnotator({
   width,
   height,
   canMeasure,
+  measured,
   initialTool = "pen",
   capturedAt,
   onCancel,
@@ -40,6 +42,8 @@ export function ShotAnnotator({
   width?: number | null;
   height?: number | null;
   canMeasure: boolean;
+  /** Lines and depth from the live Measure camera, when it took this shot. */
+  measured?: MeasuredPhoto | null;
   initialTool?: ShotAnnotatorTool;
   /** When the shot was taken, for the Timestamp tool. Defaults to now. */
   capturedAt?: string | null;
@@ -76,6 +80,7 @@ export function ShotAnnotator({
           width={width}
           height={height}
           canMeasure={measureOk}
+          measured={measureOk ? measured : null}
           initialTool={initialTool === "measure" && !measureOk ? "pen" : initialTool}
           capturedAt={capturedAt}
           title={initialTool === "measure" && measureOk ? "Measure" : "Annotate"}

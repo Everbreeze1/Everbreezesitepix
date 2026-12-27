@@ -63,7 +63,9 @@ jobs:
         working-directory: apps/mobile/ios
         run: |
           set -o pipefail
-          xcodebuild build -workspace Everlumen.xcworkspace -scheme EverlumenScan \
-            -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO -quiet
+          for scheme in EverlumenScan EverlumenMeasure; do
+            xcodebuild build -workspace Everlumen.xcworkspace -scheme "$scheme" \
+              -configuration Release -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              CODE_SIGNING_ALLOWED=NO -quiet
+          done

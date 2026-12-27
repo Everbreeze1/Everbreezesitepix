@@ -34,6 +34,8 @@ import { prepareScanSource } from "@/components/ScanSurface";
 import { guideToImageQuad, type Quad } from "@/components/scan-warp";
 import { hasDocumentScanner, scanDocument } from "@/lib/document-scanner";
 import { CameraModeRow, cameraModes, type CameraMode } from "@/components/CameraModeRow";
+import { LiveMeasureBar } from "@/components/capture/LiveMeasureBar";
+import type { MeasuredPhoto } from "@/components/annotator/depth";
 import { LevelIndicator } from "@/components/LevelIndicator";
 import { ShotAnnotator } from "@/components/ShotAnnotator";
 import { ShotEditor, type ShotPatch } from "@/components/ShotEditor";
@@ -46,6 +48,14 @@ import { formatAddress, getProject, projectCoords } from "@/api/projects";
 import { projectDisplayName } from "@everlumen/shared";
 import { useAuth } from "@/lib/auth";
 import { listenCaptureNotice, takeCaptureNotice } from "@/lib/capture-notice";
+import {
+  LiveMeasureView,
+  readMeasuredShot,
+  START_STATE,
+  supportsLiveMeasure,
+  type LiveMeasureHandle,
+  type LiveMeasureState,
+} from "@/lib/live-measure";
 import { deviceSupportsMeasure } from "@/lib/measure-support";
 import {
   addRecent,
@@ -312,9 +322,15 @@ export default function CaptureScreen() {
     fileUri: string | null;
   } | null>(null);
   /** The picture Measure mode has just taken, open in the annotator's Measure tool. */
-  const [measuring, setMeasuring] = useState<{ asset: CapturedAsset; phase: PhotoPhase } | null>(
-    null,
-  );
+  const [measuring, setMeasuring] = useState<{
+    asset: CapturedAsset;
+    phase: PhotoPhase;
+    measured?: MeasuredPhoto;
+  } | null>(null);
+  /** The depth camera Measure uses, and what it can see right now. */
+  const measureRef = useRef<LiveMeasureHandle>(null);
+  const [measureReady, setMeasureReady] = useState(false);
+  const [measureState, setMeasureState] = useState<LiveMeasureState>(START_STATE);
   /**
    * The page Scan mode has just taken, open on its corner step, with the
    * corners starting where the viewfinder's paper guide framed it.
@@ -403,6 +419,33 @@ export default function CaptureScreen() {
   const canMeasure =
     deviceSupportsMeasure() &&
     Boolean(team?.isActive && (team.plan === "pro" || team.plan === "team"));
+  /*
+   * Measuring happens on the live picture, with the phone's depth sensor. An
+   * app installed before that existed keeps the older way: take the photo,
+   * draw the line, type its size.
+   */
+  const liveMeasure = mode === "measure" && canMeasure && supportsLiveMeasure();
+
+  /*
+   * The depth camera is a different camera from the ordinary one and the two
+   * cannot run together, so each lets go before the other starts.
+   */
+  useEffect(() => {
+    if (!liveMeasure || !focused) return;
+    setCameraLive(false);
+    setCameraReady(false);
+    setMeasureState(START_STATE);
+    const timer = setTimeout(() => setMeasureReady(true), CAMERA_REBIND_MS);
+    return () => {
+      clearTimeout(timer);
+      setMeasureReady(false);
+      setCameraLive(false);
+      setTimeout(() => {
+        // The document scanner holds `shooting` and restarts the camera itself.
+        if (alive.current && !shooting.current) restartCamera();
+      }, CAMERA_REBIND_MS);
+    };
+  }, [liveMeasure, focused, restartCamera]);
 
   /*
    * Ask for location once, in the background, and never block capture on it.
@@ -492,6 +535,7 @@ export default function CaptureScreen() {
        */
       setCameraLive(false);
       setCameraReady(false);
+      setMeasureReady(false);
       setTimeout(() => {
         router.push({
           pathname: "/project/[id]/walkthrough-record",
@@ -634,6 +678,10 @@ export default function CaptureScreen() {
       await openScanner();
       return;
     }
+    if (liveMeasure) {
+      await takeMeasuredShot();
+      return;
+    }
     const camera = cameraRef.current;
     if (!camera || !cameraLive || !cameraReady) {
       // A camera that failed to start is remade by the next press.
@@ -685,6 +733,42 @@ export default function CaptureScreen() {
        */
       showNotice("That photo did not take. Try again.");
       restartCamera();
+    } finally {
+      shooting.current = false;
+      setShutterBusy(false);
+    }
+  }
+
+  /** The live Measure camera's shot: the picture, its lines and its depth. */
+  async function takeMeasuredShot() {
+    const camera = measureRef.current;
+    if (!camera || !measureReady) {
+      showNotice("Camera is starting. Try again in a moment.");
+      return;
+    }
+    shooting.current = true;
+    setShutterBusy(true);
+    setError(null);
+    setModeBarOpen(false);
+    const shutterPhase = phaseAtShutter(mode, phase);
+    try {
+      const shot = await withTimeout(camera.capture(), SHOT_TIMEOUT_MS);
+      setMeasuring({
+        asset: {
+          uri: shot.uri,
+          width: shot.width,
+          height: shot.height,
+          mimeType: "image/jpeg",
+          exif: null,
+        },
+        phase: shutterPhase,
+        measured: readMeasuredShot(shot),
+      });
+      if (shot.missed > 0) {
+        showNotice("A measurement outside the picture was left off");
+      }
+    } catch {
+      showNotice("That photo did not take. Try again.");
     } finally {
       shooting.current = false;
       setShutterBusy(false);
@@ -1601,8 +1685,18 @@ export default function CaptureScreen() {
    */
   return (
     <View style={styles.cameraRoot}>
-      <Stack.Screen options={{ headerShown: false }} />
-      {cameraLive ? (
+      {/* No swipe-back while measuring: a drag from the edge is a measurement. */}
+      <Stack.Screen options={{ headerShown: false, gestureEnabled: !liveMeasure }} />
+      {liveMeasure && measureReady && LiveMeasureView ? (
+        <LiveMeasureView
+          ref={measureRef}
+          style={StyleSheet.absoluteFill}
+          // Rests, and starts afresh, while a shot is being worked on.
+          active={!measuring && !editingShot}
+          onMeasureState={(event) => setMeasureState(event.nativeEvent)}
+        />
+      ) : null}
+      {cameraLive && !liveMeasure ? (
         <CameraView
           key={cameraKey}
           ref={cameraRef}
@@ -1622,7 +1716,7 @@ export default function CaptureScreen() {
           }}
         />
       ) : null}
-      {cameraLive ? <PinchZoomLayer zoom={zoom} onZoom={setZoom} /> : null}
+      {cameraLive && !liveMeasure ? <PinchZoomLayer zoom={zoom} onZoom={setZoom} /> : null}
 
       {/*
         Rule-of-thirds grid. Hairlines only, and not touchable: it is there to
@@ -1676,12 +1770,11 @@ export default function CaptureScreen() {
       ) : null}
 
       {/*
-        Measure mode, as on web: a thin reticle in the middle of the view. The
-        PRO MEASURE pill sits under the top buttons and the distance advice
-        just above the mode bar. The shot opens in the Measure tool the moment
-        it is taken.
+        Measure mode on an app without the live ruler, which draws its own
+        reticle: a thin ring in the middle of the view. Either way the shot
+        opens in the Measure tool the moment it is taken.
       */}
-      {mode === "measure" ? (
+      {mode === "measure" && !liveMeasure ? (
         <View style={styles.scanOverlay} pointerEvents="none">
           <View style={[styles.reticle, { borderColor: theme.colors.primary }]} />
         </View>
@@ -1721,27 +1814,34 @@ export default function CaptureScreen() {
             >
               <Icon icon={Grid3x3} size="md" color={CHROME_FG} />
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.roundButton}
-              hitSlop={4}
-              accessibilityLabel={`Flash ${flash}. Tap to change`}
-              onPress={() => setFlash(flash === "off" ? "auto" : flash === "auto" ? "on" : "off")}
-            >
-              <FlashGlyph mode={flash} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.roundButton}
-              hitSlop={4}
-              accessibilityLabel="Switch camera"
-              onPress={() => {
-                setFacing(facing === "back" ? "front" : "back");
-                setZoom(0);
-              }}
-            >
-              <Icon icon={SwitchCamera} size="md" color={CHROME_FG} />
-            </Pressable>
+            {/* The depth camera is the back one, and has no flash. */}
+            {liveMeasure ? null : (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.roundButton}
+                  hitSlop={4}
+                  accessibilityLabel={`Flash ${flash}. Tap to change`}
+                  onPress={() =>
+                    setFlash(flash === "off" ? "auto" : flash === "auto" ? "on" : "off")
+                  }
+                >
+                  <FlashGlyph mode={flash} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.roundButton}
+                  hitSlop={4}
+                  accessibilityLabel="Switch camera"
+                  onPress={() => {
+                    setFacing(facing === "back" ? "front" : "back");
+                    setZoom(0);
+                  }}
+                >
+                  <Icon icon={SwitchCamera} size="md" color={CHROME_FG} />
+                </Pressable>
+              </>
+            )}
           </View>
         </View>
 
@@ -1831,13 +1931,18 @@ export default function CaptureScreen() {
           </Text>
         ) : null}
 
-        {mode === "measure" ? (
+        {liveMeasure ? (
+          <LiveMeasureBar
+            state={measureState}
+            onAddPoint={() => void measureRef.current?.addPoint()}
+            onUndo={() => void measureRef.current?.undo()}
+          />
+        ) : mode === "measure" ? (
           <View style={styles.helperCard} accessibilityRole="text">
             <Text style={styles.helperTitle}>MEASURE MODE</Text>
             <Text style={styles.helperBody}>
-              Stand approximately <Text style={styles.helperStrong}>3-6 feet</Text> away. Keep phone{" "}
-              <Text style={styles.helperStrong}>steady and parallel</Text> to the surface for best
-              accuracy.
+              Take the photo <Text style={styles.helperStrong}>straight on</Text>, draw a line on
+              something you know the size of, then type its length. Other lines measure from it.
             </Text>
           </View>
         ) : null}
@@ -1861,7 +1966,12 @@ export default function CaptureScreen() {
             accessibilityLabel={mode === "scan" ? "Scan document" : "Take photo"}
             disabled={busy || shutterBusy}
             accessibilityHint="Saves the photo to this job straight away, then opens it to edit"
-            style={[styles.shutter, (busy || shutterBusy || !cameraReady) && { opacity: 0.6 }]}
+            style={[
+              styles.shutter,
+              (busy || shutterBusy || !(liveMeasure ? measureReady : cameraReady)) && {
+                opacity: 0.6,
+              },
+            ]}
             onPress={() => void takeShot()}
           >
             <View style={styles.shutterInner} />
@@ -1985,6 +2095,7 @@ export default function CaptureScreen() {
           width={measuring.asset.width}
           height={measuring.asset.height}
           canMeasure={canMeasure}
+          measured={measuring.measured}
           initialTool="measure"
           onCancel={() => {
             // Saved all the same: a photo is never lost to a closed tool.

@@ -264,10 +264,15 @@ export function TextPromptCard({
   );
 }
 
-/** Web's calibration box: the real length of the selected measurement. */
+/**
+ * Web's calibration box: the real length of the selected measurement. It sets
+ * the whole photo's scale, or only this line when the photo was measured by
+ * the phone's depth sensor.
+ */
 export function CalibrateCard({
   value,
   unit,
+  onlyThisLine = false,
   onValue,
   onUnit,
   onCancel,
@@ -275,6 +280,7 @@ export function CalibrateCard({
 }: {
   value: string;
   unit: CalibrationUnit;
+  onlyThisLine?: boolean;
   onValue: (v: string) => void;
   onUnit: (u: CalibrationUnit) => void;
   onCancel: () => void;
@@ -282,7 +288,11 @@ export function CalibrateCard({
 }) {
   return (
     <Panel style={styles.card}>
-      <Text style={styles.caption}>{"Enter this segment's real length to calibrate scale"}</Text>
+      <Text style={styles.caption}>
+        {onlyThisLine
+          ? "Type this line's real length"
+          : "Type this line's real length. Other lines on the photo then measure from it"}
+      </Text>
       <View style={[styles.chips, { alignItems: "center" }]}>
         <TextInput
           autoFocus
@@ -305,7 +315,7 @@ export function CalibrateCard({
           <Text style={styles.ghostText}>Cancel</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onCommit} style={styles.primary}>
-          <Text style={styles.primaryText}>Set scale</Text>
+          <Text style={styles.primaryText}>{onlyThisLine ? "Set size" : "Set scale"}</Text>
         </Pressable>
       </View>
     </Panel>
