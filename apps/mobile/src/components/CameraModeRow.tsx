@@ -21,13 +21,7 @@ import {
 } from "@/ui/icons";
 
 export type CameraMode =
-  | "photo"
-  | "before-after"
-  | "measure"
-  | "untagged"
-  | "scan"
-  | "video"
-  | "walkthrough";
+  "photo" | "before-after" | "measure" | "untagged" | "scan" | "video" | "walkthrough";
 
 export type CameraModeOption = {
   id: CameraMode;
