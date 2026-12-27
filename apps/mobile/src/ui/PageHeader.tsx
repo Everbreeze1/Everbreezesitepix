@@ -52,9 +52,6 @@ export function PageHeader({
   const wide = useRightRail();
   const stacked = Boolean(menu) && !wide;
 
-  const back = onBack ? (
-    <IconButton icon={ChevronLeft} accessibilityLabel="Back" surface={false} onPress={onBack} />
-  ) : null;
   const heading = (
     <View style={{ flex: 1, gap: 2 }}>
       <Text variant="display" numberOfLines={1}>
@@ -88,7 +85,14 @@ export function PageHeader({
           paddingHorizontal: spacing.lg,
         }}
       >
-        {back}
+        {onBack ? (
+          <IconButton
+            icon={ChevronLeft}
+            accessibilityLabel="Back"
+            surface={false}
+            onPress={onBack}
+          />
+        ) : null}
         {stacked ? <View style={{ flex: 1 }} /> : heading}
         {actions}
         {menu}
