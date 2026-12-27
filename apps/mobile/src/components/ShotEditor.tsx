@@ -45,6 +45,11 @@ export type EditableShot = {
   scan?: boolean;
   /** Every page of the document this scan belongs to, in order, for its PDF. */
   scanPages?: string[];
+  /**
+   * Taken with the live ruler. Its page leaves out Before/After, which a
+   * measurement does not need, so the picture has the room.
+   */
+  measured?: boolean;
   caption?: string;
   tags?: string[];
   /** Before/None/After. Left out for a scan, which never takes one. */
@@ -285,7 +290,7 @@ export function ShotEditor({
     message ?? (status ? { text: status.text, error: Boolean(status.error) } : null);
 
   const phaseRow =
-    onPhaseChange && !shot.scan ? (
+    onPhaseChange && !shot.scan && !shot.measured ? (
       <View style={styles.phaseRow} accessibilityRole="radiogroup">
         {PHASES.map((option) => {
           const active = (shot.phase ?? "untagged") === option.id;
@@ -344,16 +349,18 @@ export function ShotEditor({
         pointerEvents="box-none"
       >
         <View style={styles.topBar} pointerEvents="box-none">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to camera"
-            onPress={onClose}
-            hitSlop={8}
-            style={styles.backPill}
-          >
-            <Icon icon={Camera} size="sm" color="#fff" />
-            <Text style={styles.backPillText}>Camera</Text>
-          </Pressable>
+          {shot.measured ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to camera"
+              onPress={onClose}
+              hitSlop={8}
+              style={styles.backPill}
+            >
+              <Icon icon={Camera} size="sm" color="#fff" />
+              <Text style={styles.backPillText}>Camera</Text>
+            </Pressable>
+          )}
           {shot.scan ? (
             <View style={[styles.scanBadge, { backgroundColor: theme.colors.primary }]}>
               <Text style={[styles.scanBadgeText, { color: theme.colors.primaryForeground }]}>
@@ -443,6 +450,7 @@ export function ShotEditor({
           <View style={styles.toolbarWrap}>
             <ScrollView
               horizontal
+              style={styles.toolbarScroll}
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.toolbar}
             >
@@ -638,7 +646,9 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.18)",
     overflow: "hidden",
   },
-  toolbar: { gap: spacing.xs, padding: 6 },
+  /* A ScrollView grows to fill by default, which left the bar twice as tall as its buttons. */
+  toolbarScroll: { flexGrow: 0, maxHeight: 84 },
+  toolbar: { alignItems: "center", gap: spacing.xs, padding: 6 },
   toolButton: {
     minWidth: 62,
     minHeight: 56,

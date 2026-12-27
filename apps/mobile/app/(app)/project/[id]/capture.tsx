@@ -132,6 +132,8 @@ type RecentShot = {
   scan: boolean;
   /** The document this page was scanned with, and its place in it. */
   scanPage?: ScanPage;
+  /** Taken with the live ruler: its page leaves out what a measurement does not need. */
+  measured?: boolean;
   /** Before/After as selected when this shot's shutter fired, or as retagged since. */
   phase: PhotoPhase;
   caption: string;
@@ -954,6 +956,7 @@ export default function CaptureScreen() {
     phase: PhotoPhase,
     openEditor = true,
     scanPage?: ScanPage,
+    measured = false,
   ) {
     const meta = metaForNewShot(note, scan);
     const shot: RecentShot = {
@@ -965,6 +968,7 @@ export default function CaptureScreen() {
       localUri: null,
       scan,
       scanPage,
+      measured,
       phase: scan ? "untagged" : phase,
       caption: meta.caption,
       tags: meta.tags,
@@ -1722,7 +1726,7 @@ export default function CaptureScreen() {
         Rule-of-thirds grid. Hairlines only, and not touchable: it is there to
         square a wall up in the frame, not to be noticed.
       */}
-      {gridOn ? (
+      {gridOn && !liveMeasure ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <View style={[styles.gridLine, styles.gridV, { left: "33.333%" }]} />
           <View style={[styles.gridLine, styles.gridV, { left: "66.666%" }]} />
@@ -1802,47 +1806,42 @@ export default function CaptureScreen() {
             <Icon icon={X} size="md" color={CHROME_FG} />
           </Pressable>
 
-          <View style={styles.topRight}>
-            {wide ? null : libraryButton}
-            <Pressable
-              accessibilityRole="switch"
-              accessibilityState={{ checked: gridOn }}
-              accessibilityLabel="Grid"
-              onPress={() => setGridOn((on) => !on)}
-              hitSlop={4}
-              style={[styles.roundButton, gridOn && { backgroundColor: theme.colors.primary }]}
-            >
-              <Icon icon={Grid3x3} size="md" color={CHROME_FG} />
-            </Pressable>
-            {/* The depth camera is the back one, and has no flash. */}
-            {liveMeasure ? null : (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.roundButton}
-                  hitSlop={4}
-                  accessibilityLabel={`Flash ${flash}. Tap to change`}
-                  onPress={() =>
-                    setFlash(flash === "off" ? "auto" : flash === "auto" ? "on" : "off")
-                  }
-                >
-                  <FlashGlyph mode={flash} />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.roundButton}
-                  hitSlop={4}
-                  accessibilityLabel="Switch camera"
-                  onPress={() => {
-                    setFacing(facing === "back" ? "front" : "back");
-                    setZoom(0);
-                  }}
-                >
-                  <Icon icon={SwitchCamera} size="md" color={CHROME_FG} />
-                </Pressable>
-              </>
-            )}
-          </View>
+          {liveMeasure ? null : (
+            <View style={styles.topRight}>
+              {wide ? null : libraryButton}
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityState={{ checked: gridOn }}
+                accessibilityLabel="Grid"
+                onPress={() => setGridOn((on) => !on)}
+                hitSlop={4}
+                style={[styles.roundButton, gridOn && { backgroundColor: theme.colors.primary }]}
+              >
+                <Icon icon={Grid3x3} size="md" color={CHROME_FG} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.roundButton}
+                hitSlop={4}
+                accessibilityLabel={`Flash ${flash}. Tap to change`}
+                onPress={() => setFlash(flash === "off" ? "auto" : flash === "auto" ? "on" : "off")}
+              >
+                <FlashGlyph mode={flash} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.roundButton}
+                hitSlop={4}
+                accessibilityLabel="Switch camera"
+                onPress={() => {
+                  setFacing(facing === "back" ? "front" : "back");
+                  setZoom(0);
+                }}
+              >
+                <Icon icon={SwitchCamera} size="md" color={CHROME_FG} />
+              </Pressable>
+            </View>
+          )}
         </View>
 
         {/*
@@ -1854,39 +1853,41 @@ export default function CaptureScreen() {
           on this job. Beside it on a phone, the note for the next photos and
           the mic.
         */}
-        <View style={styles.pillRow} pointerEvents="box-none">
-          {canSwitchJob ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Job: ${projectLabel}. Change job`}
-              accessibilityHint="Pick a different project for these photos"
-              onPress={switchJob}
-              hitSlop={4}
-              style={styles.smallPill}
-            >
-              <Icon icon={MapPin} size="xs" color={CHROME_FG} />
-              <Text style={styles.smallPillText} numberOfLines={1}>
-                {projectLabel}
-              </Text>
-              <Icon icon={ChevronDown} size="xs" color={CHROME_FG} />
-            </Pressable>
-          ) : (
-            <View style={styles.smallPill} accessibilityRole="text">
-              <Icon icon={MapPin} size="xs" color={CHROME_FG} />
-              <Text style={styles.smallPillText} numberOfLines={1}>
-                {projectLabel}
-              </Text>
-            </View>
-          )}
-          {wide ? null : (
-            <>
-              {notePill}
-              {micButton}
-            </>
-          )}
-        </View>
+        {liveMeasure ? null : (
+          <View style={styles.pillRow} pointerEvents="box-none">
+            {canSwitchJob ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Job: ${projectLabel}. Change job`}
+                accessibilityHint="Pick a different project for these photos"
+                onPress={switchJob}
+                hitSlop={4}
+                style={styles.smallPill}
+              >
+                <Icon icon={MapPin} size="xs" color={CHROME_FG} />
+                <Text style={styles.smallPillText} numberOfLines={1}>
+                  {projectLabel}
+                </Text>
+                <Icon icon={ChevronDown} size="xs" color={CHROME_FG} />
+              </Pressable>
+            ) : (
+              <View style={styles.smallPill} accessibilityRole="text">
+                <Icon icon={MapPin} size="xs" color={CHROME_FG} />
+                <Text style={styles.smallPillText} numberOfLines={1}>
+                  {projectLabel}
+                </Text>
+              </View>
+            )}
+            {wide ? null : (
+              <>
+                {notePill}
+                {micButton}
+              </>
+            )}
+          </View>
+        )}
 
-        {mode === "measure" ? (
+        {mode === "measure" && !liveMeasure ? (
           <View
             style={[styles.proMeasure, { backgroundColor: theme.colors.primary }]}
             pointerEvents="none"
@@ -1931,11 +1932,20 @@ export default function CaptureScreen() {
           </Text>
         ) : null}
 
+        {/*
+          Measuring needs the picture clear, so the live ruler shows only its
+          own three buttons and the mode bar under them, as Apple's Measure
+          does (Aj, 2026-12-27). The job, note, grid, library and level come
+          back with the other modes, and the note and tags are on the photo's
+          own page after the shot.
+        */}
         {liveMeasure ? (
           <LiveMeasureBar
             state={measureState}
+            shutterReady={measureReady && !busy && !shutterBusy}
             onAddPoint={() => void measureRef.current?.addPoint()}
             onUndo={() => void measureRef.current?.undo()}
+            onShoot={() => void takeShot()}
           />
         ) : mode === "measure" ? (
           <View style={styles.helperCard} accessibilityRole="text">
@@ -1959,32 +1969,34 @@ export default function CaptureScreen() {
 
         {phaseSelector}
 
-        <View style={styles.bottomBar}>
-          {leftSlot}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={mode === "scan" ? "Scan document" : "Take photo"}
-            disabled={busy || shutterBusy}
-            accessibilityHint="Saves the photo to this job straight away, then opens it to edit"
-            style={[
-              styles.shutter,
-              (busy || shutterBusy || !(liveMeasure ? measureReady : cameraReady)) && {
-                opacity: 0.6,
-              },
-            ]}
-            onPress={() => void takeShot()}
-          >
-            <View style={styles.shutterInner} />
-          </Pressable>
-          <LevelIndicator size={SQUARE} />
-        </View>
+        {liveMeasure ? null : (
+          <View style={styles.bottomBar}>
+            {leftSlot}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={mode === "scan" ? "Scan document" : "Take photo"}
+              disabled={busy || shutterBusy}
+              accessibilityHint="Saves the photo to this job straight away, then opens it to edit"
+              style={[
+                styles.shutter,
+                (busy || shutterBusy || !cameraReady) && {
+                  opacity: 0.6,
+                },
+              ]}
+              onPress={() => void takeShot()}
+            >
+              <View style={styles.shutterInner} />
+            </Pressable>
+            <LevelIndicator size={SQUARE} />
+          </View>
+        )}
       </View>
 
       {/*
         On a tablet, the note, voice and library controls on the right-hand
         side, where the hand holding it reaches.
       */}
-      {wide ? (
+      {wide && !liveMeasure ? (
         <View style={[styles.rail, { right: insets.right + spacing.lg }]} pointerEvents="box-none">
           {notePill}
           {micButton}
@@ -2001,6 +2013,7 @@ export default function CaptureScreen() {
             height: editingShot.height,
             scan: editingShot.scan,
             scanPages,
+            measured: editingShot.measured,
             caption: editingShot.caption,
             tags: editingShot.tags,
             phase: editingShot.phase,
@@ -2099,14 +2112,21 @@ export default function CaptureScreen() {
           initialTool="measure"
           onCancel={() => {
             // Saved all the same: a photo is never lost to a closed tool.
-            const { asset, phase: shotPhaseAtShutter } = measuring;
+            const { asset, phase: shotPhaseAtShutter, measured } = measuring;
             setMeasuring(null);
-            saveShot(asset, false, shotPhaseAtShutter);
+            saveShot(asset, false, shotPhaseAtShutter, true, undefined, Boolean(measured));
           }}
           onDone={({ uri, width, height }) => {
-            const { asset, phase: shotPhaseAtShutter } = measuring;
+            const { asset, phase: shotPhaseAtShutter, measured } = measuring;
             setMeasuring(null);
-            saveShot({ ...asset, uri, width, height }, false, shotPhaseAtShutter);
+            saveShot(
+              { ...asset, uri, width, height },
+              false,
+              shotPhaseAtShutter,
+              true,
+              undefined,
+              Boolean(measured),
+            );
           }}
         />
       ) : null}
