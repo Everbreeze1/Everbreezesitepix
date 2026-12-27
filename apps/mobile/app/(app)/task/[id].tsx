@@ -20,7 +20,7 @@ import { canDeleteTask } from "@/api/record-edit-rules";
 import { getTaskPhotoState } from "@/api/task-photos";
 import {
   createTaskComment,
-  getProjectContributors,
+  listProjectPeople,
   listTaskCollaboration,
   type TaskComment,
   addTaskWatchers,
@@ -120,8 +120,8 @@ export default function TaskDetailScreen() {
   });
 
   const membersQuery = useQuery({
-    queryKey: ["project-contributors", projectId],
-    queryFn: () => getProjectContributors(projectId!),
+    queryKey: ["project-people", projectId],
+    queryFn: () => listProjectPeople(projectId!),
     enabled: Boolean(projectId),
     // Teammates change rarely, and this only feeds a picker.
     staleTime: 10 * 60 * 1000,

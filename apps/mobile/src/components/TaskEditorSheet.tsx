@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
-import { getProjectContributors } from "@/api/task-comments";
+import { listProjectPeople } from "@/api/task-comments";
 import { memberLabel, type MentionMember } from "@/api/task-mentions";
 import { TASK_PRIORITY_LABELS, type TaskPriority } from "@/api/task-status";
-import { isIsoDate, isoDaysFromToday } from "@/api/task-dates";
 import type { TaskDraft, TaskRow } from "@/api/tasks";
-import { spacing } from "@/theme";
-import { Calendar, Flag, UserX } from "@/ui/icons";
-import { Avatar, Button, Chip, Field, ListGroup, ListRow, RowDivider, Sheet, Text } from "@/ui";
+import { DueDateField } from "@/components/DueDateField";
+import { HIT_TARGET, spacing, useTheme } from "@/theme";
+import { Check, Flag, UserX } from "@/ui/icons";
+import { Avatar, Button, Chip, Field, Icon, ListGroup, RowDivider, Sheet, Text } from "@/ui";
 
 /**
  * Create or edit a task.
@@ -52,14 +52,26 @@ export function TaskEditorSheet({
   const [touched, setTouched] = useState(false);
 
   const membersQuery = useQuery({
-    queryKey: ["project-contributors", projectId],
-    queryFn: () => getProjectContributors(projectId),
+    queryKey: ["project-people", projectId],
+    queryFn: () => listProjectPeople(projectId),
     enabled: visible && Boolean(projectId),
     // Teammates change rarely and this only feeds a picker.
     staleTime: 10 * 60 * 1000,
   });
 
-  const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
+  /*
+   * The task's current assignee is listed even when the team has not loaded or
+   * no longer has them, so the list always shows who holds the task.
+   */
+  const people = useMemo(() => {
+    const members = membersQuery.data ?? [];
+    if (!task?.assignee_user_id) return members;
+    if (members.some((member) => member.user_id === task.assignee_user_id)) return members;
+    return [
+      { user_id: task.assignee_user_id, email: task.assignee_email, full_name: null },
+      ...members,
+    ];
+  }, [membersQuery.data, task]);
 
   /*
    * Reset when the sheet opens, not when it closes.
@@ -156,34 +168,26 @@ export function TaskEditorSheet({
         </View>
       </View>
 
-      <DueDatePicker value={due} onChange={setDue} />
+      <DueDateField key={visible ? "open" : "closed"} value={due} onChange={setDue} />
 
       <View style={{ gap: spacing.sm }}>
         <Text variant="caption" tone="muted">
           Assigned to
         </Text>
         <ListGroup>
-          <ListRow
-            icon={UserX}
-            iconTone="muted"
+          <AssigneeRow
             title="Nobody yet"
-            right={assignee === null ? <Chip label="Selected" selected /> : undefined}
+            selected={assignee === null}
             onPress={() => setAssignee(null)}
           />
-          {members.map((member) => (
+          {people.map((member) => (
             <View key={member.user_id}>
               <RowDivider />
-              <ListRow
+              <AssigneeRow
                 title={memberLabel(member)}
                 subtitle={member.email ?? undefined}
-                right={
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-                    <Avatar name={memberLabel(member)} size="sm" />
-                    {assignee?.user_id === member.user_id ? (
-                      <Chip label="Selected" selected />
-                    ) : null}
-                  </View>
-                }
+                avatarName={memberLabel(member)}
+                selected={assignee?.user_id === member.user_id}
                 onPress={() => setAssignee(member)}
               />
             </View>
@@ -193,6 +197,12 @@ export function TaskEditorSheet({
           <Text variant="caption" tone="muted">
             Loading teammates
           </Text>
+        ) : membersQuery.isError ? (
+          <Button
+            label="Could not load your team. Try again"
+            variant="ghost"
+            onPress={() => void membersQuery.refetch()}
+          />
         ) : null}
       </View>
     </Sheet>
@@ -200,88 +210,65 @@ export function TaskEditorSheet({
 }
 
 /**
- * Due date, without a native date picker.
+ * One person in the assignee list.
  *
- * `@react-native-community/datetimepicker` is the obvious choice and is
- * deliberately not used: it is a native module, and the app is currently tested
- * in Expo Go, so adding one ends device testing until an EAS development build
- * exists. That is too high a price for one field.
- *
- * The chips are not a workaround so much as the better control for this case.
- * Field tasks are due today, tomorrow, or by the end of the week far more often
- * than they are due on a specific date three months out, and a spinner makes
- * the common case slower than the rare one. The text field is there for the
- * rare one.
- *
- * Swap this for a native picker once the app is on a development build. The
- * shape of the prop, an ISO date string or null, will not need to change.
+ * Not a `ListRow` with a "Selected" chip: a chip is itself pressable, so it
+ * took the taps meant for the row under it.
  */
-function DueDatePicker({
-  value,
-  onChange,
+function AssigneeRow({
+  title,
+  subtitle,
+  avatarName,
+  selected,
+  onPress,
 }: {
-  value: string | null;
-  onChange: (next: string | null) => void;
+  title: string;
+  subtitle?: string;
+  /** Absent for "Nobody yet". */
+  avatarName?: string;
+  selected: boolean;
+  onPress: () => void;
 }) {
-  const [manual, setManual] = useState("");
-  const [manualError, setManualError] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    setManual(value ?? "");
-    setManualError(undefined);
-  }, [value]);
-
-  const options: { label: string; date: string | null }[] = [
-    { label: "No date", date: null },
-    { label: "Today", date: isoDaysFromToday(0) },
-    { label: "Tomorrow", date: isoDaysFromToday(1) },
-    { label: "In a week", date: isoDaysFromToday(7) },
-  ];
-
-  function commitManual() {
-    const text = manual.trim();
-    if (!text) {
-      setManualError(undefined);
-      onChange(null);
-      return;
-    }
-    if (!isIsoDate(text)) {
-      // Keep what was typed on screen rather than storing something the
-      // database will reject at drain time, hours later and out of context.
-      setManualError("Use YYYY-MM-DD, for example 2026-09-14.");
-      return;
-    }
-    setManualError(undefined);
-    onChange(text);
-  }
-
+  const theme = useTheme();
   return (
-    <View style={{ gap: spacing.sm }}>
-      <Text variant="caption" tone="muted">
-        Due
-      </Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        {options.map((option) => (
-          <Chip
-            key={option.label}
-            label={option.label}
-            icon={option.date ? Calendar : undefined}
-            selected={value === option.date}
-            onPress={() => onChange(option.date)}
-          />
-        ))}
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={[title, subtitle].filter(Boolean).join(". ")}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+        minHeight: HIT_TARGET + spacing.sm,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.sm,
+        backgroundColor: selected
+          ? theme.colors.accent
+          : pressed
+            ? theme.colors.secondary
+            : "transparent",
+      })}
+    >
+      {avatarName ? (
+        <Avatar name={avatarName} />
+      ) : (
+        <View style={{ width: 36, alignItems: "center" }}>
+          <Icon icon={UserX} size="md" tone="muted" />
+        </View>
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="bodyStrong" numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
-      <Field
-        value={manual}
-        onChangeText={setManual}
-        onBlur={commitManual}
-        onSubmitEditing={commitManual}
-        placeholder="Or a date, YYYY-MM-DD"
-        keyboardType="numbers-and-punctuation"
-        autoCapitalize="none"
-        error={manualError}
-      />
-    </View>
+      {selected ? <Icon icon={Check} size="md" tone="primary" /> : null}
+    </Pressable>
   );
 }
 
