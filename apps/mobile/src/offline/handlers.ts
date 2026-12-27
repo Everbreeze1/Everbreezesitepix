@@ -6,6 +6,7 @@ import { applyProjectPatch } from "@/api/projects";
 import { queuedSiteVideoPath, saveSiteVideo } from "@/api/project-videos";
 import { queryClient } from "@/lib/query";
 import { saveSiteLog } from "@/api/site-logs";
+import { notifyTaskChanged } from "@/api/task-comments";
 import { setTaskPhotoStatus } from "@/api/task-photos";
 import {
   createReportFromWalkthrough,
@@ -523,6 +524,7 @@ const handlers: Record<OutboxKind, Handler> = {
   task_photo_patch: async (row) => {
     const payload = JSON.parse(row.payload) as TaskPhotoPatchPayload;
     await setTaskPhotoStatus(payload.taskId, payload.photoId, payload.status);
+    notifyTaskChanged(payload.taskId);
   },
 
   site_log_patch: async (row) => {
@@ -558,12 +560,14 @@ const handlers: Record<OutboxKind, Handler> = {
     const payload = JSON.parse(row.payload) as TaskCreatePayload;
     // Idempotent because the id travels in the payload: see createTask.
     await createTask(payload.input);
+    notifyTaskChanged(payload.input.id);
   },
 
   task_edit: async (row) => {
     const payload = JSON.parse(row.payload) as TaskEditPayload;
     // Carries the whole draft, so replaying it lands on the same values.
     await applyTaskEdit(payload.taskId, payload.draft);
+    notifyTaskChanged(payload.taskId);
   },
 
   task_patch: async (row) => {
@@ -571,6 +575,7 @@ const handlers: Record<OutboxKind, Handler> = {
     // Idempotent for the same reason as a checklist patch: the write carries
     // the whole state, so repeating it lands on the same value.
     await applyTaskPatch(payload.taskId, payload.patch);
+    notifyTaskChanged(payload.taskId);
   },
 };
 
