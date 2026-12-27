@@ -113,7 +113,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         title: "Track jobs on a pipeline",
         summary: "Drag a project from one stage to the next.",
         steps: [
-          "Open Projects, switch to the Pipelines tab and click New Pipeline.",
+          "Open All tools in the sidebar, choose Pipelines and click New Pipeline.",
           "Name the pipeline and set its stages, in the order work moves through them.",
           "Add projects to the board. Each project sits in one stage at a time, and dragging its card is what changes that stage.",
         ],
@@ -631,7 +631,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         title: "Use the project map",
         summary: "Every project with an address, pinned.",
         steps: [
-          "Open Maps in the sidebar.",
+          "Open All tools in the sidebar and choose Maps.",
           "Filter with the chips at the top: Active, On hold, Completed, or All.",
           "Click a pin to open that project.",
         ],

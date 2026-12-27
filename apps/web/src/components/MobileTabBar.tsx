@@ -1,10 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { FolderKanban, Images, User, Map as MapIcon } from "lucide-react";
+import { FolderKanban, Images, LayoutDashboard, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// No Map: it sits under All tools in the sidebar, behind the photo pages.
 const tabs = [
+  { title: "Overview", url: "/dashboard", icon: LayoutDashboard },
   { title: "Projects", url: "/projects", icon: FolderKanban },
-  { title: "Map", url: "/map", icon: MapIcon },
   { title: "Gallery", url: "/gallery", icon: Images },
   { title: "Account", url: "/settings", icon: User },
 ] as const;

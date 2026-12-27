@@ -13,6 +13,8 @@ import {
   Activity,
   Calendar,
   CalendarClock,
+  ChevronDown,
+  ChevronRight,
   CircleQuestionMark,
   ClipboardCheck,
   ExternalLink,
@@ -23,6 +25,7 @@ import {
   Kanban,
   Layers,
   LayoutDashboard,
+  LayoutGrid,
   LayoutTemplate,
   Library,
   LifeBuoy,
@@ -32,6 +35,7 @@ import {
   ShieldCheck,
   UserRound,
   Users,
+  Video,
   X,
 } from "@/ui/icons";
 import { Icon, Text, type LucideIcon } from "@/ui";
@@ -41,6 +45,7 @@ export const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
   overview: LayoutDashboard,
   projects: FolderKanban,
   photos: Images,
+  walkthroughs: Video,
   reports: FileText,
   map: MapPin,
   pipelines: Kanban,
@@ -63,10 +68,16 @@ export const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
 /** How wide the panel is when the screen has room for more. */
 const PANEL_WIDTH = 320;
 
-type AppMenuContextValue = { open: () => void; close: () => void };
+type AppMenuContextValue = {
+  open: () => void;
+  /** Opens the menu with its folded All tools group already unfolded. */
+  openAllTools: () => void;
+  close: () => void;
+};
 
 const AppMenuContext = createContext<AppMenuContextValue>({
   open: () => {},
+  openAllTools: () => {},
   close: () => {},
 });
 
@@ -95,19 +106,43 @@ export function useAppMenu(): AppMenuContextValue {
  */
 export function AppMenuProvider({ children }: { children: ReactNode }) {
   const [visible, setVisible] = useState(false);
-  const open = useCallback(() => setVisible(true), []);
+  const [unfolded, setUnfolded] = useState(false);
+  // Folded again on every plain open, so the menu always starts short.
+  const open = useCallback(() => {
+    setUnfolded(false);
+    setVisible(true);
+  }, []);
+  const openAllTools = useCallback(() => {
+    setUnfolded(true);
+    setVisible(true);
+  }, []);
   const close = useCallback(() => setVisible(false), []);
-  const value = useMemo(() => ({ open, close }), [open, close]);
+  const value = useMemo(() => ({ open, openAllTools, close }), [open, openAllTools, close]);
 
   return (
     <AppMenuContext.Provider value={value}>
       {children}
-      <AppMenuPanel visible={visible} onClose={close} />
+      <AppMenuPanel
+        visible={visible}
+        unfolded={unfolded}
+        onToggleFold={() => setUnfolded((now) => !now)}
+        onClose={close}
+      />
     </AppMenuContext.Provider>
   );
 }
 
-function AppMenuPanel({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+function AppMenuPanel({
+  visible,
+  unfolded,
+  onToggleFold,
+  onClose,
+}: {
+  visible: boolean;
+  unfolded: boolean;
+  onToggleFold: () => void;
+  onClose: () => void;
+}) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -239,7 +274,29 @@ function AppMenuPanel({ visible, onClose }: { visible: boolean; onClose: () => v
           <ScrollView contentContainerStyle={{ padding: spacing.sm, gap: spacing.md }}>
             {groups.map((group) => (
               <View key={group.title ?? "more"} style={{ gap: 2 }}>
-                {group.title ? (
+                {group.folded ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={group.title ?? "More"}
+                    accessibilityState={{ expanded: unfolded }}
+                    onPress={onToggleFold}
+                    style={({ pressed }) => ({
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: spacing.md,
+                      minHeight: 48,
+                      paddingHorizontal: spacing.md,
+                      borderRadius: radius.md,
+                      backgroundColor: pressed ? theme.colors.secondary : "transparent",
+                    })}
+                  >
+                    <Icon icon={LayoutGrid} size="md" color={theme.colors.mutedForeground} />
+                    <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
+                      {group.title}
+                    </Text>
+                    <Icon icon={unfolded ? ChevronDown : ChevronRight} size="sm" tone="muted" />
+                  </Pressable>
+                ) : group.title ? (
                   <Text
                     variant="overline"
                     tone="muted"
@@ -257,7 +314,7 @@ function AppMenuPanel({ visible, onClose }: { visible: boolean; onClose: () => v
                     }}
                   />
                 )}
-                {group.items.map((item) => {
+                {(group.folded && !unfolded ? [] : group.items).map((item) => {
                   const active = isMenuItemActive(item, pathname);
                   const tint = active ? theme.colors.primary : theme.colors.foreground;
                   return (

@@ -14,15 +14,13 @@ const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const APP = "apps/mobile/app/(app)";
 
 describe("the tools on Home", () => {
-  it("lead with templates, checklists and documents", () => {
+  it("lead with walkthroughs and reports, then what sets a job up", () => {
     expect(HOME_TOOLS.map((tool) => tool.label)).toEqual([
+      "Walkthroughs",
+      "Reports",
       "Templates",
       "Checklists",
       "Documents",
-      "Reports",
-      "Schedule",
-      "Maps",
-      "Pipelines",
     ]);
   });
 
@@ -31,7 +29,7 @@ describe("the tools on Home", () => {
     const tools = home.indexOf('<SectionTitle title="Tools" />');
     expect(tools).toBeGreaterThan(-1);
     expect(tools).toBeLessThan(home.indexOf('title="Recent jobs"'));
-    expect(home).toContain("onPress={menu.open}");
+    expect(home).toContain("onPress={menu.openAllTools}");
   });
 });
 

@@ -576,9 +576,12 @@ describe("the column that makes a booked day possible", () => {
 });
 
 describe("the tab itself", () => {
-  it("is the fourth destination, not a filter over the project list", () => {
+  it("is its own view, opened from All tools rather than the tab strip", () => {
     expect(PROJECTS_PAGE).toContain('type TabKey = "projects" | "groups" | "boards" | "schedule"');
-    expect(PROJECTS_PAGE).toContain('{ key: "schedule", label: "Schedule"');
+    expect(PROJECTS_PAGE).not.toContain('{ key: "schedule", label: "Schedule"');
+    expect(read("apps/web/src/components/AppSidebar.tsx")).toContain(
+      '{ title: "Schedule", url: "/projects", icon: CalendarClock, tab: "schedule" }',
+    );
     expect(PROJECTS_PAGE).toContain("<WorkspaceSchedule");
   });
 

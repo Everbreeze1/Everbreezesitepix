@@ -27,8 +27,37 @@ describe("the menu's destinations", () => {
       "Workspace",
       "Set up",
       "Client-facing",
+      "All tools",
       null,
     ]);
+  });
+
+  it("leads with photos and reports, and folds the planning tools away", () => {
+    // Aj, 2026-12-27: "not to confuse or make things crowded for users".
+    const front = APP_MENU.filter((group) => !group.folded).flatMap((group) => group.items);
+    const folded = APP_MENU.filter((group) => group.folded).flatMap((group) => group.items);
+    expect(front.map((item) => item.label).slice(0, 5)).toEqual([
+      "Overview",
+      "Projects",
+      "Photo Library",
+      "Walkthroughs",
+      "Reports",
+    ]);
+    expect(folded.map((item) => item.label).slice(0, 3)).toEqual(["Schedule", "Maps", "Pipelines"]);
+    // Tasks stay on their project.
+    expect(labels).not.toContain("Tasks");
+  });
+
+  it("folds the same tools on the website, and keeps Reports off its sidebar", () => {
+    const sidebar = read("apps/web/src/components/AppSidebar.tsx");
+    const tools = sidebar.slice(
+      sidebar.indexOf("const toolItems"),
+      sidebar.indexOf("];", sidebar.indexOf("const toolItems")),
+    );
+    for (const title of ["Schedule", "Maps", "Pipelines"]) {
+      expect(tools).toContain(`title: "${title}"`);
+    }
+    expect(sidebar).not.toContain('title: "Reports"');
   });
 
   it("offers every row the web sidebar has", () => {

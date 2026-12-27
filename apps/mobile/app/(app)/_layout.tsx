@@ -150,6 +150,10 @@ export default function AppLayout() {
         <Stack.Screen name="photo/[id]/location" options={{ title: "Photo location" }} />
         <Stack.Screen name="queue" options={{ title: "Upload queue" }} />
         <Stack.Screen name="activity" options={{ title: "Team activity", ...MENU_DESTINATION }} />
+        <Stack.Screen
+          name="walkthroughs"
+          options={{ title: "Walkthroughs", ...MENU_DESTINATION }}
+        />
         <Stack.Screen name="reports" options={{ title: "Reports", ...MENU_DESTINATION }} />
         <Stack.Screen
           name="notifications"
