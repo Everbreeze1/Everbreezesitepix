@@ -129,11 +129,12 @@ export async function regenerateSummary(walkthroughId: string): Promise<void> {
   );
 }
 
-/** Edit the title or the body by hand. */
+/** Edit the title, the body, or the caption on one photo by hand. */
 export async function updateSummary(input: {
   summaryId: string;
   title?: string;
   markdown?: string;
+  photoNote?: { photoId: string; note: string };
 }): Promise<void> {
   await api.rpc("updateWalkthroughSummary", {
     summaryId: input.summaryId,
@@ -141,6 +142,7 @@ export async function updateSummary(input: {
     // is given, so sending a key at all is what decides it gets written.
     ...(input.title === undefined ? {} : { title: input.title.trim() }),
     ...(input.markdown === undefined ? {} : { markdown: input.markdown }),
+    ...(input.photoNote === undefined ? {} : { photoNote: input.photoNote }),
   });
 }
 

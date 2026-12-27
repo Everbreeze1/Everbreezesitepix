@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 import { X } from "@/ui/icons";
-import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radius, spacing, useTheme } from "@/theme";
 import { IconButton } from "./Button";
@@ -32,6 +40,7 @@ export function Sheet({
   footer,
   /** Caps the panel height so a long list scrolls instead of covering the screen. */
   maxHeightRatio = 0.85,
+  avoidKeyboard = false,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -40,6 +49,11 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
   maxHeightRatio?: number;
+  /**
+   * Lift the panel above the keyboard. For a short sheet with a text field:
+   * against the bottom edge, the keyboard would cover all of it, Save included.
+   */
+  avoidKeyboard?: boolean;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -55,7 +69,11 @@ export function Sheet({
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: theme.colors.scrim }}>
+      <KeyboardAvoidingView
+        enabled={avoidKeyboard}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1, justifyContent: "flex-end", backgroundColor: theme.colors.scrim }}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close"
@@ -142,7 +160,7 @@ export function Sheet({
             </View>
           ) : null}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

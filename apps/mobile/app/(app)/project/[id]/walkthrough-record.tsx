@@ -21,7 +21,7 @@ import {
   type CameraType,
 } from "expo-camera";
 import * as Location from "expo-location";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getProject, projectCoords } from "@/api/projects";
 import { videoMaxSeconds } from "@/api/project-videos";
 import { getMyTeam } from "@/api/team";
@@ -46,6 +46,7 @@ import {
   deleteWalkthrough,
   walkthroughMaxSeconds,
 } from "@/api/walkthroughs";
+import { routesAfterWalkthrough } from "@/lib/after-walkthrough";
 import { useAuth } from "@/lib/auth";
 import { leaveCaptureNotice } from "@/lib/capture-notice";
 import { useKeepAwakeWhile } from "@/lib/keep-awake";
@@ -125,6 +126,7 @@ export default function WalkthroughRecordScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   /*
    * A tablet, either way up, keeps the walkthrough's controls in a column on
    * the right where the hand holding it reaches, like the camera; the snaps
@@ -177,6 +179,8 @@ export default function WalkthroughRecordScreen() {
   const leaving = useRef(false);
   /** The app went to the background mid-recording; said when it comes back. */
   const interrupted = useRef(false);
+  /** This take was ended by that, so the recorder stays open to say so. */
+  const cutShort = useRef(false);
   const take = useRef<Take | null>(null);
   /*
    * The snaps as they are taken. `start` awaits the whole recording, so the
@@ -280,6 +284,7 @@ export default function WalkthroughRecordScreen() {
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "background" && stageRef.current === "recording") {
         interrupted.current = true;
+        cutShort.current = true;
         stop();
       }
       if (next === "active" && interrupted.current) {
@@ -418,6 +423,7 @@ export default function WalkthroughRecordScreen() {
     startedAt.current = now;
     stoppedAt.current = null;
     discarding.current = false;
+    cutShort.current = false;
     setElapsed(0);
     shotsRef.current = [];
     setShots([]);
@@ -470,9 +476,8 @@ export default function WalkthroughRecordScreen() {
       }
 
       /*
-       * The camera is ready again at once: the walk is saved in the background
-       * from here, and Record can start the next one straight away without
-       * touching it.
+       * The walk is saved in the background from here, and as soon as it is
+       * safely queued the recorder closes onto the project's walkthroughs.
        */
       if (mounted.current) setStage("idle");
       if (thisTake) void saveWalkthrough(recording.uri, durationSeconds, thisTake, snaps);
@@ -540,6 +545,26 @@ export default function WalkthroughRecordScreen() {
     if (siteVideo && Platform.OS === "android" && !discarding.current) {
       setTimeout(leaveForCamera, SITE_VIDEO_LEAVE_MS);
     }
+  }
+
+  /**
+   * A stopped walkthrough closes the recorder and opens the project's
+   * walkthroughs, where the new one is listed (Aj, 2026-12-26: "it should close
+   * after im done recording and the window should go to walkthrough tab").
+   *
+   * Not when a Close or Back already chose where to go, nor when the phone cut
+   * the walk short: then the recorder stays, to say why it stopped.
+   *
+   * @returns whether it went.
+   */
+  function openWalkthroughs(): boolean {
+    if (!projectId || leaving.current || !mounted.current || cutShort.current) return false;
+    if (stageRef.current === "recording") return false;
+    leaving.current = true;
+    void queryClient.invalidateQueries({ queryKey: ["project-walkthroughs", projectId] });
+    const routes = routesAfterWalkthrough(navigation.getState()?.routes ?? [], projectId);
+    navigation.reset({ index: routes.length - 1, routes } as never);
+    return true;
   }
 
   /** Back to the camera (or the project), once, however many paths ask. */
@@ -647,7 +672,7 @@ export default function WalkthroughRecordScreen() {
       );
       return;
     }
-    showNotice("Saving walkthrough in the background");
+    if (!openWalkthroughs()) showNotice("Saving walkthrough in the background");
 
     try {
       /*
