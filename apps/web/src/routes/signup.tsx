@@ -21,8 +21,8 @@ import { HIDE_PUBLIC_PRICING } from "@/lib/pricing";
  * public pricing surface like any other.
  */
 const SIGNUP_DESCRIPTION = HIDE_PUBLIC_PRICING
-  ? "Create your Everlumen account. Capture, organize, and share construction job site photos with AI photo analysis."
-  : "Create your Everlumen account. Capture, organize, and share construction job site photos with AI photo analysis. Plans start at $24/mo.";
+  ? "Create your Everlumen account. Capture, organize, and share construction job site photos with AI-drafted reports."
+  : "Create your Everlumen account. Capture, organize, and share construction job site photos with AI-drafted reports. Plans start at $24/mo.";
 
 export const Route = createFileRoute("/signup")({
   head: () => ({

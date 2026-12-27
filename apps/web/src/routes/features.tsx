@@ -14,13 +14,13 @@ export const Route = createFileRoute("/features")({
       {
         name: "description",
         content:
-          "Live site maps, recorded walkthroughs, an AI assistant, and zero-filing organization - everything it takes to document a job, in one record.",
+          "Live site maps, recorded walkthroughs, AI-drafted reports, and zero-filing organization - everything it takes to document a job, in one record.",
       },
       { property: "og:title", content: "Features - Everlumen" },
       {
         property: "og:description",
         content:
-          "Live site maps, recorded walkthroughs, an AI assistant, and zero-filing organization - everything it takes to document a job, in one record.",
+          "Live site maps, recorded walkthroughs, AI-drafted reports, and zero-filing organization - everything it takes to document a job, in one record.",
       },
       { property: "og:url", content: "https://www.everlumen.co/features" },
     ],
@@ -55,14 +55,14 @@ const FEATURES = [
   },
   {
     pill: "bg-[oklch(0.9_0.06_300)] text-[oklch(0.4_0.14_300)]",
-    label: "Ask, investigate, locate",
-    title: "AI assistant",
-    body: "Ask the assistant what changed, what's still unresolved, and exactly where the evidence lives. Reports draft from that same project record - nothing gets re-typed from memory.",
+    label: "Drafted for you",
+    title: "Reports that write themselves",
+    body: "Pick the photos and Everlumen drafts the report from your own project record - nothing gets re-typed from memory.",
     points: [
-      "Answers are grounded in your actual timestamped photos and notes, not guesses",
+      "Written from your actual timestamped photos and notes, not guesses",
       "One-tap report drafting, reviewed and edited before it goes out",
     ],
-    image: "AI assistant chat panel",
+    image: "AI-drafted report",
   },
   {
     pill: "bg-accent text-accent-foreground",

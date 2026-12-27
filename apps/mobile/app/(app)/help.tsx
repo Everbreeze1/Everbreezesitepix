@@ -66,7 +66,6 @@ const HELP_ICONS: Record<HelpIconId, LucideIcon> = {
   "layout-template": LayoutTemplate,
   users: Users,
   layers: Layers,
-  sparkles: Sparkles,
   map: MapPin,
   settings: Settings,
 };

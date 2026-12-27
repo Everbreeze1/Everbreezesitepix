@@ -23,7 +23,6 @@ export type HelpIconId =
   | "layout-template"
   | "users"
   | "layers"
-  | "sparkles"
   | "map"
   | "settings";
 
@@ -313,16 +312,25 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       {
         id: "walkthrough-ai-summary",
         title: "The AI Summary of a walkthrough",
-        summary: "The video, narrated, plus every photo described.",
+        summary: "A written report of the walk, with every photo described.",
         steps: [
-          "Open a finished walkthrough. The recording plays with an AI narration track written from what you said.",
-          "The narration list beside the video is chaptered. Click a chapter to jump the video to that moment.",
-          "Click Play AI narration and the narration is read aloud over the footage, with the original audio ducked underneath.",
-          "Below that, every photo you took carries its own AI narration: what was being done in that shot, and what you said on camera near that moment.",
+          "Open a finished walkthrough. You get the recording, with the photos you took along the way beneath it.",
+          "Open its Summary from the same page. It is a written report of the walk, drafted from what you said and the photos you took.",
+          "Every photo in it has a note on what was being done in that shot. Click the text or a note to correct it.",
         ],
         tips: [
           "A recording nobody spoke over still gets a Summary. It is written from the photos and their captions instead, and says so rather than inventing narration.",
         ],
+      },
+      {
+        id: "walkthrough-report",
+        title: "Turn a walkthrough into a report",
+        summary: "Narration and photos in, structured write-up out.",
+        steps: [
+          "Open a recorded walkthrough and generate its report. AI turns the narration and the photos into a structured document.",
+          "Edit any section, then share the link or download the PDF.",
+        ],
+        tips: ["Auto Reports from walkthroughs are on the Pro and Team plans."],
       },
       {
         id: "share-walkthrough",
@@ -366,6 +374,20 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         ],
         tips: [
           "Generating from the document library needs the Pro or Team plan. If a draft fails, the item is still saved without the AI text and tells you so.",
+        ],
+      },
+      {
+        id: "daily-log",
+        title: "Your daily log, written for you",
+        summary: "It appears when you finish adding photos.",
+        steps: [
+          "Add photos to a project, from the camera or from your device.",
+          "When the upload finishes, what was done is written into today's Daily Log and the card appears under the photo grid.",
+          "Come back later the same day and the next batch is added to the same log rather than starting a new one.",
+          "Open it to read or edit the whole day. Anything you type there is kept: later sessions are appended, never written over.",
+        ],
+        tips: [
+          "The Daily Log is internal only and is not shared with clients. It is deliberately not in the Reports tab, which holds the two things you do hand over: the AI Summary and the Report.",
         ],
       },
     ],
@@ -565,58 +587,6 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         tips: [
           "If a snippet ends up somewhere it should not be, rotate the embed key. Any embed already installed elsewhere stops working until you paste the new snippet; your portfolio address is unaffected.",
         ],
-      },
-    ],
-  },
-  {
-    id: "ai",
-    title: "AI assistance",
-    icon: "sparkles",
-    blurb: "AI drafts the writing, so you only have to check it.",
-    guides: [
-      {
-        id: "ai-usage",
-        title: "What the AI does",
-        summary: "No separate chatbot to learn.",
-        steps: [
-          "AI runs inside the features you already use, rather than in a chat window of its own.",
-          "It analyses photos, writes your daily log for you when you finish adding photos, drafts report and document text, narrates a recorded walkthrough into an AI Summary, and pulls text out of a photo.",
-          "Everything it writes is editable before you send it. If a draft fails, the item is still saved without the AI text and says so.",
-        ],
-      },
-      {
-        id: "ai-photo-analysis",
-        title: "Analyse a photo",
-        summary: "Let AI describe what is in the shot.",
-        steps: [
-          "Open a photo in the Gallery, and open the AI Analysis panel beside it.",
-          "Click Run AI analysis. The result is saved with the photo.",
-        ],
-        tips: ["AI photo analysis needs an active paid subscription. Scans are unlimited."],
-      },
-      {
-        id: "ai-daily-log",
-        title: "Your daily log, written for you",
-        summary: "It appears when you finish adding photos.",
-        steps: [
-          "Add photos to a project, from the camera or from your device.",
-          "When the upload finishes, AI writes what was done into today's Daily Log and the card appears under the photo grid.",
-          "Come back later the same day and the next batch is added to the same log rather than starting a new one.",
-          "Open it to read or edit the whole day. Anything you type there is kept: later sessions are appended, never written over.",
-        ],
-        tips: [
-          "The Daily Log is internal only and is not shared with clients. It is deliberately not in the Reports tab, which holds the two things you do hand over: the AI Summary and the Report.",
-        ],
-      },
-      {
-        id: "ai-walkthrough-report",
-        title: "Turn a walkthrough into a report",
-        summary: "Narration and photos in, structured write-up out.",
-        steps: [
-          "Open a recorded walkthrough and generate its report. AI turns the narration and the photos into a structured document.",
-          "Edit any section, then share the link or download the PDF.",
-        ],
-        tips: ["Auto Reports from walkthroughs are on the Pro and Team plans."],
       },
     ],
   },

@@ -94,7 +94,6 @@ describe("the ops that are legitimately slow", () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const SLOW = [
-      "apps/mobile/src/api/assistant.ts",
       "apps/mobile/src/api/reports.ts",
       "apps/mobile/src/api/summaries.ts",
       "apps/mobile/src/api/daily-log.ts",

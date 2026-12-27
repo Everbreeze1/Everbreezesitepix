@@ -13,7 +13,6 @@ import {
   Layers,
   Users,
   LayoutTemplate,
-  Sparkles,
   Map as MapIcon,
   Settings,
   Search,
@@ -53,7 +52,6 @@ const HELP_ICONS: Record<HelpIconId, LucideIcon> = {
   "layout-template": LayoutTemplate,
   users: Users,
   layers: Layers,
-  sparkles: Sparkles,
   map: MapIcon,
   settings: Settings,
 };

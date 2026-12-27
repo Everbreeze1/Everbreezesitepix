@@ -29,13 +29,13 @@ export const Route = createFileRoute("/login")({
       {
         name: "description",
         content:
-          "Sign in to Everlumen to access your construction job site photos, projects, AI analyses, and Breeze assistant.",
+          "Sign in to Everlumen to access your construction job site photos, projects, and reports.",
       },
       { property: "og:title", content: "Sign in - Everlumen" },
       {
         property: "og:description",
         content:
-          "Sign in to Everlumen to access your construction job site photos, projects, AI analyses, and Breeze assistant.",
+          "Sign in to Everlumen to access your construction job site photos, projects, and reports.",
       },
       { property: "og:url", content: "https://www.everlumen.co/login" },
     ],

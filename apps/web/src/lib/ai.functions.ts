@@ -1,7 +1,6 @@
 import { rpcOp } from "./everlumen-api";
 import type {
   analyzePhotoService,
-  chatWithAssistantService,
   summarizePhotosReportService,
   describeSiteLogPhotosService,
   summarizeWalkthroughsReportService,
@@ -15,16 +14,6 @@ export const analyzePhoto = rpcOp<{ photoId: string }, Result<typeof analyzePhot
   "analyzePhoto",
   { idempotent: true },
 );
-
-export const chatWithAssistant = rpcOp<
-  {
-    conversationId?: string;
-    message: string;
-    photoId?: string;
-    title?: string;
-  },
-  Result<typeof chatWithAssistantService>
->("chatWithAssistant", { idempotent: true });
 
 export const summarizePhotosReport = rpcOp<
   { photoIds: string[]; title?: string },
