@@ -239,7 +239,7 @@ export default function BlueprintScreen() {
   const remove = (section: SectionRow) =>
     confirmDelete(
       `Remove "${section.name}"?`,
-      "Only this blueprint changes. The template stays in its library, and projects already set up keep what they were given.",
+      "Only this project template changes. The item stays in its own library, and projects already set up keep what they were given.",
       "Remove",
       () => run.mutate(() => removeSection(section)),
     );
@@ -269,7 +269,7 @@ export default function BlueprintScreen() {
       await queryClient.refetchQueries({ queryKey: ["blueprint-library"] });
       router.replace({ pathname: "/blueprint/[id]", params: { id: newId } });
     },
-    onError: (error) => setFailure(errorText(error, "Could not duplicate that blueprint.")),
+    onError: (error) => setFailure(errorText(error, "Could not duplicate that template.")),
   });
 
   const remover = useMutation({
@@ -278,7 +278,7 @@ export default function BlueprintScreen() {
       refresh();
       leave();
     },
-    onError: (error) => setFailure(errorText(error, "Could not delete that blueprint.")),
+    onError: (error) => setFailure(errorText(error, "Could not delete that template.")),
   });
 
   /** Sequential, like the web: each apply fans out across several tables. */
@@ -311,7 +311,7 @@ export default function BlueprintScreen() {
             projectName: target.name,
             counts: {},
             failed: [],
-            error: errorText(error, "Could not apply this blueprint."),
+            error: errorText(error, "Could not apply this template."),
           });
         }
         setProgress({ done: collected.length, total: targets.length });
@@ -333,7 +333,7 @@ export default function BlueprintScreen() {
   if (libraryQuery.isLoading || (!blueprint && libraryQuery.isFetching)) {
     return (
       <>
-        <Stack.Screen options={{ title: "Blueprint" }} />
+        <Stack.Screen options={{ title: "Template" }} />
         <SkeletonList rows={6} />
       </>
     );
@@ -342,9 +342,9 @@ export default function BlueprintScreen() {
   if (libraryQuery.error || !blueprint) {
     return (
       <>
-        <Stack.Screen options={{ title: "Blueprint" }} />
+        <Stack.Screen options={{ title: "Template" }} />
         <ErrorState
-          title={libraryQuery.error ? "Could not load this blueprint" : "This blueprint is gone"}
+          title={libraryQuery.error ? "Could not load this template" : "This template is gone"}
           message={
             libraryQuery.error ? errorText(libraryQuery.error, "") : "It may have been deleted."
           }
@@ -362,7 +362,7 @@ export default function BlueprintScreen() {
     <>
       <Stack.Screen
         options={{
-          title: "Blueprint",
+          title: "Template",
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <IconButton
@@ -383,7 +383,7 @@ export default function BlueprintScreen() {
                   />
                   <IconButton
                     icon={EllipsisVertical}
-                    accessibilityLabel="More blueprint actions"
+                    accessibilityLabel="More template actions"
                     surface={false}
                     tone="muted"
                     onPress={() => setMenuOpen(true)}
@@ -434,7 +434,7 @@ export default function BlueprintScreen() {
             <EmptyState
               icon={Plus}
               title="Nothing in it yet"
-              body="Add the checklists, documents and report templates a job of this kind needs. Applying the blueprint creates them all on the project."
+              body="Add the checklists, documents and report templates a job of this kind needs. Applying the template creates them all on the project."
               action={
                 canManage
                   ? { label: "Add a section", onPress: () => setAdding(true), icon: Plus }
@@ -493,8 +493,8 @@ export default function BlueprintScreen() {
             </ListGroup>
           )}
           <Text variant="caption" tone="muted">
-            Sections apply in this order. Tap one to edit the template itself; every blueprint using
-            it stays in step.
+            Sections apply in this order. Tap one to edit it; every project template using it stays
+            in step.
           </Text>
         </View>
       </Screen>
@@ -524,14 +524,14 @@ export default function BlueprintScreen() {
               confirmDelete(
                 `Delete "${blueprint.name}"?`,
                 "Projects it has already been applied to keep everything it created. This cannot be undone.",
-                "Delete blueprint",
+                "Delete template",
                 () => remover.mutate(),
               ),
           },
         ]}
       />
 
-      <Sheet visible={editing} onClose={() => setEditing(false)} title="Blueprint details">
+      <Sheet visible={editing} onClose={() => setEditing(false)} title="Template details">
         <View style={{ gap: spacing.lg }}>
           <Field
             label="Name"
@@ -618,7 +618,7 @@ export default function BlueprintScreen() {
             </Text>
           ) : addable.length === 0 ? (
             <Text variant="caption" tone="muted">
-              {`Every ${kindName(addKind)} template is already in this blueprint, or the library has none yet.`}
+              {`Every ${kindName(addKind)} template is already in this project template, or the library has none yet.`}
             </Text>
           ) : (
             <View style={{ maxHeight: layout.listMaxHeight(420) }}>

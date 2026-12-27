@@ -154,7 +154,7 @@ function BlueprintEditor({
       {/* Breadcrumb */}
       <div className="mb-3.5 text-[12.5px] text-faint">
         <a className="cursor-pointer text-primary hover:underline" onClick={onBack}>
-          Blueprints
+          Templates
         </a>{" "}
         &nbsp;/&nbsp; {blueprint.name}
       </div>
@@ -175,7 +175,7 @@ function BlueprintEditor({
             onClick={onSave}
             className="cursor-pointer rounded-[9px] bg-primary px-4 py-2.5 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Save blueprint
+            Save template
           </button>
         </div>
       </div>
@@ -183,10 +183,10 @@ function BlueprintEditor({
         {appliedAvailable && usedOn !== null ? (
           <>
             Used on {usedOn} {usedOn === 1 ? "project" : "projects"} &middot; changes apply the next
-            time this blueprint is assigned to a new project.
+            time this template is assigned to a new project.
           </>
         ) : (
-          <>Changes apply the next time this blueprint is assigned to a new project.</>
+          <>Changes apply the next time this template is assigned to a new project.</>
         )}
       </div>
 
@@ -434,7 +434,7 @@ export function BlueprintLibraryContent({
   return (
     <div className="w-full px-4 pb-10 sm:px-10">
       {loading && visible.length === 0 ? (
-        <div className="py-16 text-center text-[13px] text-faint">Loading blueprints&hellip;</div>
+        <div className="py-16 text-center text-[13px] text-faint">Loading templates&hellip;</div>
       ) : selected ? (
         <BlueprintEditor
           blueprint={selected}
@@ -444,7 +444,7 @@ export function BlueprintLibraryContent({
           onBack={() => setSelectedId(null)}
           onAddSection={(kind) => onAddSection(selected.id, kind)}
           onSave={() => {
-            toast.success("Blueprint saved");
+            toast.success("Template saved");
             setSelectedId(null);
           }}
         />
@@ -511,7 +511,7 @@ export function BlueprintLibraryContent({
             className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[13px] border border-dashed border-border p-5 text-faint transition-colors hover:border-primary"
           >
             <PlusIcon size={22} />
-            <div className="text-[13px] font-medium">Build a new blueprint</div>
+            <div className="text-[13px] font-medium">Build a new template</div>
           </div>
         </div>
       )}

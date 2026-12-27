@@ -151,7 +151,7 @@ export function addRefusal(
   sections: readonly SectionRow[],
 ): string | null {
   if (SINGLETON_KINDS.has(kind) && sections.some((s) => s.kind === kind && !s.missing)) {
-    return `This blueprint already has a ${kindName(kind)}. Remove it first to swap in another.`;
+    return `This template already has a ${kindName(kind)}. Remove it first to swap in another.`;
   }
   return null;
 }
@@ -198,7 +198,7 @@ export function saveErrorMessage(
   category: string | null,
 ): string {
   if (code === "23505" && category) {
-    return `Another blueprint is already the default for ${category}. Clear that one first.`;
+    return `Another template is already the default for ${category}. Clear that one first.`;
   }
   return message || "That did not save.";
 }

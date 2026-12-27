@@ -186,8 +186,8 @@ export default function AppLayout() {
           options={{ title: "Workflow template" }}
         />
         <Stack.Screen name="template/[id]" options={{ title: "Template" }} />
-        <Stack.Screen name="blueprints" options={{ title: "Blueprints" }} />
-        <Stack.Screen name="blueprint/[id]" options={{ title: "Blueprint" }} />
+        <Stack.Screen name="blueprints" options={{ title: "Templates" }} />
+        <Stack.Screen name="blueprint/[id]" options={{ title: "Template" }} />
         <Stack.Screen name="document-templates" options={{ title: "Document templates" }} />
         <Stack.Screen name="document-template/[id]" options={{ title: "Document template" }} />
         <Stack.Screen name="report-templates" options={{ title: "Report templates" }} />

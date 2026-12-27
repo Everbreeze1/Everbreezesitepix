@@ -74,15 +74,15 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       {
         id: "create-project",
         title: "Create a project",
-        summary: "Start a job from a blueprint, or from blank.",
+        summary: "Start a job from a template, or from blank.",
         steps: [
           "Open Projects in the sidebar and click Create project.",
-          "On the Team plan the first step is choosing a blueprint. Pick one, or Start blank. If your trade has a default blueprint it is already selected for you.",
+          "On the Team plan the first step is choosing a template. Pick one, or Start blank. If your trade has a default template it is already selected for you.",
           "Enter the address (this is what pins the job on the Map), then the project name, client and job number.",
-          "Click Create & start taking photos. Everything the blueprint carries is created on the project straight away.",
+          "Click Create & start taking photos. Everything the template carries is created on the project straight away.",
         ],
         tips: [
-          "Below the Team plan there is no blueprint step, so you go straight to the details form.",
+          "Below the Team plan there is no template step, so you go straight to the details form.",
         ],
       },
       {
@@ -372,46 +372,46 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
   },
   {
     id: "blueprints",
-    title: "Project blueprints",
+    title: "Project templates",
     icon: "folder-open",
     blurb: "One bundle that sets a whole job up in a single click.",
     guides: [
       {
         id: "blueprint-what",
-        title: "What a blueprint is",
+        title: "What a project template is",
         summary: "The whole job setup, bundled and reusable.",
         steps: [
-          "A blueprint is a complete job setup in one bundle: the checklists the crew runs, the walkthrough shot lists it works to, the paperwork it produces, and the labels that file it.",
-          "The pieces themselves live on the other Templates tabs. A blueprint only bundles references to them, so editing a checklist template updates every blueprint that uses it.",
-          "Blueprints are the first tab of Templates, called Project blueprints.",
+          "A project template is a complete job setup in one bundle: the checklists the crew runs, the walkthrough shot lists it works to, the paperwork it produces, and the labels that file it.",
+          "The pieces themselves live in their own libraries, Checklists and Documents. A project template only points to them, so editing a checklist updates every project template that uses it.",
+          "Find them under Templates in the sidebar. They used to be called Blueprints.",
         ],
       },
       {
         id: "create-blueprint",
-        title: "Create a blueprint",
+        title: "Create a project template",
         summary: "Start from a pre-built one, or build your own.",
         steps: [
-          "Open Templates in the sidebar. You land on Project blueprints.",
-          "Click “Start from a pre-built blueprint” to install a complete worked example, or New blueprint to build your own.",
-          "With the blueprint selected, add sections from the picker: checklists, documents and reports.",
+          "Open Templates in the sidebar. You land on your project templates.",
+          "Click “Use a pre-built template” to install a complete worked example, or New template to build your own.",
+          "With the template selected, add sections from the picker: checklists, documents and reports.",
           "Drag the sections into the order you want them created in.",
         ],
         tips: [
-          "Set a Trade on the blueprint and tick “Default for that trade”, and a new project of that trade starts pre-selected on it. Only one blueprint per trade can be the default.",
+          "Set a Trade on the template and tick “Default for that trade”, and a new project of that trade starts pre-selected on it. Only one template per trade can be the default.",
         ],
       },
       {
         id: "apply-blueprint",
-        title: "Apply a blueprint to projects",
+        title: "Apply a template to projects",
         summary: "One click on a new job, or a dozen already running.",
         steps: [
-          "Select the blueprint and click Apply to projects.",
+          "Select the template and click Apply to projects.",
           "Tick one project or a dozen. Nothing is created until you confirm.",
           "Everything lands in the matching project tab, pre-filled with that project's details. The result screen lists exactly what was created on each job.",
           "To start a fresh job from it instead, use More actions, then New project from this.",
         ],
         tips: [
-          "Building blueprints is available on Pro and Team. Applying them to projects is a Team plan feature, enforced on the server as well as in the app.",
+          "Building project templates is available on Pro and Team. Applying them to projects is a Team plan feature, enforced on the server as well as in the app.",
         ],
       },
     ],
@@ -427,7 +427,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         title: "Templates hub",
         summary: "Eight tabs, one place to manage every reusable piece.",
         steps: [
-          "Open Templates in the sidebar. Project blueprints comes first, and bundles everything below it into one job setup.",
+          "Open Templates in the sidebar. Project templates come first, and bundle everything below it into one job setup.",
           "Checklists holds flat item lists.",
           "Walkthroughs holds shot lists: the sequence of shots a crew works through, so the same job is documented the same way every time.",
           "Documents holds Word-style templates with placeholders that auto-fill from project data. Reports holds report layouts.",
@@ -479,7 +479,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         ],
         tips: [
           "Starter is one Admin plus one Member. Pro is deliberately flat: Admins and Members, one level apart. The middle tier (Manager) and per-person job scoping (Restricted) are what the Team plan adds.",
-          "Deleting projects, and editing templates and blueprints, need Owner or Admin. Every gate is enforced on the server as well as hidden in the app.",
+          "Deleting projects, and editing templates, need Owner or Admin. Every gate is enforced on the server as well as hidden in the app.",
         ],
       },
       {

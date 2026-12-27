@@ -182,14 +182,14 @@ export type TemplatesSearch = {
  */
 const TAB_HERO: Record<TemplateTabKey, { title: string; subtitle: string }> = {
   blueprints: {
-    title: "Blueprints",
+    title: "Templates",
     subtitle:
-      "Reusable bundles of checklists, documents and report templates for a job type. Every project shows the blueprint it was built from.",
+      "A ready-made setup for a type of job: its checklists, documents and report templates in one bundle. Every project shows the template it was built from.",
   },
   checklists: {
     title: "Checklists",
     subtitle:
-      "Reusable checklist templates used across your blueprints. Edit one here and every blueprint using it stays in sync.",
+      "Reusable checklists. Add them to your project templates, and edit one here to keep every template using it in sync.",
   },
   workflows: {
     title: "Workflows",
@@ -212,7 +212,7 @@ const TAB_HERO: Record<TemplateTabKey, { title: string; subtitle: string }> = {
   },
   "label-sets": {
     title: "Label sets",
-    subtitle: "Bundles of labels applied together with a blueprint.",
+    subtitle: "Bundles of labels applied together with a template.",
   },
   labels: {
     title: "Labels",
@@ -714,7 +714,7 @@ export function TemplatesPage() {
         .from("project_templates" as any)
         .select("id, team_id, created_by, name, description, labels, archived, created_at")
         .order("created_at", { ascending: true });
-      if (legacyErr) toast.error(legacyErr.message ?? "Couldn't load blueprints");
+      if (legacyErr) toast.error(legacyErr.message ?? "Couldn't load templates");
       tplRows = (legacyRows as any[]) ?? [];
     }
     // Defaulted here, once, so nothing downstream has to cope with the columns
@@ -1066,7 +1066,7 @@ export function TemplatesPage() {
         .single();
       if (error || !data) throw error ?? new Error("Failed");
 
-      toast.success("Blueprint created");
+      toast.success("Template created");
       setBlueprintCreateTick((t) => t + 1);
       setNewName("");
       setNewDesc("");
@@ -1076,7 +1076,7 @@ export function TemplatesPage() {
       setSelectedId((data as any).id);
       await load();
     } catch (e: any) {
-      toast.error(e?.message ?? "Failed to create blueprint");
+      toast.error(e?.message ?? "Failed to create template");
     } finally {
       setCreating(false);
     }
@@ -1159,12 +1159,12 @@ export function TemplatesPage() {
       const duplicate = (error as { code?: string }).code === "23505";
       toast.error(
         duplicate
-          ? `Another blueprint is already the default for ${category}. Clear that one first.`
+          ? `Another template is already the default for ${category}. Clear that one first.`
           : (error.message ?? "Failed to save"),
       );
       return;
     }
-    toast.success("Blueprint updated");
+    toast.success("Template updated");
     setEditOpen(false);
     void load();
   };
@@ -1202,7 +1202,7 @@ export function TemplatesPage() {
         })),
       );
       if (linksErr) {
-        toast.error(linksErr.message ?? "Couldn't copy this blueprint's checklists");
+        toast.error(linksErr.message ?? "Couldn't copy this template's checklists");
         void load();
         return;
       }
@@ -1224,12 +1224,12 @@ export function TemplatesPage() {
       // describes: the rows are selected correctly now, but a failed insert
       // still produced a "duplicated" blueprint with none of its sections.
       if (itemsErr) {
-        toast.error(itemsErr.message ?? "Couldn't copy this blueprint's sections");
+        toast.error(itemsErr.message ?? "Couldn't copy this template's sections");
         void load();
         return;
       }
     }
-    toast.success("Blueprint duplicated");
+    toast.success("Template duplicated");
     setSelectedId(newId);
     void load();
   };
@@ -1251,7 +1251,7 @@ export function TemplatesPage() {
         title: `Delete "${t.name}"?`,
         description:
           "Projects it has already been applied to keep everything it created. This cannot be undone.",
-        confirmText: "Delete blueprint",
+        confirmText: "Delete template",
         variant: "destructive",
       }))
     )
@@ -1277,7 +1277,7 @@ export function TemplatesPage() {
      */
     if (SINGLETON_KINDS.has(k) && sections.some((s) => s.kind === k && !s.missing)) {
       toast.error(
-        `This blueprint already has a ${KIND_META[k].label.toLowerCase()}. Remove it first to swap in another.`,
+        `This template already has a ${KIND_META[k].label.toLowerCase()}. Remove it first to swap in another.`,
       );
       return;
     }
@@ -1506,7 +1506,7 @@ export function TemplatesPage() {
                   onClick={() => setStartersOpen(true)}
                   className="font-sans h-10 rounded-lg px-4 text-[13.5px] font-semibold"
                 >
-                  <Sparkles className="h-4 w-4" /> Start from a template
+                  <Sparkles className="h-4 w-4" /> Use a pre-built template
                 </Button>
               )}
               {tab === "checklists" && (
@@ -1527,7 +1527,7 @@ export function TemplatesPage() {
                   }}
                   className="font-sans h-10 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary/90"
                 >
-                  <Plus className="h-4 w-4" /> New blueprint
+                  <Plus className="h-4 w-4" /> New template
                 </Button>
               )}
               {tab === "checklists" && (
@@ -1600,7 +1600,7 @@ export function TemplatesPage() {
                     (i) => i.project_template_id === blueprintId && i.kind === "workflow",
                   )
                 ) {
-                  toast.info("This blueprint's phases come from its workflow. Add a phase there.");
+                  toast.info("This template's phases come from its workflow. Add a phase there.");
                   setTab("workflows");
                   return;
                 }
@@ -1743,7 +1743,7 @@ export function TemplatesPage() {
                 }}
               >
                 <Plus className="mr-1 h-4 w-4" />
-                Add to blueprint
+                Add to template
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -1755,7 +1755,7 @@ export function TemplatesPage() {
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>New project blueprint</DialogTitle>
+              <DialogTitle>New project template</DialogTitle>
             </DialogHeader>
             <div className="space-y-3">
               <div>
@@ -1799,8 +1799,8 @@ export function TemplatesPage() {
                   </SelectContent>
                 </Select>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Files this blueprint under a trade, and lets a new project of that trade start
-                  from it in one tap.
+                  Files this template under a trade, and lets a new project of that trade start from
+                  it in one tap.
                 </p>
               </div>
               <div>
@@ -1818,7 +1818,7 @@ export function TemplatesPage() {
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Every project this blueprint is applied to picks these labels up.
+                  Every project this template is applied to picks these labels up.
                 </p>
               </div>
             </div>
@@ -1847,7 +1847,7 @@ export function TemplatesPage() {
         <Dialog open={startersOpen} onOpenChange={(o) => !installing && setStartersOpen(o)}>
           <DialogContent className="max-h-[85vh] max-w-lg overflow-hidden p-0">
             <DialogHeader className="border-b border-border px-5 py-4">
-              <DialogTitle>Start from a pre-built blueprint</DialogTitle>
+              <DialogTitle>Start from a pre-built template</DialogTitle>
             </DialogHeader>
             <div className="max-h-[60vh] space-y-2 overflow-y-auto px-5 py-4">
               <p className="text-[11.5px] leading-relaxed text-muted-foreground">
@@ -1906,7 +1906,7 @@ export function TemplatesPage() {
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Edit blueprint</DialogTitle>
+              <DialogTitle>Edit template</DialogTitle>
             </DialogHeader>
             <div className="space-y-3">
               <div>
@@ -1971,7 +1971,7 @@ export function TemplatesPage() {
                   <span className="block text-[11px] leading-snug text-muted-foreground">
                     {editCategory === NO_CATEGORY
                       ? "Pick a trade above to make this the one a new project of that trade starts from."
-                      : "A new project starts pre-selected on this blueprint. Only one blueprint per trade can be the default."}
+                      : "A new project starts pre-selected on this template. Only one template per trade can be the default."}
                   </span>
                 </span>
               </label>
@@ -2363,7 +2363,7 @@ function BlueprintsTab(props: {
           <button
             type="button"
             onClick={() => onGoToTab("workflows")}
-            title="Phases belong to the workflow template, so they are added there - and every blueprint using that workflow picks the change up."
+            title="Phases belong to the workflow template, so they are added there - and every project template using that workflow picks the change up."
             className="flex w-full items-center gap-1.5 border-t border-border px-4 py-2.5 text-left text-[12.5px] font-semibold text-primary transition-colors hover:bg-secondary/50"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -2476,7 +2476,7 @@ function BlueprintsTab(props: {
             <Input
               value={search}
               onChange={(e) => onSearch(e.target.value)}
-              placeholder="Search blueprints…"
+              placeholder="Search templates…"
               className="h-9 rounded-lg pl-9"
             />
           </div>
@@ -2488,8 +2488,8 @@ function BlueprintsTab(props: {
                 set two visits ago is invisible otherwise and reads as "my
                 blueprints are gone". */}
             {tradeFilter === ALL_TRADES
-              ? "No blueprints match your search."
-              : `No ${tradeFilter} blueprints${search.trim() ? " match your search" : ""}.`}
+              ? "No templates match your search."
+              : `No ${tradeFilter} templates${search.trim() ? " match your search" : ""}.`}
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -2516,7 +2516,7 @@ function BlueprintsTab(props: {
                     {t.default_for_category && t.category && (
                       <span
                         className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-bold text-primary"
-                        title={`New ${t.category} projects start from this blueprint`}
+                        title={`New ${t.category} projects start from this template`}
                       >
                         <Star className="h-2.5 w-2.5" />
                         Default
@@ -2557,7 +2557,7 @@ function BlueprintsTab(props: {
                 className="flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-[13px] border border-dashed border-border text-faint transition-colors hover:border-primary/70 hover:text-muted-foreground"
               >
                 <Plus className="h-[22px] w-[22px]" strokeWidth={1.8} />
-                <span className="text-[13px] font-medium">Build a new blueprint</span>
+                <span className="text-[13px] font-medium">Build a new template</span>
               </button>
             )}
           </div>
@@ -2572,7 +2572,7 @@ function BlueprintsTab(props: {
             onClick={onStarters}
             className="self-start text-[12.5px] font-semibold text-primary hover:underline"
           >
-            or start from a pre-built blueprint
+            or start from a pre-built template
           </button>
         )}
       </div>
@@ -2591,7 +2591,7 @@ function BlueprintsTab(props: {
           onClick={onDeselect}
           className="font-semibold text-primary hover:underline"
         >
-          Blueprints
+          Templates
         </button>
         <span aria-hidden className="mx-1.5">
           /
@@ -2627,7 +2627,7 @@ function BlueprintsTab(props: {
                   {selectedApplyCount === 1 ? "" : "s"} ·{" "}
                 </>
               )}
-              changes apply the next time this blueprint is assigned to a new project.
+              changes apply the next time this template is assigned to a new project.
             </p>
             {/* One line, then an ellipsis with the rest on hover, and no
                     line at all on a short window. A long description is the one
@@ -2767,7 +2767,7 @@ function BlueprintsTab(props: {
           {selected.default_for_category && selected.category && (
             <span
               className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-bold text-primary"
-              title={`New ${selected.category} projects start from this blueprint`}
+              title={`New ${selected.category} projects start from this template`}
             >
               <Star className="h-2.5 w-2.5" />
               Default for {selected.category}
@@ -2929,7 +2929,7 @@ function BlueprintsTab(props: {
                   className="max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto p-3"
                 >
                   <p className="font-manrope text-[10.5px] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
-                    A project with this blueprint applied
+                    A project with this template applied
                   </p>
                   <BlueprintOutcomePreview
                     className="mt-2"
@@ -2940,7 +2940,7 @@ function BlueprintsTab(props: {
                   />
                   <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                     Everything here is copied onto the project at the moment you apply it. Editing
-                    this blueprint afterwards leaves those projects exactly as they are.
+                    this template afterwards leaves those projects exactly as they are.
                   </p>
                 </PopoverContent>
               </Popover>
@@ -3021,7 +3021,7 @@ function BlueprintsTab(props: {
                 <LayoutTemplate className="h-6 w-6 text-muted-foreground/70" />
                 <p className="mt-2 text-sm font-semibold">Nothing attached yet</p>
                 <p className="mt-0.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                  A blueprint is a bundle of things you have already built. Add checklists,
+                  A template is a bundle of things you have already built. Add checklists,
                   workflows, documents, reports or label sets and they all land on the project in
                   one click.
                 </p>
@@ -3159,7 +3159,7 @@ function BlueprintsTab(props: {
             {!applicationsAvailable ? (
               <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
                 Usage history isn’t available on this environment yet, so we can’t show where this
-                blueprint has been applied.
+                template has been applied.
               </p>
             ) : selectedApplications.length === 0 ? (
               <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
@@ -3252,8 +3252,8 @@ function BlueprintsIntro({
     },
     {
       icon: FolderOpen,
-      title: "Bundle them into a blueprint",
-      body: "A blueprint is the whole job setup: the checklists the crew runs, the paperwork it produces, the labels that file it.",
+      title: "Bundle them into a template",
+      body: "A template is the whole job setup: the checklists the crew runs, the paperwork it produces, the labels that file it.",
     },
     {
       icon: Rocket,
@@ -3283,7 +3283,7 @@ function BlueprintsIntro({
 
       <EmptyState
         icon={LayoutTemplate}
-        title="No project blueprints yet"
+        title="No project templates yet"
         description={
           canManage
             ? "Start from a pre-built one to see the shape of it, or build your own - then apply it to any project in a click."
@@ -3298,11 +3298,11 @@ function BlueprintsIntro({
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button onClick={onStarters}>
                 <Rocket className="mr-1.5 h-4 w-4" />
-                Start from a pre-built blueprint
+                Start from a pre-built template
               </Button>
               <Button variant="outline" onClick={onCreate}>
                 <Plus className="mr-1.5 h-4 w-4" />
-                Blank blueprint
+                Blank template
               </Button>
             </div>
           ) : null

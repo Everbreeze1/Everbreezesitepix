@@ -296,7 +296,7 @@ const COMPARISON: { group: string; rows: { feature: string; cells: [Cell, Cell, 
       { feature: "Tags & labels", cells: [true, true, true] },
       { feature: "Checklists & templates", cells: ["Basic", "Full", "Full"] },
       { feature: "Tasks on photos", cells: [false, true, true] },
-      { feature: "Project blueprints", cells: [false, false, true] },
+      { feature: "Project templates", cells: [false, false, true] },
     ],
   },
   {

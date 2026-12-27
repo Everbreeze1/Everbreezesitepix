@@ -304,7 +304,7 @@ export function ApplyTemplateDialog({
                 <ScrollArea className="h-[54vh] pr-2">
                   <TabsContent value="documents" className="mt-0 space-y-2">
                     {filledDocs.length === 0 ? (
-                      <EmptyRow message="No document templates yet. Create one under Templates → Documents." />
+                      <EmptyRow message="No document templates yet. Create one under Documents." />
                     ) : (
                       filledDocs.map((t) => (
                         <Card key={t.id} className="flex items-center gap-3 p-3">
@@ -340,7 +340,7 @@ export function ApplyTemplateDialog({
 
                   <TabsContent value="checklists" className="mt-0 space-y-2">
                     {filledChks.length === 0 ? (
-                      <EmptyRow message="No checklist templates yet. Create one under Templates → Checklists." />
+                      <EmptyRow message="No checklist templates yet. Create one under Checklists." />
                     ) : (
                       filledChks.map((t) => (
                         <Card key={t.id} className="flex items-center gap-3 p-3">

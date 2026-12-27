@@ -389,7 +389,7 @@ export function WalkthroughTemplatesManager({ canManage }: { canManage: boolean 
     const ok = await confirm({
       title: `Delete "${t.name}"?`,
       description:
-        "Projects it has already been applied to keep their copy. Blueprints that reference it will show the section as missing until you remove it. This cannot be undone.",
+        "Projects it has already been applied to keep their copy. Project templates that reference it will show the section as missing until you remove it. This cannot be undone.",
       confirmText: "Delete walkthrough",
       variant: "destructive",
     });
@@ -505,7 +505,7 @@ export function WalkthroughTemplatesManager({ canManage }: { canManage: boolean 
           title="No walkthrough shot lists yet"
           description={
             canManage
-              ? "A walkthrough is the sequence of shots a crew works through on site, so the same job is documented the same way every time. Build one here, then bundle it into a blueprint."
+              ? "A walkthrough is the sequence of shots a crew works through on site, so the same job is documented the same way every time. Build one here, then bundle it into a project template."
               : "Ask your account owner or an admin to create one."
           }
           action={

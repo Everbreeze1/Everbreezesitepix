@@ -169,7 +169,7 @@ export function ApplyBlueprintDialog({
           projectName: target.name,
           counts: {},
           failed: [],
-          error: e?.message ?? "Couldn't apply this blueprint",
+          error: e?.message ?? "Couldn't apply this template",
         });
       }
       setProgress({ done: collected.length, total: targets.length });
@@ -180,7 +180,7 @@ export function ApplyBlueprintDialog({
     const okCount = collected.filter((r) => !r.error).length;
     const errored = collected.filter((r) => r.error);
     if (okCount) onApplied?.();
-    if (!okCount) toast.error(errored[0]?.error ?? "Couldn't apply this blueprint");
+    if (!okCount) toast.error(errored[0]?.error ?? "Couldn't apply this template");
     else if (errored.length) toast.warning(`Applied to ${okCount} of ${collected.length} projects`);
     else if (collected.some((r) => r.failed.length))
       toast.warning(`Applied, but some items couldn't be created`);
@@ -212,7 +212,7 @@ export function ApplyBlueprintDialog({
                 ? "Couldn’t apply"
                 : anyDegraded
                   ? "Applied with problems"
-                  : "Blueprint applied"}
+                  : "Template applied"}
           </DialogTitle>
           <DialogDescription>
             {!results
@@ -294,7 +294,7 @@ export function ApplyBlueprintDialog({
                   {r.ledgerRecorded === false && !r.error && (
                     <p className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11.5px] text-muted-foreground">
                       <span className="font-bold text-amber-600 dark:text-amber-400">Note</span> -
-                      applied, but we couldn’t record which blueprint did it, so this project won’t
+                      applied, but we couldn’t record which template did it, so this project won’t
                       show its origin.
                     </p>
                   )}
@@ -437,7 +437,7 @@ export function ApplyBlueprintDialog({
                 ) : (
                   <Sparkles className="mr-1.5 h-4 w-4" />
                 )}
-                Apply blueprint
+                Apply template
               </Button>
             </>
           )}

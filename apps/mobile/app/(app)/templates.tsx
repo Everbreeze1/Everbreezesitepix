@@ -60,7 +60,7 @@ const LIBRARIES: {
   create: Href;
 }[] = [
   {
-    title: "Blueprints",
+    title: "Project templates",
     subtitle: "Bundles that set a whole job up in one go",
     icon: LayoutTemplate,
     href: "/blueprints",

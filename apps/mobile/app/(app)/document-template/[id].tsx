@@ -343,7 +343,7 @@ export default function DocumentTemplateScreen() {
                 `Delete "${row.name}"?`,
                 row.copiedFrom
                   ? "Pages already made from it are untouched, and the built-in example it replaced comes back. This cannot be undone."
-                  : "Pages already made from it are untouched. Blueprints using it will show the section as missing. This cannot be undone.",
+                  : "Pages already made from it are untouched. Project templates using it will show the section as missing. This cannot be undone.",
                 "Delete template",
                 () => {
                   everSaved.current = true;

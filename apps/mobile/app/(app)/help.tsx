@@ -97,7 +97,7 @@ export default function HelpScreen() {
           <SearchField
             value={query}
             onChangeText={setQuery}
-            placeholder="Search help, e.g. blueprint, roles, tasks"
+            placeholder="Search help, e.g. template, roles, tasks"
             accessibilityLabel="Search help topics"
           />
         </View>

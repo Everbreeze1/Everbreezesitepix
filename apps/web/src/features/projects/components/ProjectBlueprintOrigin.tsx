@@ -43,10 +43,10 @@ export function ProjectBlueprintOrigin({
     return (
       <span
         className="inline-flex items-center gap-2 rounded-[9px] border border-dashed border-border bg-card px-3.5 py-2 text-[12.5px] font-semibold text-faint"
-        title="This project's blueprint history could not be read, so its origin can't be shown. It may not be set up on this environment yet."
+        title="This project's template history could not be read, so its origin can't be shown. It may not be set up on this environment yet."
       >
         <Layers className="h-4 w-4" />
-        Blueprint origin unavailable
+        Template origin unavailable
       </span>
     );
   }
@@ -63,10 +63,10 @@ export function ProjectBlueprintOrigin({
         <button
           type="button"
           className="inline-flex max-w-full items-center gap-2 rounded-[9px] border border-border bg-card px-3.5 py-2 text-[12.5px] font-semibold text-muted-foreground transition hover:border-primary/70 hover:text-foreground"
-          title="See what this blueprint created"
+          title="See what this template created"
         >
           <Layers className="h-4 w-4 shrink-0" />
-          <span className="truncate">Blueprint · {first.blueprintName ?? "a blueprint"}</span>
+          <span className="truncate">Template · {first.blueprintName ?? "a template"}</span>
           {extra > 0 && <span className="shrink-0 opacity-70">+{extra}</span>}
         </button>
       </PopoverTrigger>
@@ -146,7 +146,7 @@ function ApplicationBlock({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-bold text-foreground">
-            {app.blueprintName ?? "A deleted blueprint"}
+            {app.blueprintName ?? "A deleted template"}
           </p>
           <p className="text-[11px] text-muted-foreground">
             {/*
@@ -182,8 +182,7 @@ function ApplicationBlock({
             app.currentVersion != null &&
             app.currentVersion > app.version && (
               <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-                That blueprint is now at v{app.currentVersion}. This project keeps what it was
-                given.
+                That template is now at v{app.currentVersion}. This project keeps what it was given.
               </p>
             )}
         </div>
@@ -205,8 +204,8 @@ function ApplicationBlock({
             className="shrink-0 text-[11px] text-muted-foreground"
             title={
               app.blueprintId
-                ? "This blueprint is in another member's personal library."
-                : "This blueprint has since been deleted."
+                ? "This template is in another member's personal library."
+                : "This template has since been deleted."
             }
           >
             {app.blueprintId ? "Private" : "Deleted"}

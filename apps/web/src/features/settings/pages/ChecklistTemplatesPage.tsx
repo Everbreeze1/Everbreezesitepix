@@ -948,12 +948,12 @@ function ChecklistTemplatesBuilder({
             {usedInNames.length > 0
               ? "Used in " +
                 usedInNames.length +
-                " blueprint" +
+                " project template" +
                 (usedInNames.length === 1 ? "" : "s") +
                 " · " +
                 usedInNames.slice(0, 3).join(", ") +
                 (usedInNames.length > 3 ? ", …" : "")
-              : "Not used in any blueprints yet"}{" "}
+              : "Not used in any project templates yet"}{" "}
             · Edited {timeAgo(selected.updated_at)}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -1180,7 +1180,7 @@ function ChecklistTemplatesBuilder({
                               {count} item{count === 1 ? "" : "s"}
                             </span>
                             <span className={REFERENCE_CHIP}>
-                              Used in {used} blueprint{used === 1 ? "" : "s"}
+                              Used in {used} project template{used === 1 ? "" : "s"}
                             </span>
                           </span>
                           <span className={REFERENCE_CARD_META}>

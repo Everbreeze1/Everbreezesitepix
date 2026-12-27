@@ -339,13 +339,13 @@ export default function NewProjectScreen() {
           );
           if (problems.length > 0) {
             Alert.alert(
-              "Project created, but not all of the blueprint applied",
+              "Project created, but not all of the template applied",
               problems.join("\n"),
             );
           }
         } catch (e) {
           Alert.alert(
-            "Project created, but the blueprint could not be applied",
+            "Project created, but the template could not be applied",
             e instanceof Error ? e.message : "Apply it from the project's Details tab.",
           );
         }
@@ -598,7 +598,7 @@ export default function NewProjectScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          chosenBlueprint ? `Blueprint: ${chosenBlueprint.name}. Change` : "Choose a blueprint"
+          chosenBlueprint ? `Template: ${chosenBlueprint.name}. Change` : "Choose a template"
         }
         onPress={() => setBlueprintOpen(true)}
         style={({ pressed }) => ({
@@ -679,7 +679,7 @@ export default function NewProjectScreen() {
         <Sheet
           visible={blueprintOpen}
           onClose={() => setBlueprintOpen(false)}
-          title="Start from a blueprint"
+          title="Start from a template"
           subtitle="Creates the checklists, documents, reports and labels for this kind of job."
         >
           {(blueprints.data ?? []).length > 5 ? (
@@ -687,8 +687,8 @@ export default function NewProjectScreen() {
               <SearchField
                 value={blueprintSearch}
                 onChangeText={setBlueprintSearch}
-                placeholder="Search blueprints"
-                accessibilityLabel="Search blueprints"
+                placeholder="Search templates"
+                accessibilityLabel="Search templates"
               />
             </View>
           ) : null}
@@ -707,17 +707,13 @@ export default function NewProjectScreen() {
             <Text variant="caption" tone="muted">
               {blueprints.error instanceof Error
                 ? blueprints.error.message
-                : "Could not load your blueprints."}
+                : "Could not load your templates."}
             </Text>
           ) : blueprintOptions.length === 0 ? (
             <EmptyState
               icon={LayoutTemplate}
-              title={blueprintSearch ? "Nothing matches" : "No blueprints yet"}
-              body={
-                blueprintSearch
-                  ? "Try a different word."
-                  : "Blueprints are set up on the web, under Blueprints."
-              }
+              title={blueprintSearch ? "Nothing matches" : "No templates yet"}
+              body={blueprintSearch ? "Try a different word." : "Set one up under Templates first."}
             />
           ) : (
             blueprintOptions.map((option) => (

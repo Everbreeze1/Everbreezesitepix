@@ -175,7 +175,7 @@ describe("provenanceWarning", () => {
      * that a silent flag nobody reads is the same as no flag at all.
      */
     const warning = provenanceWarning(result({ counts: { checklists: 1 }, originTagged: false }));
-    expect(warning).toContain("which blueprint set it up");
+    expect(warning).toContain("which template set it up");
   });
 
   it("warns when the ledger row itself failed", () => {

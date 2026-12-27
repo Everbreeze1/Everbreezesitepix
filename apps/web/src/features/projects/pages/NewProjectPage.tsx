@@ -544,7 +544,7 @@ export function NewProjectPage() {
         // The items landed but nothing recorded which blueprint made them, so
         // the project will not be able to show its origin. Silent before this.
         if (res && res.ledgerRecorded === false) {
-          toast.warning("Project created, but its blueprint origin wasn’t recorded", {
+          toast.warning("Project created, but its template origin wasn’t recorded", {
             description:
               "The items were created; the project just won’t show where they came from.",
           });
@@ -628,7 +628,7 @@ export function NewProjectPage() {
               </button>
 
               <p className="px-1 pt-1.5 font-manrope text-[10.5px] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
-                Blueprints
+                Templates
               </p>
 
               <div className="max-h-[52vh] space-y-2 overflow-y-auto pr-0.5">
@@ -680,7 +680,7 @@ export function NewProjectPage() {
                 <div className="rounded-2xl border border-dashed border-border px-4 py-10 text-center">
                   <p className="text-sm font-semibold">An empty project</p>
                   <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                    You can apply a blueprint to it at any point afterwards, from the Templates
+                    You can apply a template to it at any point afterwards, from the Templates
                     screen. Nothing here is a one-time decision.
                   </p>
                 </div>
@@ -739,7 +739,7 @@ export function NewProjectPage() {
             variant="ghost"
             size="icon"
             className="h-9 w-9"
-            aria-label="Back to blueprints"
+            aria-label="Back to templates"
             onClick={() => setStep("blueprint")}
           >
             <ArrowLeft className="h-5 w-5" />

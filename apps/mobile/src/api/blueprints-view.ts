@@ -127,7 +127,7 @@ export function landedTotal(counts: ApplyCounts): number {
 export function applySummary(result: ApplyResult): string {
   const total = landedTotal(result.counts);
   if (total === 0 && result.failed.length === 0) {
-    return "That blueprint had nothing left in it, so nothing was added.";
+    return "That template had nothing left in it, so nothing was added.";
   }
   if (total === 0) return "Nothing could be added.";
   const noun = total === 1 ? "item" : "items";
@@ -162,7 +162,7 @@ export function failureLines(result: ApplyResult): string[] {
 export function provenanceWarning(result: ApplyResult): string | null {
   if (landedTotal(result.counts) === 0) return null;
   if (result.ledgerRecorded && result.originTagged) return null;
-  return "The items were added, but this job will not be able to say which blueprint set it up.";
+  return "The items were added, but this job will not be able to say which template set it up.";
 }
 
 /** A blueprint as the chooser needs it. */

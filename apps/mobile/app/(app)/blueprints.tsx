@@ -126,7 +126,7 @@ export default function BlueprintsScreen() {
       // Straight in: an empty blueprint's next step is always its first section.
       router.push({ pathname: "/blueprint/[id]", params: { id } });
     },
-    onError: (error) => setFailure(errorText(error, "Could not create that blueprint.")),
+    onError: (error) => setFailure(errorText(error, "Could not create that template.")),
   });
 
   const install = useMutation({
@@ -166,20 +166,20 @@ export default function BlueprintsScreen() {
     <>
       <Stack.Screen
         options={{
-          title: "Blueprints",
+          title: "Templates",
           headerRight: () =>
             canManage ? (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <IconButton
                   icon={Sparkles}
-                  accessibilityLabel="Starter blueprints"
+                  accessibilityLabel="Starter templates"
                   surface={false}
                   tone="muted"
                   onPress={() => setStartersOpen(true)}
                 />
                 <IconButton
                   icon={Plus}
-                  accessibilityLabel="New blueprint"
+                  accessibilityLabel="New template"
                   surface={false}
                   tone="primary"
                   disabled={create.isPending}
@@ -201,7 +201,7 @@ export default function BlueprintsScreen() {
           <SkeletonList rows={5} />
         ) : libraryQuery.error ? (
           <ErrorState
-            title="Could not load blueprints"
+            title="Could not load templates"
             message={errorText(libraryQuery.error, "")}
             onRetry={() => void libraryQuery.refetch()}
           />
@@ -210,8 +210,8 @@ export default function BlueprintsScreen() {
             <SearchField
               value={search}
               onChangeText={setSearch}
-              placeholder="Search blueprints"
-              accessibilityLabel="Search blueprints"
+              placeholder="Search templates"
+              accessibilityLabel="Search templates"
             />
             {trades.length > 1 ? (
               <ChipGroup
@@ -237,11 +237,11 @@ export default function BlueprintsScreen() {
               {visible.length === 0 ? (
                 <EmptyState
                   icon={LayoutTemplate}
-                  title={all.length ? "Nothing matches" : "No blueprints yet"}
+                  title={all.length ? "Nothing matches" : "No templates yet"}
                   body={
                     all.length
                       ? "Try another search or trade."
-                      : "A blueprint sets a job up in one go: its checklists, documents and report templates. Start from a pre-built one to see the pattern."
+                      : "A template sets a job up in one go: its checklists, documents and report templates. Start from a pre-built one to see the pattern."
                   }
                   action={
                     canManage && !all.length
@@ -308,7 +308,7 @@ export default function BlueprintsScreen() {
       <Sheet
         visible={creating}
         onClose={() => setCreating(false)}
-        title="New blueprint"
+        title="New template"
         subtitle="Name it now and add its sections next."
       >
         <View style={{ gap: spacing.lg }}>
@@ -367,7 +367,7 @@ export default function BlueprintsScreen() {
       <Sheet
         visible={startersOpen}
         onClose={() => (install.isPending ? undefined : setStartersOpen(false))}
-        title="Starter blueprints"
+        title="Starter templates"
         subtitle="Each one builds any checklist or shot list it needs in your libraries first."
       >
         <ListGroup>

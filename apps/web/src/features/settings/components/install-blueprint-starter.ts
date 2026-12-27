@@ -307,7 +307,7 @@ export async function installBlueprintStarter(
     .select("id")
     .single();
   if (error || !data) {
-    return { error: error?.message ?? "Couldn't create that blueprint" };
+    return { error: error?.message ?? "Couldn't create that template" };
   }
   const blueprintId = (data as any).id as string;
 

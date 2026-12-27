@@ -431,7 +431,7 @@ export default function ReportTemplateScreen() {
             onPress: () =>
               confirmDelete(
                 `Delete "${row.name}"?`,
-                "Reports already made from it are untouched. Blueprints using it will show the section as missing. This cannot be undone.",
+                "Reports already made from it are untouched. Project templates using it will show the section as missing. This cannot be undone.",
                 "Delete template",
                 () => remover.mutate(),
               ),

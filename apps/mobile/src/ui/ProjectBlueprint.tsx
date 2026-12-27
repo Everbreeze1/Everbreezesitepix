@@ -126,7 +126,7 @@ export function ProjectBlueprint({
       }
     },
     onError: (error: unknown) =>
-      setFailure(error instanceof Error ? error.message : "That blueprint could not be applied."),
+      setFailure(error instanceof Error ? error.message : "That template could not be applied."),
   });
 
   function close() {
@@ -148,7 +148,7 @@ export function ProjectBlueprint({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
-            origin ? "Blueprint that set this job up" : "Set this job up from a blueprint"
+            origin ? "Template that set this job up" : "Set this job up from a template"
           }
           onPress={() => setOpen(true)}
           hitSlop={8}
@@ -167,14 +167,14 @@ export function ProjectBlueprint({
             numberOfLines={1}
             style={{ flexShrink: 1 }}
           >
-            {origin?.blueprintName ?? "Add a blueprint"}
+            {origin?.blueprintName ?? "Add a template"}
           </Text>
         </Pressable>
       ) : (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
-            origin ? "Blueprint that set this job up" : "Set this job up from a blueprint"
+            origin ? "Template that set this job up" : "Set this job up from a template"
           }
           onPress={() => setOpen(true)}
           style={({ pressed }) => ({
@@ -189,7 +189,7 @@ export function ProjectBlueprint({
           <Text variant="caption" tone="muted" style={{ flex: 1 }} numberOfLines={1}>
             {origin?.blueprintName
               ? `Set up from ${origin.blueprintName}`
-              : "Set this job up from a blueprint"}
+              : "Set this job up from a template"}
           </Text>
           {warning ? <Badge label={warning} tone="neutral" variant="soft" /> : null}
           <Text variant="caption" tone="primary">
@@ -201,7 +201,7 @@ export function ProjectBlueprint({
       <Sheet
         visible={open}
         onClose={close}
-        title={result ? "Blueprint applied" : "Choose a blueprint"}
+        title={result ? "Template applied" : "Choose a template"}
         subtitle={
           result ? undefined : "Creates the checklists, documents and labels for this kind of job."
         }
@@ -270,8 +270,8 @@ export function ProjectBlueprint({
               <SearchField
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Search blueprints"
-                accessibilityLabel="Search blueprints"
+                placeholder="Search templates"
+                accessibilityLabel="Search templates"
               />
             ) : null}
 
@@ -282,7 +282,7 @@ export function ProjectBlueprint({
                 <Text variant="body" tone="muted">
                   {listQuery.error instanceof Error
                     ? listQuery.error.message
-                    : "Could not load your blueprints."}
+                    : "Could not load your templates."}
                 </Text>
                 <Button
                   label="Try again"
@@ -293,12 +293,8 @@ export function ProjectBlueprint({
             ) : options.length === 0 ? (
               <EmptyState
                 icon={LayoutTemplate}
-                title={search ? "Nothing matches" : "No blueprints yet"}
-                body={
-                  search
-                    ? "Try a different word."
-                    : "Blueprints are set up on the web, under Templates."
-                }
+                title={search ? "Nothing matches" : "No templates yet"}
+                body={search ? "Try a different word." : "Set one up under Templates first."}
               />
             ) : (
               <ScrollView

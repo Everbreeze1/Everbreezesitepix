@@ -745,7 +745,7 @@ export function ProjectPageEditorPage() {
     const name = await prompt({
       title: "Save as a new template",
       description:
-        "Adds a reusable copy to Templates → Documents, blanked of this job's photos and answers. This document keeps its own edits either way - you only need a template if every future job should start from this layout.",
+        "Adds a reusable copy to your Documents library, blanked of this job's photos and answers. This document keeps its own edits either way - you only need a template if every future job should start from this layout.",
       label: "Template name",
       defaultValue: clash ? nextCopyName(title, taken) : title,
     });
@@ -764,7 +764,7 @@ export function ProjectPageEditorPage() {
       setLibrary(null);
       // It lands in the document library - say so, and offer the route there.
       toast.success(`Saved "${name}" to your templates`, {
-        description: "Find it under Templates → Documents, or add it to a blueprint.",
+        description: "Find it under Documents, or add it to a project template.",
         action: {
           label: "Open Templates",
           onClick: () => void navigate({ to: "/templates", search: { tab: "documents" } }),

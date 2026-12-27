@@ -210,11 +210,11 @@ const run = async () => {
   /* ---------------------------- the blueprint builder offers walkthroughs */
   current = "templates/blueprints";
   await page.goto(`${BASE}/templates?tab=blueprints`, { waitUntil: "domcontentloaded" });
-  // Same settle, same reason: "Search blueprints…" is a placeholder too, so this
+  // Same settle, same reason: "Search templates…" is a placeholder too, so this
   // tab was also being read mid-spinner and reported as "no Preview control".
   await page
-    .locator('input[placeholder*="Search blueprints" i]')
-    .or(page.getByText(/no project blueprints yet/i))
+    .locator('input[placeholder*="Search templates" i]')
+    .or(page.getByText(/no project templates yet/i))
     .first()
     .waitFor({ state: "visible", timeout: 60000 })
     .catch(() => {});
