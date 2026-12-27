@@ -106,6 +106,7 @@ export { default as Square } from "lucide-react-native/dist/esm/icons/square";
 export { default as SquareCheckBig } from "lucide-react-native/dist/esm/icons/square-check-big";
 export { default as Star } from "lucide-react-native/dist/esm/icons/star";
 export { default as Tag } from "lucide-react-native/dist/esm/icons/tag";
+export { default as TextSelect } from "lucide-react-native/dist/esm/icons/text-select";
 export { default as Trash2 } from "lucide-react-native/dist/esm/icons/trash-2";
 export { default as Printer } from "lucide-react-native/dist/esm/icons/printer";
 export { default as ListPlus } from "lucide-react-native/dist/esm/icons/list-plus";

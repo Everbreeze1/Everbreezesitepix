@@ -137,7 +137,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
           "Save. Photos are geotagged and timestamped automatically, and upload in the background.",
         ],
         tips: [
-          "Scan mode boosts contrast for documents and can be exported as a single-page PDF.",
+          "Scan mode captures documents and saves them as a PDF. In the phone app it uses the phone's own document scanner, takes several pages and reads the text on them.",
           "Video and Walkthrough hand off to the walkthrough recorder, which captures narration alongside the photos.",
         ],
       },
