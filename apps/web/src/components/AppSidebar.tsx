@@ -1,5 +1,10 @@
+import { useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+  CalendarClock,
+  ChevronDown,
+  Kanban,
+  LayoutGrid,
   LayoutDashboard,
   FolderKanban,
   Images,
@@ -38,17 +43,21 @@ import { checkIsPlatformAdmin } from "@/lib/admin.functions";
 
 /*
  * Sidebar nav, grouped exactly like the Main-html reference: a "Workspace"
- * group (Overview, Projects, Photo Library, Maps), a "Set up" group
- * (Blueprints, Checklists, Documents, Teams) and a "Client-facing" group
- * (Portfolio). The templates hub is one page with deep-linkable tabs, so the
- * three template-library rows share /templates and differ only in ?tab=.
+ * group (Overview, Projects, Photo Library), a "Set up" group (Templates,
+ * Checklists, Documents, Teams) and a "Client-facing" group (Portfolio). The
+ * templates hub is one page with deep-linkable tabs, so the three
+ * template-library rows share /templates and differ only in ?tab=.
+ *
+ * Below them, "All tools" is one row that unfolds to Schedule, Maps and
+ * Pipelines (Aj, 2026-12-27: "not to confuse or make things crowded for
+ * users"). Photos lead; the planning tools are a click further back.
  */
 type NavItem = {
   title: string;
   url: string;
   icon: LucideIcon;
   locked?: boolean;
-  tab?: "checklists" | "documents";
+  tab?: "checklists" | "documents" | "schedule" | "boards";
 };
 
 const workspaceItems: NavItem[] = [
@@ -58,7 +67,13 @@ const workspaceItems: NavItem[] = [
   // No "Reports" row. Reports belong to a job and live on that project's own
   // Reports tab; a second, workspace-wide list here read as a separate place
   // reports were kept. /reports now redirects to /projects.
+];
+
+// Schedule and Pipelines are views of the Projects page, opened by its ?tab=.
+const toolItems: NavItem[] = [
+  { title: "Schedule", url: "/projects", icon: CalendarClock, tab: "schedule" },
   { title: "Maps", url: "/map", icon: Map },
+  { title: "Pipelines", url: "/projects", icon: Kanban, tab: "boards" },
 ];
 
 const blueprintsItem: NavItem = { title: "Templates", url: "/templates", icon: LayoutTemplate };
@@ -107,9 +122,17 @@ function getInitials(name?: string | null, email?: string | null) {
 }
 
 export function AppSidebar() {
-  const { state, isMobile } = useSidebar();
-  const collapsed = state === "collapsed";
+  const { state, isMobile, setOpen, setOpenMobile } = useSidebar();
+  // The icon rail is a desktop state. A phone draws the menu as a full-width
+  // sheet, which always has room for the labels.
+  const collapsed = state === "collapsed" && !isMobile;
+  const [toolsOpen, setToolsOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const href = useRouterState({ select: (s) => s.location.href });
+  // On a phone the menu covers the page, so picking a row has to put it away.
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [href, setOpenMobile]);
   const searchParams = useRouterState({ select: (s) => s.location.search }) as {
     tab?: unknown;
   };
@@ -228,8 +251,15 @@ export function AppSidebar() {
         (mine === templateTab || (mine === undefined && templateTab === undefined))
       );
     }
+    if (item.url === "/projects") {
+      const planning = pathname === "/projects" && (rawTab === "schedule" || rawTab === "boards");
+      if (item.tab) return planning && rawTab === item.tab;
+      if (planning) return false;
+    }
     return pathname === item.url || pathname.startsWith(item.url + "/");
   };
+  const toolActive = toolItems.some(isActive);
+  const showTools = toolsOpen && !collapsed;
 
   const renderNavRow = (item: NavItem) => {
     const active = isActive(item);
@@ -301,6 +331,47 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu className={isMobile ? "gap-1.5" : "gap-(--rail-gap)"}>
               {clientFacingItems.map(renderNavRow)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup className="mt-5">
+          <SidebarGroupContent>
+            <SidebarMenu className={isMobile ? "gap-1.5" : "gap-(--rail-gap)"}>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  type="button"
+                  aria-expanded={showTools}
+                  aria-label="All tools"
+                  isActive={toolActive && !showTools}
+                  className={navButtonClass(toolActive && !showTools)}
+                  onClick={() => {
+                    // The icon rail has no room for the list, so it widens first.
+                    if (collapsed) {
+                      setOpen(true);
+                      setToolsOpen(true);
+                    } else {
+                      setToolsOpen(!toolsOpen);
+                    }
+                  }}
+                >
+                  <span className="flex shrink-0 items-center">
+                    <LayoutGrid className={navIconClass(toolActive && !showTools)} />
+                  </span>
+                  {!collapsed && <span>All tools</span>}
+                  {!collapsed && (
+                    <span className="ml-auto flex shrink-0 items-center">
+                      <ChevronDown
+                        className={`h-4 w-4 text-sidebar-foreground/45 transition-transform ${
+                          showTools ? "" : "-rotate-90"
+                        }`}
+                        aria-hidden
+                      />
+                    </span>
+                  )}
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              {showTools && toolItems.map(renderNavRow)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

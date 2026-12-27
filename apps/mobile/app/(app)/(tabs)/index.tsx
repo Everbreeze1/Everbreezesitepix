@@ -42,7 +42,7 @@ import { FIELD_APP } from "@/lib/field-app";
 import { useQuickCapture } from "@/lib/use-quick-capture";
 import { useQueue } from "@/offline/use-queue";
 import { radius, spacing, useLayout, useRightRail, useTheme } from "@/theme";
-import { Bell, Camera, CloudUpload, Menu, Plus, TriangleAlert } from "@/ui/icons";
+import { Bell, Camera, CloudUpload, LayoutGrid, Plus, TriangleAlert } from "@/ui/icons";
 import {
   Badge,
   Columns,
@@ -68,7 +68,7 @@ import {
  * The order below the counts is by urgency and it is fixed. Anything the phone
  * still has to send comes first because it is the only item on the screen that
  * can be lost; the two actions come next because they are why the app is
- * opened; then the tools (templates, checklists, documents and the rest), the
+ * opened; then the tools (walkthroughs, reports, templates and the rest), the
  * jobs, overdue work, and the photographs. The tools sit high on purpose: the
  * grid that used to close the page was at the foot, where nobody found it.
  * Every other screen is in the app menu, which the last tile opens too.
@@ -339,10 +339,10 @@ export default function HomeScreen() {
     )),
     <ToolTile
       key="all"
-      icon={Menu}
+      icon={LayoutGrid}
       text="All tools"
-      accessibilityHint="Opens the menu with every screen in the app"
-      onPress={menu.open}
+      accessibilityHint="Opens the menu with Schedule, Maps, Pipelines and the other tools"
+      onPress={menu.openAllTools}
     />,
   ];
 
@@ -594,7 +594,7 @@ export default function HomeScreen() {
         <View style={{ gap: spacing.md }}>
           <SectionTitle title="Tools" />
           <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
-            {chunk(toolTiles, layout.spread ? 8 : 4).map((row, index) => (
+            {chunk(toolTiles, layout.spread ? 6 : 3).map((row, index) => (
               <View key={index} style={{ flexDirection: "row", gap: spacing.sm }}>
                 {row}
               </View>

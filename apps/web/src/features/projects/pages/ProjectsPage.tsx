@@ -338,6 +338,11 @@ export function ProjectsPage() {
   // Tab + search state. The tab opens where the URL says, so a Calendar link
   // lands on the Calendar rather than on the project list.
   const [tab, setTab] = useState<TabKey>(routeSearch.tab ?? "projects");
+  // The sidebar's Projects, Schedule and Pipelines rows all land on this page,
+  // so follow ?tab= when it changes while the page is already open.
+  useEffect(() => {
+    setTab(routeSearch.tab ?? "projects");
+  }, [routeSearch.tab]);
   const [query, setQuery] = useState(routeSearch.q ?? "");
   // The header search navigates here with ?q=; follow it when this page is
   // already mounted, since useState only reads the URL once.
@@ -1090,25 +1095,16 @@ export function ProjectsPage() {
   const totalCount = allProjects.length;
   const starredCount = allProjects.filter((p) => p.starred && !p.archived).length;
 
-  // Four destinations, one per kind of thing. Labels match the reference
-  // mockup exactly (All Projects / Project Groups / Pipeline / Schedule).
+  // Pipelines ("boards" in route, state and table naming) and Schedule are
+  // views of this page too, opened from All tools in the sidebar rather than
+  // from this strip, which keeps the project list about projects.
   const tabs = [
     { key: "projects", label: "All Projects", count: totalCount - archivedCount },
     { key: "groups", label: "Project Groups", count: groups.length },
-    // Key stays "boards" (route/state/table naming); only the label is
-    // user-facing, and "Pipeline" describes what the columns actually are.
-    { key: "boards", label: "Pipeline", count: boards.length },
-    /*
-     * The one count on this strip that is not "how many of these exist".
-     *
-     * The other three are inventory. This one is a workload: open work that is
-     * due today or already late. "Schedule 214" because a task is due next
-     * spring says nothing; "Schedule 3" when three things are waiting on you
-     * today is the entire feature in one number, and it is legible without
-     * opening the tab. See attentionCount().
-     */
-    { key: "schedule", label: "Schedule", count: attentionCount(schedule) },
   ];
+  const planningView = tab === "boards" || tab === "schedule";
+  // Work due today or already late, not everything on the calendar.
+  const dueNow = attentionCount(schedule);
 
   /**
    * Status pills double as the status filter.
@@ -1192,7 +1188,9 @@ export function ProjectsPage() {
           ? activeBoard.name
           : "Pipelines"
         : tab === "schedule"
-          ? "Upcoming work and due dates"
+          ? dueNow > 0
+            ? `Upcoming work and due dates · ${dueNow} due today or late`
+            : "Upcoming work and due dates"
           : `${activeCount} active out of ${totalCount} total`;
   const bodyLabel =
     tab === "groups"
@@ -1386,8 +1384,8 @@ export function ProjectsPage() {
             <div className="max-h-60 overflow-y-auto pr-1">
               {stageOptions.length === 0 ? (
                 <div className="px-1 py-3 text-xs text-muted-foreground">
-                  No pipelines yet. Build one on the Pipelines tab and every project can hold a
-                  stage.
+                  No pipelines yet. Build one under All tools, Pipelines, and every project can hold
+                  a stage.
                 </div>
               ) : (
                 <div className="space-y-0.5">
@@ -1742,7 +1740,7 @@ export function ProjectsPage() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 max-w-[560px]">
               <h1 className="font-sans text-2xl font-bold tracking-[-0.01em] text-foreground">
-                Projects
+                {tab === "boards" ? "Pipelines" : tab === "schedule" ? "Schedule" : "Projects"}
               </h1>
               <p className="font-sans mt-1 text-[13.5px] leading-snug text-muted-foreground">
                 {subtitleText}
@@ -1786,37 +1784,39 @@ export function ProjectsPage() {
           </div>
 
           {/* Underline tabs, the same control every reference screen shares. */}
-          <ReferenceTabStrip
-            className="mt-6"
-            items={tabs.map((t) => ({ key: t.key, label: t.label, count: t.count }))}
-            value={tab}
-            onChange={(key) => {
-              const next = key as TabKey;
-              setTab(next);
-              /*
-               * `replace`, not push. A tab is where you are on this screen, not
-               * a place you travelled to: pushing would make Back walk you
-               * through every pill you clicked before it left the page, which
-               * is the behaviour people complain about. Replacing still gives
-               * the tab an address to copy or bookmark, which is the point.
-               */
-              void navigate({
-                to: "/projects",
+          {!planningView && (
+            <ReferenceTabStrip
+              className="mt-6"
+              items={tabs.map((t) => ({ key: t.key, label: t.label, count: t.count }))}
+              value={tab}
+              onChange={(key) => {
+                const next = key as TabKey;
+                setTab(next);
                 /*
-                 * `prev` is annotated by cast rather than in the signature:
-                 * TanStack types the reducer's argument as the union of every
-                 * route's search schema, and `tab` now means one set of values
-                 * here and another on /templates. Narrowing in the parameter
-                 * position is what makes that union fail to line up.
+                 * `replace`, not push. A tab is where you are on this screen, not
+                 * a place you travelled to: pushing would make Back walk you
+                 * through every pill you clicked before it left the page, which
+                 * is the behaviour people complain about. Replacing still gives
+                 * the tab an address to copy or bookmark, which is the point.
                  */
-                search: (prev) => ({
-                  ...(prev as ProjectsIndexSearch),
-                  tab: next === "projects" ? undefined : next,
-                }),
-                replace: true,
-              });
-            }}
-          />
+                void navigate({
+                  to: "/projects",
+                  /*
+                   * `prev` is annotated by cast rather than in the signature:
+                   * TanStack types the reducer's argument as the union of every
+                   * route's search schema, and `tab` now means one set of values
+                   * here and another on /templates. Narrowing in the parameter
+                   * position is what makes that union fail to line up.
+                   */
+                  search: (prev) => ({
+                    ...(prev as ProjectsIndexSearch),
+                    tab: next === "projects" ? undefined : next,
+                  }),
+                  replace: true,
+                });
+              }}
+            />
+          )}
 
           {/* Filter pills + search - the mockup's row: pills left, search box right. */}
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -1875,7 +1875,7 @@ export function ProjectsPage() {
               time. One title per screen - and it is why the search box and
               Filters button, which do not act on a board, disappear here.
             */}
-            <div className={tab === "boards" || tab === "schedule" ? "mt-8" : "mt-5"}>
+            <div className={planningView ? "mt-8" : "mt-5"}>
               {tab === "schedule" ? (
                 <WorkspaceSchedule
                   schedule={schedule}

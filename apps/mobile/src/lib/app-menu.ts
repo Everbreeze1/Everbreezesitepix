@@ -7,10 +7,13 @@
  * glyph, so this file never has to load React Native.
  *
  * The groups and their order are the web's (`AppSidebar.tsx`): Workspace, Set
- * up, Client-facing, and the small utility rows at the foot. The app adds the
- * browse surfaces the web keeps inside its Projects page (Pipelines, Schedule,
- * Timeline, Groups) and the activity feed, which used to be the Browse grid at the
- * bottom of Home, a place nobody scrolled to.
+ * up, Client-facing, All tools, and the small utility rows at the foot.
+ *
+ * All tools starts folded (Aj, 2026-12-27: "not to confuse or make things
+ * crowded for users"). Photos and reports are what the product is for, so they
+ * lead; the planning tools a CRM would have (Schedule, Maps, Pipelines) and the
+ * app's other browse screens wait behind that one row. Nothing was removed.
+ * Tasks have no row at all: they live on their project, beside its photos.
  *
  * Notifications is not a row either. The bell sits in the header at the top of
  * the page, where it shows the unread count, and a second copy in this list
@@ -29,6 +32,7 @@ export type AppMenuIcon =
   | "overview"
   | "projects"
   | "photos"
+  | "walkthroughs"
   | "reports"
   | "map"
   | "pipelines"
@@ -72,6 +76,8 @@ export type AppMenuItem = {
 export type AppMenuGroup = {
   /** Section heading. `null` for the utility rows, which the web draws unlabelled. */
   title: string | null;
+  /** Drawn as one row that unfolds, closed until it is tapped. */
+  folded?: boolean;
   items: AppMenuItem[];
 };
 
@@ -82,13 +88,8 @@ export const APP_MENU: AppMenuGroup[] = [
       { label: "Overview", href: "/", icon: "overview", tab: true },
       { label: "Projects", href: "/projects", icon: "projects", tab: true },
       { label: "Photo Library", href: "/gallery", icon: "photos", tab: true },
+      { label: "Walkthroughs", href: "/walkthroughs", icon: "walkthroughs" },
       { label: "Reports", href: "/reports", icon: "reports" },
-      { label: "Maps", href: "/map", icon: "map" },
-      { label: "Pipelines", href: "/pipelines", icon: "pipelines" },
-      { label: "Schedule", href: "/schedule", icon: "schedule" },
-      { label: "Timeline", href: "/timeline", icon: "timeline" },
-      { label: "Groups", href: "/groups", icon: "groups" },
-      { label: "Team activity", href: "/activity", icon: "activity" },
     ],
   },
   {
@@ -97,13 +98,25 @@ export const APP_MENU: AppMenuGroup[] = [
       { label: "Templates", href: "/blueprints", icon: "templates" },
       { label: "Checklists", href: "/checklists", icon: "checklists" },
       { label: "Documents", href: "/document-templates", icon: "documents" },
-      { label: "Template library", href: "/templates", icon: "library" },
       { label: "Teams", href: "/team", icon: "team" },
     ],
   },
   {
     title: "Client-facing",
     items: [{ label: "Portfolio", href: "/portfolio", icon: "portfolio", ownerOnly: true }],
+  },
+  {
+    title: "All tools",
+    folded: true,
+    items: [
+      { label: "Schedule", href: "/schedule", icon: "schedule" },
+      { label: "Maps", href: "/map", icon: "map" },
+      { label: "Pipelines", href: "/pipelines", icon: "pipelines" },
+      { label: "Timeline", href: "/timeline", icon: "timeline" },
+      { label: "Groups", href: "/groups", icon: "groups" },
+      { label: "Team activity", href: "/activity", icon: "activity" },
+      { label: "Template library", href: "/templates", icon: "library" },
+    ],
   },
   {
     title: null,
@@ -122,17 +135,18 @@ export const APP_MENU: AppMenuGroup[] = [
  * The rows Home repeats as tiles, right under its two big actions.
  *
  * Aj, 2026-12-26: "allow mobile to use templates, documents and checklists on
- * the dashboard as well as other items". Two rows of four on a phone, with the
- * last place kept for the tile that opens the whole menu.
+ * the dashboard as well as other items". Aj, 2026-12-27: photos and reports up
+ * front, the planning tools behind All tools. Two rows of three on a phone,
+ * with the last place kept for the tile that opens All tools. Projects and the
+ * camera are not repeated here: the bottom bar and the big button above the
+ * tiles already carry them.
  */
 const HOME_TOOL_HREFS: readonly string[] = [
+  "/walkthroughs",
+  "/reports",
   "/blueprints",
   "/checklists",
   "/document-templates",
-  "/reports",
-  "/schedule",
-  "/map",
-  "/pipelines",
 ];
 
 export const HOME_TOOLS: AppMenuItem[] = HOME_TOOL_HREFS.flatMap((href) =>

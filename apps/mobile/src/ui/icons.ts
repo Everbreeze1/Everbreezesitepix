@@ -76,6 +76,7 @@ export { default as Kanban } from "lucide-react-native/dist/esm/icons/kanban";
 export { default as LayoutTemplate } from "lucide-react-native/dist/esm/icons/layout-template";
 export { default as Layers } from "lucide-react-native/dist/esm/icons/layers";
 export { default as LayoutDashboard } from "lucide-react-native/dist/esm/icons/layout-dashboard";
+export { default as LayoutGrid } from "lucide-react-native/dist/esm/icons/layout-grid";
 export { default as LifeBuoy } from "lucide-react-native/dist/esm/icons/life-buoy";
 export { default as ListTodo } from "lucide-react-native/dist/esm/icons/list-todo";
 export { default as LocateFixed } from "lucide-react-native/dist/esm/icons/locate-fixed";
