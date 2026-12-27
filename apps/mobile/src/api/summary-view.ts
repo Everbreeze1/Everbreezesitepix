@@ -41,6 +41,7 @@ export type WalkthroughSummary = {
 export const MAX_SUMMARY_TITLE = 160;
 export const MAX_SUMMARY_MARKDOWN = 200_000;
 export const MAX_SUMMARY_PHOTOS = 50;
+export const MAX_PHOTO_NOTE = 4_000;
 
 /**
  * Whether the summary is finished, still being written, or failed.
@@ -133,6 +134,12 @@ export function bodyError(markdown: string): string | null {
     return `That is ${markdown.length - MAX_SUMMARY_MARKDOWN} characters too long to save.`;
   }
   return null;
+}
+
+/** Why an edited photo caption cannot be saved, or null. Empty clears it. */
+export function photoNoteError(note: string): string | null {
+  const over = note.trim().length - MAX_PHOTO_NOTE;
+  return over > 0 ? `That caption is ${over} characters too long.` : null;
 }
 
 /**

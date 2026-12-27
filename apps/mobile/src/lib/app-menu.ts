@@ -18,9 +18,11 @@
  *
  * Two web rows are not here, on purpose. "Upgrade" is a purchase, and an app
  * store will not ship an app that links out to one from its main menu; plan
- * and billing stay on Account, which opens the web page. Blueprints,
- * Checklists and Documents are three tabs of one web page, and the app's
- * counterpart is one Templates screen, so they are one row.
+ * and billing stay on Account, which opens the web page.
+ *
+ * Templates (the `/blueprints` route), Checklists and Documents are rows of
+ * their own, as in the web sidebar. "Template library" is the app's own hub,
+ * the only way to the report and walkthrough templates.
  */
 
 export type AppMenuIcon =
@@ -35,6 +37,9 @@ export type AppMenuIcon =
   | "groups"
   | "activity"
   | "templates"
+  | "checklists"
+  | "documents"
+  | "library"
   | "team"
   | "portfolio"
   | "account"
@@ -89,7 +94,10 @@ export const APP_MENU: AppMenuGroup[] = [
   {
     title: "Set up",
     items: [
-      { label: "Templates", href: "/templates", icon: "templates" },
+      { label: "Templates", href: "/blueprints", icon: "templates" },
+      { label: "Checklists", href: "/checklists", icon: "checklists" },
+      { label: "Documents", href: "/document-templates", icon: "documents" },
+      { label: "Template library", href: "/templates", icon: "library" },
       { label: "Teams", href: "/team", icon: "team" },
     ],
   },
@@ -109,6 +117,27 @@ export const APP_MENU: AppMenuGroup[] = [
     ],
   },
 ];
+
+/**
+ * The rows Home repeats as tiles, right under its two big actions.
+ *
+ * Aj, 2026-12-26: "allow mobile to use templates, documents and checklists on
+ * the dashboard as well as other items". Two rows of four on a phone, with the
+ * last place kept for the tile that opens the whole menu.
+ */
+const HOME_TOOL_HREFS: readonly string[] = [
+  "/blueprints",
+  "/checklists",
+  "/document-templates",
+  "/reports",
+  "/schedule",
+  "/map",
+  "/pipelines",
+];
+
+export const HOME_TOOLS: AppMenuItem[] = HOME_TOOL_HREFS.flatMap((href) =>
+  APP_MENU.flatMap((group) => group.items.filter((item) => item.href === href)),
+);
 
 /**
  * Whether a row stands for the screen that is showing.

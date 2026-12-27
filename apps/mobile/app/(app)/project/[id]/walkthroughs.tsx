@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +10,7 @@ import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
 import { QueueBanner } from "@/components/QueueBanner";
 import { WalkthroughCard } from "@/components/walkthrough/WalkthroughCard";
 import { useAuth } from "@/lib/auth";
+import { listenCaptureNotice } from "@/lib/capture-notice";
 import { spacing, useTheme } from "@/theme";
 import { Sparkles, Video } from "@/ui/icons";
 import {
@@ -39,6 +40,12 @@ export default function ProjectWalkthroughsScreen() {
   const { inset, columns, width } = useCardPage();
   const cell = columns > 1 ? (width - inset * 2 - spacing.lg * (columns - 1)) / columns : undefined;
   const { session } = useAuth();
+  /*
+   * The recorder closes onto this screen and finishes saving the walk's photos
+   * after it has, so anything it has to say about them arrives here.
+   */
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => listenCaptureNotice(setNotice), []);
 
   /*
    * What was recorded and what was written up come from two ops, and the
@@ -118,6 +125,15 @@ export default function ProjectWalkthroughsScreen() {
       <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
         <ProjectSubPageHeader projectId={id} title="Walkthroughs" summary={summaryLine} />
         <QueueBanner />
+        {notice ? (
+          <Text
+            variant="caption"
+            tone="muted"
+            style={{ paddingHorizontal: inset, paddingTop: spacing.md }}
+          >
+            {notice}
+          </Text>
+        ) : null}
 
         {isLoading ? (
           <SkeletonList rows={4} />
