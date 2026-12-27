@@ -61,7 +61,7 @@ const workspaceItems: NavItem[] = [
   { title: "Maps", url: "/map", icon: Map },
 ];
 
-const blueprintsItem: NavItem = { title: "Blueprints", url: "/templates", icon: LayoutTemplate };
+const blueprintsItem: NavItem = { title: "Templates", url: "/templates", icon: LayoutTemplate };
 // "Checklists" and "Documents" live on the Templates hub too; the tab search
 // param picks which panel opens, and lights up which row reads as active.
 const checklistsItem: NavItem = {

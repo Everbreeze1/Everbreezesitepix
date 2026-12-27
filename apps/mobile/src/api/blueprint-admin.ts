@@ -93,15 +93,15 @@ export async function loadBlueprintLibrary(): Promise<BlueprintLibrary> {
     const legacy = await db("project_templates")
       .select(LEGACY)
       .order("created_at", { ascending: true });
-    if (legacy.error) fail(legacy.error, "Could not load blueprints");
+    if (legacy.error) fail(legacy.error, "Could not load templates");
     tplRows = (legacy.data as any[]) ?? [];
   }
-  if (attRes.error) fail(attRes.error, "Could not load blueprint sections");
-  if (itemsRes.error) fail(itemsRes.error, "Could not load blueprint sections");
+  if (attRes.error) fail(attRes.error, "Could not load template sections");
+  if (itemsRes.error) fail(itemsRes.error, "Could not load template sections");
 
   const blueprints: BlueprintRow[] = tplRows.map((t) => ({
     id: String(t.id),
-    name: String(t.name ?? "Untitled blueprint"),
+    name: String(t.name ?? "Untitled template"),
     description: (t.description as string | null) ?? null,
     labels: Array.isArray(t.labels) ? (t.labels as string[]) : [],
     archived: Boolean(t.archived),
@@ -174,7 +174,7 @@ export async function createBlueprint(args: {
     })
     .select("id")
     .single();
-  if (error || !data) fail(error, "Could not create that blueprint");
+  if (error || !data) fail(error, "Could not create that template");
   return String(data.id);
 }
 
@@ -204,12 +204,12 @@ export async function updateBlueprint(
 
 export async function setBlueprintArchived(id: string, archived: boolean): Promise<void> {
   const { error } = await db("project_templates").update({ archived }).eq("id", id);
-  if (error) fail(error, "Could not archive that blueprint");
+  if (error) fail(error, "Could not archive that template");
 }
 
 export async function deleteBlueprint(id: string): Promise<void> {
   const { error } = await db("project_templates").delete().eq("id", id);
-  if (error) fail(error, "Could not delete that blueprint");
+  if (error) fail(error, "Could not delete that template");
 }
 
 /**
@@ -237,7 +237,7 @@ export async function duplicateBlueprint(
     })
     .select("id")
     .single();
-  if (error || !data) fail(error, "Could not duplicate that blueprint");
+  if (error || !data) fail(error, "Could not duplicate that template");
   const newId = String(data.id);
 
   const mine = links.filter((l) => l.blueprintId === source.id);
@@ -250,7 +250,7 @@ export async function duplicateBlueprint(
         position: l.position,
       })),
     );
-    if (res.error) fail(res.error, "Could not copy this blueprint's checklists");
+    if (res.error) fail(res.error, "Could not copy this template's checklists");
   }
   const items = mine.filter((l) => !l.legacy);
   if (items.length) {
@@ -262,7 +262,7 @@ export async function duplicateBlueprint(
         position: i.position,
       })),
     );
-    if (res.error) fail(res.error, "Could not copy this blueprint's sections");
+    if (res.error) fail(res.error, "Could not copy this template's sections");
   }
   return newId;
 }
@@ -599,7 +599,7 @@ export async function installBlueprintStarter(
     })
     .select("id")
     .single();
-  if (error || !data) fail(error, "Could not create that blueprint");
+  if (error || !data) fail(error, "Could not create that template");
   const blueprintId = String(data.id);
   const result: InstallResult = { blueprintId, attached: 0, skipped: [], created: [] };
 

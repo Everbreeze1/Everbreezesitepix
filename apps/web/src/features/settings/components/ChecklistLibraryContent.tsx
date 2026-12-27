@@ -278,8 +278,8 @@ function ChecklistEditor({
       )}
       <div className="mb-[22px] text-[12.5px] text-faint">
         {blueprintNames.length === 0
-          ? "Not used in any blueprint yet"
-          : `Used in ${blueprintNames.length} ${blueprintNames.length === 1 ? "blueprint" : "blueprints"} \u00b7 ${blueprintNames.join(", ")}`}
+          ? "Not used in any project template yet"
+          : `Used in ${blueprintNames.length} ${blueprintNames.length === 1 ? "project template" : "project templates"} \u00b7 ${blueprintNames.join(", ")}`}
       </div>
 
       {/* Items */}
@@ -807,7 +807,7 @@ export function ChecklistLibraryContent({
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-[6px] bg-muted px-2 py-[3px] text-[11px] text-muted-foreground">
                   Used in {c.usedInBlueprints}{" "}
-                  {c.usedInBlueprints === 1 ? "blueprint" : "blueprints"}
+                  {c.usedInBlueprints === 1 ? "project template" : "project templates"}
                 </span>
               </div>
               <div className="border-t border-border pt-3 text-xs text-faint">

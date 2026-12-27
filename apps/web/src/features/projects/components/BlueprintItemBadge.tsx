@@ -44,7 +44,7 @@ export function BlueprintItemBadge({
     return (
       <span
         className={cn(base, "border-dashed border-border/70 text-muted-foreground/70", className)}
-        title="Added on this project, not by a blueprint"
+        title="Added on this project, not by a project template"
       >
         <span className="truncate">Added manually</span>
       </span>
@@ -53,7 +53,7 @@ export function BlueprintItemBadge({
 
   const resolved = origin ?? source;
   if (!resolved) return null;
-  const name = resolved.blueprintName ?? "a blueprint";
+  const name = resolved.blueprintName ?? "a project template";
   /*
    * An inferred tag is the backfill's guess, matched on template and timing.
    * It must not read like something the apply recorded - the client asked for
@@ -66,8 +66,8 @@ export function BlueprintItemBadge({
       className={cn(base, "border-border bg-muted/60 text-muted-foreground", className)}
       title={
         inferred
-          ? `Matched to the “${name}” blueprint by its template and timing, not recorded at the time it was applied`
-          : `Created by the “${name}” blueprint`
+          ? `Matched to the “${name}” project template by its contents and timing, not recorded at the time it was applied`
+          : `Created by the “${name}” project template`
       }
     >
       <LayoutTemplate className="h-3 w-3 shrink-0" />

@@ -99,9 +99,10 @@ function ContactPage() {
             <h2 className="text-lg font-semibold text-foreground mb-3">Already signed in?</h2>
             <p className="text-muted-foreground">
               The in-app Knowledge Base has step-by-step guides for photo capture, tasks,
-              checklists, workflows, walkthroughs, reports, blueprints, the portfolio site and team
-              roles - most questions are answered there without waiting for a reply. You can also
-              report a bug straight from the app, which sends us the context we need automatically.
+              checklists, workflows, walkthroughs, reports, project templates, the portfolio site
+              and team roles - most questions are answered there without waiting for a reply. You
+              can also report a bug straight from the app, which sends us the context we need
+              automatically.
             </p>
             <div className="mt-3 flex flex-wrap gap-3">
               <Link

@@ -475,7 +475,7 @@ describe("walkthrough templates", () => {
 describe("the screens are wired", () => {
   const layout = read(join(APP, "_layout.tsx"));
   const screens: [string, string][] = [
-    ["blueprints.tsx", "New blueprint"],
+    ["blueprints.tsx", "New template"],
     ["document-templates.tsx", "New document template"],
     ["report-templates.tsx", "New report template"],
     ["walkthrough-templates.tsx", "New walkthrough template"],

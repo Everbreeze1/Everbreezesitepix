@@ -60,7 +60,7 @@ const LIBRARIES: {
   create: Href;
 }[] = [
   {
-    title: "Blueprints",
+    title: "Project templates",
     subtitle: "Bundles that set a whole job up in one go",
     icon: LayoutTemplate,
     href: "/blueprints",
@@ -218,7 +218,7 @@ export function TemplateLibrary({ checklistsOnly = false }: { checklistsOnly?: b
     <>
       <Stack.Screen
         options={{
-          title: checklistsOnly ? "Checklists" : "Templates",
+          title: checklistsOnly ? "Checklists" : "Template library",
           /*
            * In the header, not under the list. The action's reach must not
            * shrink as the list grows: below the rows, the cost of creating one

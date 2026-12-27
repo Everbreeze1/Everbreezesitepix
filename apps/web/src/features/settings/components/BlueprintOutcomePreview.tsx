@@ -103,7 +103,7 @@ export function BlueprintOutcomePreview({
           className,
         )}
       >
-        <p className="text-sm font-semibold text-foreground">This blueprint is still empty</p>
+        <p className="text-sm font-semibold text-foreground">This template is still empty</p>
         <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
           Add checklists, documents or reports below and this panel will show exactly what a project
           gets when you apply it.

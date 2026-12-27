@@ -56,7 +56,7 @@ export async function listBlueprints(): Promise<BlueprintOption[]> {
 
   return rows.map((row) => ({
     id: String(row.id),
-    name: String(row.name ?? "Untitled blueprint"),
+    name: String(row.name ?? "Untitled template"),
     labels: Array.isArray(row.labels) ? (row.labels as string[]) : [],
     category: (row.category as string | null) ?? null,
     isDefault: Boolean(row.default_for_category),

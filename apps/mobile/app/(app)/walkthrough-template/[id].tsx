@@ -396,7 +396,7 @@ export default function WalkthroughTemplateScreen() {
             onPress: () =>
               confirmDelete(
                 `Delete "${template.name}"?`,
-                "Projects it has already been applied to keep their copy. Blueprints that reference it will show the section as missing until you remove it. This cannot be undone.",
+                "Projects it has already been applied to keep their copy. Project templates that reference it will show the section as missing until you remove it. This cannot be undone.",
                 "Delete walkthrough",
                 () => remover.mutate(),
               ),

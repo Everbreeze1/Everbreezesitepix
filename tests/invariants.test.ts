@@ -531,7 +531,7 @@ describe("family: a read must not collapse failure into an empty result", () => 
     const src = read("apps/web/src/features/projects/components/ProjectBlueprintOrigin.tsx");
     expect(src).toMatch(/unavailable/);
     // Badge it, never hide it - an unreadable ledger must still render something.
-    expect(src).toMatch(/Blueprint origin unavailable/);
+    expect(src).toMatch(/Template origin unavailable/);
   });
 
   it("the blueprint apply tells the caller whether provenance was recorded", () => {

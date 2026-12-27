@@ -99,14 +99,11 @@ import { LabelSetsManager } from "@/features/settings/components/LabelSetsManage
 /*
  * The Main-html reference screens (public/Main-html/*Content.dc.html) render
  * on this hub: a card-grid list that opens an in-page editor / wizard. The
- * three tabs below show each page's real data through that reference UI; the
- * legacy full-feature managers stay in the codebase for the direct /settings
- * routes and the test suite, but are not imported here.
+ * Checklists and Documents tabs show each page's real data through that
+ * reference UI; the legacy full-feature managers stay in the codebase for the
+ * direct /settings routes and the test suite, but are not imported here. The
+ * blueprints tab is `BlueprintsTab`, further down this file.
  */
-import {
-  BlueprintLibraryContent,
-  type RowKind,
-} from "@/features/settings/components/BlueprintLibraryContent";
 import { ChecklistLibraryContent } from "@/features/settings/components/ChecklistLibraryContent";
 import { DocumentLibraryContent } from "@/features/settings/components/DocumentLibraryContent";
 import {
@@ -182,14 +179,14 @@ export type TemplatesSearch = {
  */
 const TAB_HERO: Record<TemplateTabKey, { title: string; subtitle: string }> = {
   blueprints: {
-    title: "Blueprints",
+    title: "Templates",
     subtitle:
-      "Reusable bundles of checklists, documents and report templates for a job type. Every project shows the blueprint it was built from.",
+      "A ready-made setup for a type of job: its checklists, documents and report templates in one bundle. Every project shows the template it was built from.",
   },
   checklists: {
     title: "Checklists",
     subtitle:
-      "Reusable checklist templates used across your blueprints. Edit one here and every blueprint using it stays in sync.",
+      "Reusable checklists. Add them to your project templates, and edit one here to keep every template using it in sync.",
   },
   workflows: {
     title: "Workflows",
@@ -212,7 +209,7 @@ const TAB_HERO: Record<TemplateTabKey, { title: string; subtitle: string }> = {
   },
   "label-sets": {
     title: "Label sets",
-    subtitle: "Bundles of labels applied together with a blueprint.",
+    subtitle: "Bundles of labels applied together with a template.",
   },
   labels: {
     title: "Labels",
@@ -377,47 +374,19 @@ const NO_CATEGORY = "__none";
 /** "Every trade" in the blueprint rail's filter. Same sentinel reasoning. */
 const ALL_TRADES = "__all";
 
+/** The grid gets a search box once it holds more blueprints than this. */
+const SEARCH_FROM = 6;
+
 /**
- * The blueprints workspace fills whatever height is left under the hero.
+ * Whether the hub shows sections of this kind at all.
  *
- * The three things a blueprint screen has to answer - what it is, what is in
- * it, and where it has been used - were three cards stacked down the page, so
- * answering the third meant scrolling past the first two and losing them. In
- * the `workspace` variant (see styles.css: wide enough for a second column and
- * tall enough to be worth pinning) the tab is one viewport-height workspace
- * instead: the rail, the contents and the usage list sit side by side and each
- * scrolls inside itself, so all three stay on screen at once.
- *
- * Deliberately not `h-[calc(100vh-22rem)]`. That number would be a guess at the
- * height of the app header, the hero, the tab strip and the page's own padding,
- * and it would be silently wrong the day any of them changes, a hero line wraps
- * or an account shows the upgrade banner. Instead the shell's `main`, this page
- * root, the container and this tab's wrapper form a flex chain from the window
- * down, every link of it `min-h-0`, so the leftover height is measured by the
- * layout rather than written down here.
- *
- * The `max-h` is the other half, and the one number that stays. `min-h-0` down
- * the chain is not enough on its own: the chain ends at the app shell, whose
- * row stretches to its tallest child, so a thirty-section blueprint still
- * pushed the whole document taller and put the panes back to scrolling the
- * page. The cap stops that at the source. It is a ceiling, never the layout -
- * `flex-1` above resolves first and always comes in under it - so the two
- * numbers only have to be roughly right, and only in one direction. Read them
- * as "the chrome above and below this tab, plus a few pixels of slack": if the
- * hero ever changes height, the worst that happens is a thin gap at the bottom
- * or a few pixels of page scroll on a blueprint long enough to hit the cap.
- * The two are mutually exclusive on purpose, so neither has to outrank the
- * other in the stylesheet.
- *
- * Outside the variant the cards stack and flow at their natural height, as
- * before.
+ * Applying a blueprint skips workflows and walkthrough shot lists while
+ * Workflows are hidden, so listing one here would promise something the project
+ * never gets. The rows themselves stay in the database.
  */
-const WORKSPACE_HEIGHT = cn(
-  "workspace:min-h-0 workspace:flex-1",
-  "[@media(min-height:951px)]:workspace:max-h-[calc(100vh-29.5rem)]",
-  "[@media(min-height:821px)_and_(max-height:950px)]:workspace:max-h-[calc(100vh-21.5rem)]",
-  "[@media(max-height:820px)]:workspace:max-h-[calc(100vh-17.5rem)]",
-);
+function kindShown(kind: TemplateItemKind): boolean {
+  return SHOW_WORKFLOWS || (kind !== "workflow" && kind !== "walkthrough");
+}
 
 /** Which library tab authors a given blueprint section kind. */
 const KIND_TAB: Record<TemplateItemKind, TemplateTabKey> = {
@@ -514,6 +483,12 @@ export function TemplatesPage() {
   const [tplItems, setTplItems] = useState<TemplateItem[]>([]);
   const [addKind, setAddKind] = useState<TemplateItemKind | "">("");
   const [addRefId, setAddRefId] = useState("");
+  /**
+   * Names of every document and report template, archived ones and replaced
+   * built-ins included. The pickers leave those out, but a blueprint can still
+   * hold one, and it still applies - so it must not be shown as deleted.
+   */
+  const [sectionNames, setSectionNames] = useState<Map<string, string>>(new Map());
   const [docTpls, setDocTpls] = useState<LibraryEntry[]>([]);
   const [reportTpls, setReportTpls] = useState<Array<{ id: string; name: string }>>([]);
   const [labelSetTpls, setLabelSetTpls] = useState<Array<{ id: string; name: string }>>([]);
@@ -557,7 +532,6 @@ export function TemplatesPage() {
   const [reordering, setReordering] = useState(false);
   /* Create signal for the mockup library screens: the hub's hero button bumps
      the tick and the reference component opens its editor/wizard fresh. */
-  const [blueprintCreateTick, setBlueprintCreateTick] = useState(0);
   const [checklistCreateTick, setChecklistCreateTick] = useState(0);
   const [documentCreateTick, setDocumentCreateTick] = useState(0);
 
@@ -583,7 +557,7 @@ export function TemplatesPage() {
       .from("project_blueprint_applications" as any)
       .select("id, blueprint_id, project_id, created_at, counts, failed_count, projects(name)")
       .order("created_at", { ascending: false })
-      .limit(200);
+      .limit(2000);
     if (error) {
       // Reported, not swallowed. Without this line the usage panel simply
       // vanishes and there is nothing anywhere - console, UI or network tab
@@ -661,12 +635,10 @@ export function TemplatesPage() {
         // `copiedFrom` comes along for the same price and keeps this dropdown
         // agreeing with the two screens that list the library - see `docTpls`.
         .select("id, name, archived, category:body->>category, copiedFrom:body->>copiedFrom")
-        .eq("archived", false)
         .order("name"),
       supabase
         .from("report_templates" as any)
         .select("id, name, archived")
-        .eq("archived", false)
         .order("name"),
       supabase
         .from("label_sets" as any)
@@ -714,7 +686,7 @@ export function TemplatesPage() {
         .from("project_templates" as any)
         .select("id, team_id, created_by, name, description, labels, archived, created_at")
         .order("created_at", { ascending: true });
-      if (legacyErr) toast.error(legacyErr.message ?? "Couldn't load blueprints");
+      if (legacyErr) toast.error(legacyErr.message ?? "Couldn't load templates");
       tplRows = (legacyRows as any[]) ?? [];
     }
     // Defaulted here, once, so nothing downstream has to cope with the columns
@@ -735,7 +707,10 @@ export function TemplatesPage() {
      * apply. Without it this dropdown is the one place left offering both, and
      * a blueprint could be built on the example a company has already replaced.
      */
-    const docRows = (docRes.data as any[]) ?? [];
+    const allDocRows = (docRes.data as any[]) ?? [];
+    const allReportRows = (repRes.data as any[]) ?? [];
+    setSectionNames(new Map([...allDocRows, ...allReportRows].map((x: any) => [x.id, x.name])));
+    const docRows = allDocRows.filter((x: any) => !x.archived);
     const shadowed = new Set(docRows.map((x: any) => x.copiedFrom).filter(Boolean));
     setDocTpls(
       docRows
@@ -746,7 +721,9 @@ export function TemplatesPage() {
           category: x.category ?? null,
         })),
     );
-    setReportTpls(((repRes.data as any[]) ?? []).map((x: any) => ({ id: x.id, name: x.name })));
+    setReportTpls(
+      allReportRows.filter((x: any) => !x.archived).map((x: any) => ({ id: x.id, name: x.name })),
+    );
     setLabelSetTpls(((lsRes.data as any[]) ?? []).map((x: any) => ({ id: x.id, name: x.name })));
     setWorkflowTpls(((wfRes.data as any[]) ?? []).map((x: any) => ({ id: x.id, name: x.name })));
     /*
@@ -848,24 +825,20 @@ export function TemplatesPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [templates, labelCatalog.rows]);
 
-  /** Section count per blueprint, across both storage tables. */
-  const sectionCountByTemplate = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const a of attached) m.set(a.project_template_id, (m.get(a.project_template_id) ?? 0) + 1);
-    for (const i of tplItems) m.set(i.project_template_id, (m.get(i.project_template_id) ?? 0) + 1);
-    return m;
-  }, [attached, tplItems]);
-
+  /** Projects per blueprint. Distinct, because one project can be applied to twice. */
   const applyCountByTemplate = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const a of applications ?? []) m.set(a.blueprint_id, (m.get(a.blueprint_id) ?? 0) + 1);
-    return m;
+    const projects = new Map<string, Set<string>>();
+    for (const a of applications ?? []) {
+      const seen = projects.get(a.blueprint_id) ?? new Set<string>();
+      seen.add(a.project_id);
+      projects.set(a.blueprint_id, seen);
+    }
+    return new Map([...projects].map(([id, seen]) => [id, seen.size]));
   }, [applications]);
 
   /**
    * Sections per kind per blueprint - the mockup card's chip row: "2
-   * checklists", "1 workflow", "2 report templates". Same two storage tables
-   * `sectionCountByTemplate` walks; this one keeps the kinds apart.
+   * checklists", "1 workflow", "2 report templates", across both storage tables.
    */
   const kindCountsByTemplate = useMemo(() => {
     const m = new Map<string, Partial<Record<TemplateItemKind, number>>>();
@@ -988,7 +961,7 @@ export function TemplatesPage() {
   const sections: SectionRow[] = useMemo(() => {
     if (!selectedId) return [];
     const nameOf = (kind: TemplateItemKind, refId: string) =>
-      libFor(kind).find((x) => x.id === refId)?.name ?? null;
+      libFor(kind).find((x) => x.id === refId)?.name ?? sectionNames.get(refId) ?? null;
     const legacy: SectionRow[] = attached
       .filter((a) => a.project_template_id === selectedId)
       .map((a) => {
@@ -1016,11 +989,14 @@ export function TemplatesPage() {
         };
       });
     return [...legacy, ...rest];
-  }, [selectedId, attached, tplItems, libFor]);
+  }, [selectedId, attached, tplItems, libFor, sectionNames]);
 
   /** Contents in the shape the outcome preview and the apply dialog expect. */
   const previewItems = useMemo(
-    () => sections.filter((s) => !s.missing).map((s) => ({ kind: s.kind, name: s.name })),
+    () =>
+      sections
+        .filter((s) => !s.missing && kindShown(s.kind))
+        .map((s) => ({ kind: s.kind, name: s.name })),
     [sections],
   );
 
@@ -1066,8 +1042,7 @@ export function TemplatesPage() {
         .single();
       if (error || !data) throw error ?? new Error("Failed");
 
-      toast.success("Blueprint created");
-      setBlueprintCreateTick((t) => t + 1);
+      toast.success("Template created");
       setNewName("");
       setNewDesc("");
       setNewCategory(NO_CATEGORY);
@@ -1076,7 +1051,7 @@ export function TemplatesPage() {
       setSelectedId((data as any).id);
       await load();
     } catch (e: any) {
-      toast.error(e?.message ?? "Failed to create blueprint");
+      toast.error(e?.message ?? "Failed to create template");
     } finally {
       setCreating(false);
     }
@@ -1159,12 +1134,12 @@ export function TemplatesPage() {
       const duplicate = (error as { code?: string }).code === "23505";
       toast.error(
         duplicate
-          ? `Another blueprint is already the default for ${category}. Clear that one first.`
+          ? `Another template is already the default for ${category}. Clear that one first.`
           : (error.message ?? "Failed to save"),
       );
       return;
     }
-    toast.success("Blueprint updated");
+    toast.success("Template updated");
     setEditOpen(false);
     void load();
   };
@@ -1202,7 +1177,7 @@ export function TemplatesPage() {
         })),
       );
       if (linksErr) {
-        toast.error(linksErr.message ?? "Couldn't copy this blueprint's checklists");
+        toast.error(linksErr.message ?? "Couldn't copy this template's checklists");
         void load();
         return;
       }
@@ -1224,12 +1199,12 @@ export function TemplatesPage() {
       // describes: the rows are selected correctly now, but a failed insert
       // still produced a "duplicated" blueprint with none of its sections.
       if (itemsErr) {
-        toast.error(itemsErr.message ?? "Couldn't copy this blueprint's sections");
+        toast.error(itemsErr.message ?? "Couldn't copy this template's sections");
         void load();
         return;
       }
     }
-    toast.success("Blueprint duplicated");
+    toast.success("Template duplicated");
     setSelectedId(newId);
     void load();
   };
@@ -1251,7 +1226,7 @@ export function TemplatesPage() {
         title: `Delete "${t.name}"?`,
         description:
           "Projects it has already been applied to keep everything it created. This cannot be undone.",
-        confirmText: "Delete blueprint",
+        confirmText: "Delete template",
         variant: "destructive",
       }))
     )
@@ -1277,7 +1252,7 @@ export function TemplatesPage() {
      */
     if (SINGLETON_KINDS.has(k) && sections.some((s) => s.kind === k && !s.missing)) {
       toast.error(
-        `This blueprint already has a ${KIND_META[k].label.toLowerCase()}. Remove it first to swap in another.`,
+        `This template already has a ${KIND_META[k].label.toLowerCase()}. Remove it first to swap in another.`,
       );
       return;
     }
@@ -1412,8 +1387,13 @@ export function TemplatesPage() {
   };
 
   const moveSection = (index: number, dir: -1 | 1) => {
-    const target = index + dir;
-    if (target < 0 || target >= sections.length) return;
+    // The list is grouped by kind, so "up" means past the previous section of
+    // the same kind. The neighbour in the flat order may belong to another group,
+    // and swapping with it would change nothing on screen.
+    const kind = sections[index]?.kind;
+    let target = index + dir;
+    while (sections[target] && sections[target].kind !== kind) target += dir;
+    if (!sections[target]) return;
     const next = [...sections];
     [next[index], next[target]] = [next[target], next[index]];
     void persistOrder(next);
@@ -1457,8 +1437,6 @@ export function TemplatesPage() {
 
   return (
     /*
-     * Link one of the chain described on `WORKSPACE_HEIGHT`.
-     *
      * `flex-1`, not the `min-h-screen` that used to be here. `100vh` is the
      * whole window, and this element starts below the app header - and below
      * the upgrade banner, on an account that has one - so `min-h-screen` was
@@ -1474,12 +1452,7 @@ export function TemplatesPage() {
           button occupies, so the last row of every tab sat under it.
           `md:pb-10` is a deliberate exception rather than a repeat of that
           mistake: the bar this clears, MobileTabBar, is `md:hidden`, so above
-          `md` the 128px is dead space - and it is dead space this page cannot
-          afford, because it is subtracted from the height the blueprints
-          workspace has to fit three panes into. */}
-      {/* Link two. No `min-h-0`, on purpose: the container has to be free to
-          grow past the viewport, both for the tabs that are long lists and for
-          a short screen where the workspace hits its floor. */}
+          `md` the 128px is dead space. */}
       <div className="w-full px-3 pb-32 pt-4 sm:px-4 sm:pt-6 md:pb-10 md:pt-10 workspace:flex workspace:min-h-0 workspace:flex-1 workspace:flex-col [@media(max-height:950px)]:md:pb-4 [@media(max-height:950px)]:md:pt-5">
         {/* Hero - a light reference header: no dark band, just the title,
             subtitle, and primary action. The title follows the tab, the way the
@@ -1506,7 +1479,7 @@ export function TemplatesPage() {
                   onClick={() => setStartersOpen(true)}
                   className="font-sans h-10 rounded-lg px-4 text-[13.5px] font-semibold"
                 >
-                  <Sparkles className="h-4 w-4" /> Start from a template
+                  <Sparkles className="h-4 w-4" /> Use a pre-built template
                 </Button>
               )}
               {tab === "checklists" && (
@@ -1522,12 +1495,11 @@ export function TemplatesPage() {
                 <Button
                   onClick={() => {
                     setTab("blueprints");
-                    setBlueprintCreateTick((t) => t + 1);
                     setCreateOpen(true);
                   }}
                   className="font-sans h-10 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary/90"
                 >
-                  <Plus className="h-4 w-4" /> New blueprint
+                  <Plus className="h-4 w-4" /> New template
                 </Button>
               )}
               {tab === "checklists" && (
@@ -1561,52 +1533,53 @@ export function TemplatesPage() {
             pages IS the tab's hero + content, exactly as the Main-html
             reference pages stand on their own. */}
 
-        {/* Link three, and only for the blueprints tab. The other tabs are
-            ordinary lists that should flow down the page as they always have,
-            so they stay a plain block child of the flex column. */}
-        <div
-          className={cn(
-            "mt-6 [@media(max-height:950px)]:mt-4",
-            tab === "blueprints" &&
-              "workspace:flex workspace:min-h-0 workspace:flex-1 workspace:flex-col",
-          )}
-        >
+        <div className="mt-6 [@media(max-height:950px)]:mt-4">
           {tab === "blueprints" && (
-            <BlueprintLibraryContent
-              createTick={blueprintCreateTick}
-              onCreate={() => {
-                if (!canManage) {
-                  navigate({ to: "/pricing" });
-                  return;
-                }
-                setBlueprintCreateTick((t) => t + 1);
-                setCreateOpen(true);
-              }}
-              onAddSection={(blueprintId, kind: RowKind) => {
-                if (!canManage) {
-                  navigate({ to: "/pricing" });
-                  return;
-                }
-                setSelectedId(blueprintId);
-                /*
-                 * A phase belongs to a workflow template, not to the blueprint, and a
-                 * blueprint holds one workflow. With none attached, "+ Add phase" attaches
-                 * one (its phases come with it); with one attached, adding a phase means
-                 * editing that workflow, which lives in the Workflows tab.
-                 */
-                if (
-                  kind === "workflow" &&
-                  tplItems.some(
-                    (i) => i.project_template_id === blueprintId && i.kind === "workflow",
-                  )
-                ) {
-                  toast.info("This blueprint's phases come from its workflow. Add a phase there.");
-                  setTab("workflows");
-                  return;
-                }
+            <BlueprintsTab
+              loading={loading}
+              canManage={canManage}
+              isTeam={isTeam}
+              templates={templates}
+              visibleTemplates={visibleTemplates}
+              kindCountsByTemplate={kindCountsByTemplate}
+              workflowPhasesByTemplate={workflowPhasesByTemplate}
+              checklistItemCounts={checklistItemCounts}
+              workflowPhaseRows={workflowPhaseRows}
+              applyCountByTemplate={applyCountByTemplate}
+              applicationsAvailable={applications !== null}
+              selectedApplications={selectedApplications}
+              selected={selected}
+              onSelect={setSelectedId}
+              onDeselect={() => setSelectedId(null)}
+              search={searchText}
+              onSearch={setSearchText}
+              showArchived={showArchived}
+              onToggleArchived={() => setShowArchived((v) => !v)}
+              trades={tradesInUse}
+              tradeFilter={tradeFilter}
+              onTradeFilter={setTradeFilter}
+              onCreate={() => setCreateOpen(true)}
+              onStarters={() => setStartersOpen(true)}
+              sections={sections}
+              previewItems={previewItems}
+              reordering={reordering}
+              onMove={moveSection}
+              onRemove={(row) => void removeSection(row)}
+              onPickKind={(kind) => {
                 setAddRefId("");
                 setAddKind(kind);
               }}
+              onApply={() => setApplyOpen(true)}
+              onEdit={openEdit}
+              onDuplicate={(t) => void duplicateTemplate(t)}
+              onArchiveToggle={(t) => void toggleArchived(t)}
+              onDelete={(t) => void deleteTemplate(t)}
+              onUpdateLabels={(t, labels) => void updateLabels(t, labels)}
+              allLabels={allLabels}
+              teamId={teamData?.team?.id ?? null}
+              userId={user?.id}
+              onGoToTab={setTab}
+              onUpgrade={() => navigate({ to: "/pricing" })}
             />
           )}
 
@@ -1738,12 +1711,10 @@ export function TemplatesPage() {
                   setAddKind("");
                   setAddRefId("");
                   await addOfKind(k, ref);
-                  // The library page keeps its own copy of each blueprint's rows.
-                  setBlueprintCreateTick((t) => t + 1);
                 }}
               >
                 <Plus className="mr-1 h-4 w-4" />
-                Add to blueprint
+                Add to template
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -1755,7 +1726,7 @@ export function TemplatesPage() {
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>New project blueprint</DialogTitle>
+              <DialogTitle>New project template</DialogTitle>
             </DialogHeader>
             <div className="space-y-3">
               <div>
@@ -1799,8 +1770,8 @@ export function TemplatesPage() {
                   </SelectContent>
                 </Select>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Files this blueprint under a trade, and lets a new project of that trade start
-                  from it in one tap.
+                  Files this template under a trade, and lets a new project of that trade start from
+                  it in one tap.
                 </p>
               </div>
               <div>
@@ -1818,7 +1789,7 @@ export function TemplatesPage() {
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Every project this blueprint is applied to picks these labels up.
+                  Every project this template is applied to picks these labels up.
                 </p>
               </div>
             </div>
@@ -1847,7 +1818,7 @@ export function TemplatesPage() {
         <Dialog open={startersOpen} onOpenChange={(o) => !installing && setStartersOpen(o)}>
           <DialogContent className="max-h-[85vh] max-w-lg overflow-hidden p-0">
             <DialogHeader className="border-b border-border px-5 py-4">
-              <DialogTitle>Start from a pre-built blueprint</DialogTitle>
+              <DialogTitle>Start from a pre-built template</DialogTitle>
             </DialogHeader>
             <div className="max-h-[60vh] space-y-2 overflow-y-auto px-5 py-4">
               <p className="text-[11.5px] leading-relaxed text-muted-foreground">
@@ -1906,7 +1877,7 @@ export function TemplatesPage() {
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Edit blueprint</DialogTitle>
+              <DialogTitle>Edit template</DialogTitle>
             </DialogHeader>
             <div className="space-y-3">
               <div>
@@ -1971,7 +1942,7 @@ export function TemplatesPage() {
                   <span className="block text-[11px] leading-snug text-muted-foreground">
                     {editCategory === NO_CATEGORY
                       ? "Pick a trade above to make this the one a new project of that trade starts from."
-                      : "A new project starts pre-selected on this blueprint. Only one blueprint per trade can be the default."}
+                      : "A new project starts pre-selected on this template. Only one template per trade can be the default."}
                   </span>
                 </span>
               </label>
@@ -2068,7 +2039,6 @@ function BlueprintsTab(props: {
   isTeam: boolean;
   templates: ProjectTemplate[];
   visibleTemplates: ProjectTemplate[];
-  sectionCountByTemplate: Map<string, number>;
   /** Sections per kind per blueprint - the card chip row ("2 checklists"). */
   kindCountsByTemplate: Map<string, Partial<Record<TemplateItemKind, number>>>;
   /** Workflow phases per blueprint, for the "· 5 phases" tail on the chip. */
@@ -2081,7 +2051,6 @@ function BlueprintsTab(props: {
   applicationsAvailable: boolean;
   selectedApplications: BlueprintApplication[];
   selected: ProjectTemplate | null;
-  selectedId: string | null;
   onSelect: (id: string) => void;
   /** Back to the card grid, from the editor's breadcrumb. */
   onDeselect: () => void;
@@ -2218,14 +2187,15 @@ function BlueprintsTab(props: {
    */
   const canAdd = (kind: TemplateItemKind) => {
     if (!canManage) return false;
+    if (!kindShown(kind)) return false;
     if (kind === "walkthrough" && !SHOW_WALKTHROUGH_TEMPLATES) return false;
     if (kind === "label_set" && !SHOW_LABEL_SETS) return false;
     return !(SINGLETON_KINDS.has(kind) && sections.some((s) => s.kind === kind && !s.missing));
   };
 
-  /** Up / down / remove, revealed on hover or keyboard focus. */
+  /** Up / down / remove. Always visible: a tablet has no hover to reveal them. */
   const rowControls = (row: SectionRow, index: number, pos: number, lastPos: number) => (
-    <div className="flex shrink-0 items-center transition-opacity focus-within:opacity-100 group-hover:opacity-100 sm:opacity-0">
+    <div className="flex shrink-0 items-center">
       <Button
         variant="ghost"
         size="icon"
@@ -2290,7 +2260,7 @@ function BlueprintsTab(props: {
     return (
       <div
         key={`${row.legacy ? "chk" : "it"}-${row.id}`}
-        className="group flex w-full items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 hover:bg-secondary/40"
+        className="flex w-full items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-b-0 hover:bg-secondary/40"
       >
         <span
           className={cn(
@@ -2363,7 +2333,7 @@ function BlueprintsTab(props: {
           <button
             type="button"
             onClick={() => onGoToTab("workflows")}
-            title="Phases belong to the workflow template, so they are added there - and every blueprint using that workflow picks the change up."
+            title="Phases belong to the workflow template, so they are added there - and every project template using that workflow picks the change up."
             className="flex w-full items-center gap-1.5 border-t border-border px-4 py-2.5 text-left text-[12.5px] font-semibold text-primary transition-colors hover:bg-secondary/50"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -2376,7 +2346,9 @@ function BlueprintsTab(props: {
     );
   };
 
-  if (loading) {
+  // Only the first read blanks the tab. Adding or moving a section re-reads too,
+  // and a spinner over the whole editor each time would lose your place.
+  if (loading && templates.length === 0) {
     return (
       <Card className="flex items-center justify-center p-16">
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -2471,15 +2443,18 @@ function BlueprintsTab(props: {
               {showArchived ? "Hide archived" : "Show archived"}
             </button>
           </div>
-          <div className="relative w-full sm:w-[230px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => onSearch(e.target.value)}
-              placeholder="Search blueprints…"
-              className="h-9 rounded-lg pl-9"
-            />
-          </div>
+          {/* Only once there is enough to search through. */}
+          {(templates.length > SEARCH_FROM || search !== "") && (
+            <div className="relative w-full sm:w-[230px]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => onSearch(e.target.value)}
+                placeholder="Search templates…"
+                className="h-9 rounded-lg pl-9"
+              />
+            </div>
+          )}
         </div>
 
         {visibleTemplates.length === 0 ? (
@@ -2487,16 +2462,21 @@ function BlueprintsTab(props: {
             {/* Naming the filter that emptied the list, because a trade filter
                 set two visits ago is invisible otherwise and reads as "my
                 blueprints are gone". */}
-            {tradeFilter === ALL_TRADES
-              ? "No blueprints match your search."
-              : `No ${tradeFilter} blueprints${search.trim() ? " match your search" : ""}.`}
+            {tradeFilter === ALL_TRADES && !search.trim()
+              ? "All your templates are archived. Use Show archived to see them."
+              : tradeFilter === ALL_TRADES
+                ? "No templates match your search."
+                : `No ${tradeFilter} templates${search.trim() ? " match your search" : ""}.`}
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {visibleTemplates.map((t) => {
               const counts = kindCountsByTemplate.get(t.id) ?? {};
               const applyCount = applyCountByTemplate.get(t.id) ?? 0;
-              const total = Object.values(counts).reduce((x, y) => x + (y ?? 0), 0);
+              const total = KIND_ORDER.reduce(
+                (n, k) => n + (kindShown(k) ? (counts[k] ?? 0) : 0),
+                0,
+              );
               return (
                 <button
                   key={t.id}
@@ -2516,7 +2496,7 @@ function BlueprintsTab(props: {
                     {t.default_for_category && t.category && (
                       <span
                         className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-bold text-primary"
-                        title={`New ${t.category} projects start from this blueprint`}
+                        title={`New ${t.category} projects start from this template`}
                       >
                         <Star className="h-2.5 w-2.5" />
                         Default
@@ -2526,7 +2506,7 @@ function BlueprintsTab(props: {
                   </span>
                   {total > 0 && (
                     <span className="flex flex-wrap gap-1.5">
-                      {KIND_ORDER.filter((k) => (counts[k] ?? 0) > 0).map((k) => (
+                      {KIND_ORDER.filter((k) => kindShown(k) && (counts[k] ?? 0) > 0).map((k) => (
                         <span key={k} className={REFERENCE_CHIP}>
                           {kindChip(k, counts[k] ?? 0)}
                           {k === "workflow" && workflowPhasesByTemplate.get(t.id)
@@ -2557,7 +2537,7 @@ function BlueprintsTab(props: {
                 className="flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-[13px] border border-dashed border-border text-faint transition-colors hover:border-primary/70 hover:text-muted-foreground"
               >
                 <Plus className="h-[22px] w-[22px]" strokeWidth={1.8} />
-                <span className="text-[13px] font-medium">Build a new blueprint</span>
+                <span className="text-[13px] font-medium">Build a new template</span>
               </button>
             )}
           </div>
@@ -2572,7 +2552,7 @@ function BlueprintsTab(props: {
             onClick={onStarters}
             className="self-start text-[12.5px] font-semibold text-primary hover:underline"
           >
-            or start from a pre-built blueprint
+            or start from a pre-built template
           </button>
         )}
       </div>
@@ -2582,7 +2562,7 @@ function BlueprintsTab(props: {
   const selectedApplyCount = applyCountByTemplate.get(selected.id) ?? 0;
 
   return (
-    <div className={cn("flex min-h-0 flex-col gap-4", WORKSPACE_HEIGHT)}>
+    <div className="flex flex-col gap-4">
       {/* Breadcrumb, per the mockup editor: "Blueprints / <name>". The first
           half is the way back to the grid. */}
       <div className="shrink-0 text-[12.5px] text-faint">
@@ -2591,7 +2571,7 @@ function BlueprintsTab(props: {
           onClick={onDeselect}
           className="font-semibold text-primary hover:underline"
         >
-          Blueprints
+          Templates
         </button>
         <span aria-hidden className="mx-1.5">
           /
@@ -2627,7 +2607,7 @@ function BlueprintsTab(props: {
                   {selectedApplyCount === 1 ? "" : "s"} ·{" "}
                 </>
               )}
-              changes apply the next time this blueprint is assigned to a new project.
+              changes save as you make them, and only affect projects you use it on afterwards.
             </p>
             {/* One line, then an ellipsis with the rest on hover, and no
                     line at all on a short window. A long description is the one
@@ -2646,28 +2626,35 @@ function BlueprintsTab(props: {
             )}
           </div>
 
-          {/* One primary, one secondary, one overflow. Four buttons of
-                  equal weight made the row a menu bar and left nothing
-                  obviously the thing to press. */}
-          <div className="flex shrink-0 items-center gap-2">
+          {/* The two ways to use it, then the edits. The rest is in the menu. */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {isTeam ? (
-              <Button
-                size="sm"
-                className="rounded-lg"
-                onClick={onApply}
-                disabled={!hasContent}
-                title={hasContent ? undefined : "Add at least one section or label first"}
-              >
-                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                Apply to projects
-              </Button>
+              <>
+                <Button asChild size="sm" className="rounded-lg">
+                  <Link to="/projects/new" search={{ blueprint: selected.id }}>
+                    <Plus className="mr-1.5 h-3.5 w-3.5" />
+                    Start a project
+                  </Link>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-lg"
+                  onClick={onApply}
+                  disabled={!hasContent}
+                  title={hasContent ? undefined : "Add at least one section or label first"}
+                >
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                  Use on a project
+                </Button>
+              </>
             ) : (
               // Applying is enforced as a Team feature server-side. Saying
               // so here beats letting someone build a blueprint and meet
               // the restriction only at the moment they try to use it.
               <Button size="sm" className="rounded-lg" onClick={onUpgrade}>
                 <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                Applying is on Team
+                Using it on projects needs Team
               </Button>
             )}
             {canManage && (
@@ -2678,10 +2665,10 @@ function BlueprintsTab(props: {
                 className="rounded-lg"
               >
                 <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                Edit
+                Rename or edit
               </Button>
             )}
-            {(isTeam || canManage) && (
+            {canManage && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -2694,44 +2681,31 @@ function BlueprintsTab(props: {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-52">
-                  {isTeam && (
-                    <DropdownMenuItem asChild>
-                      <Link to="/projects/new" search={{ blueprint: selected.id }}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        New project from this
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
-                  {canManage && (
-                    <>
-                      {isTeam && <DropdownMenuSeparator />}
-                      <DropdownMenuItem onClick={() => onDuplicate(selected)}>
-                        <Copy className="mr-2 h-4 w-4" />
-                        Duplicate
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onArchiveToggle(selected)}>
-                        {selected.archived ? (
-                          <>
-                            <ArchiveRestore className="mr-2 h-4 w-4" />
-                            Unarchive
-                          </>
-                        ) : (
-                          <>
-                            <Archive className="mr-2 h-4 w-4" />
-                            Archive
-                          </>
-                        )}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        className="text-destructive focus:text-destructive"
-                        onClick={() => onDelete(selected)}
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
-                      </DropdownMenuItem>
-                    </>
-                  )}
+                  <DropdownMenuItem onClick={() => onDuplicate(selected)}>
+                    <Copy className="mr-2 h-4 w-4" />
+                    Duplicate
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onArchiveToggle(selected)}>
+                    {selected.archived ? (
+                      <>
+                        <ArchiveRestore className="mr-2 h-4 w-4" />
+                        Unarchive
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="mr-2 h-4 w-4" />
+                        Archive
+                      </>
+                    )}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onClick={() => onDelete(selected)}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -2767,7 +2741,7 @@ function BlueprintsTab(props: {
           {selected.default_for_category && selected.category && (
             <span
               className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-bold text-primary"
-              title={`New ${selected.category} projects start from this blueprint`}
+              title={`New ${selected.category} projects start from this template`}
             >
               <Star className="h-2.5 w-2.5" />
               Default for {selected.category}
@@ -2817,7 +2791,7 @@ function BlueprintsTab(props: {
       >
         {(
           [
-            { key: "contents", label: "Contents", count: sections.length },
+            { key: "contents", label: "Contents", count: previewItems.length },
             {
               key: "applied",
               label: "Applied to",
@@ -2853,29 +2827,14 @@ function BlueprintsTab(props: {
       </div>
 
       {/*
-       * The two working panes, side by side above `xl`.
+       * The two working panes, side by side above `lg`.
        *
        * What is in the blueprint and where it has been applied are the two
-       * questions this screen exists to answer, and they used to be answered
-       * one under the other, so reading the second scrolled the first off
-       * the top. They are now columns of one fixed-height row: each scrolls
-       * inside itself, neither pushes the other off screen, and the header
-       * above them stays put while you read either one.
+       * questions this screen exists to answer. Contents flow at their natural
+       * height; only the usage list scrolls inside itself, because it grows
+       * with every project.
        */}
-      {/* Three widths for the usage column. The editor is now full-width
-              (the rail is gone, its list having become the card grid), so the
-              contents pane has far more measure than before and the usage
-              column can be a touch wider at every breakpoint than the old
-              three-range ladder needed to be.
-
-              `max-lg:min-h` is for the switched layout below it: without a
-              floor, flipping to an 'Applied to' that says "not applied to any
-              project yet" collapsed the row to two lines and took the switch
-              itself out from under the pointer. 13rem and not more: the floor
-              has to be tall enough to hold a card with one line of text in it
-              and short enough that a 720px-tall window still fits the whole
-              tab without scrolling, which is the thing all of this is for. */}
-      <div className="grid min-h-0 max-lg:min-h-[13rem] flex-1 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
         {/* Contents, and where they land.
          *
          * These were two cards. The upper one grouped every item by its
@@ -2887,7 +2846,7 @@ function BlueprintsTab(props: {
          * at the moment it decides something. */}
         <div
           className={cn(
-            "flex min-h-0 min-w-0 flex-col",
+            "flex min-w-0 flex-col",
             // Only below `lg`, where the switch above is what is choosing.
             pane !== "contents" && "max-lg:hidden",
           )}
@@ -2929,7 +2888,7 @@ function BlueprintsTab(props: {
                   className="max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto p-3"
                 >
                   <p className="font-manrope text-[10.5px] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
-                    A project with this blueprint applied
+                    A project with this template applied
                   </p>
                   <BlueprintOutcomePreview
                     className="mt-2"
@@ -2940,13 +2899,13 @@ function BlueprintsTab(props: {
                   />
                   <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                     Everything here is copied onto the project at the moment you apply it. Editing
-                    this blueprint afterwards leaves those projects exactly as they are.
+                    this template afterwards leaves those projects exactly as they are.
                   </p>
                 </PopoverContent>
               </Popover>
             </div>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[12px] border border-border bg-card">
+          <div className="flex flex-col overflow-hidden rounded-[12px] border border-border bg-card">
             {/* "What happens when I apply this", in one row instead of a
                 panel: the project tabs that gain something, and how much. Each
                 chip opens on hover or focus to name what lands there, so the
@@ -2960,8 +2919,8 @@ function BlueprintsTab(props: {
             {lands.length > 0 && (
               <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-4 py-2.5">
                 <span className="text-[11px] text-muted-foreground">
-                  {sections.length > 0
-                    ? `${sections.length} section${sections.length === 1 ? "" : "s"}, applied in order, landing in`
+                  {previewItems.length > 0
+                    ? `${previewItems.length} section${previewItems.length === 1 ? "" : "s"}, landing in`
                     : "Landing in"}
                 </span>
                 {lands.map(({ destination, count }) => {
@@ -3016,114 +2975,69 @@ function BlueprintsTab(props: {
               </div>
             )}
 
-            {sections.length === 0 ? (
-              <div className="m-4 flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto rounded-[12px] border border-dashed border-border/70 bg-muted/20 px-4 py-10 text-center">
-                <LayoutTemplate className="h-6 w-6 text-muted-foreground/70" />
-                <p className="mt-2 text-sm font-semibold">Nothing attached yet</p>
-                <p className="mt-0.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                  A blueprint is a bundle of things you have already built. Add checklists,
-                  workflows, documents, reports or label sets and they all land on the project in
-                  one click.
+            <div className="space-y-5 p-4">
+              {/* The add rows stay on screen when it is empty: this is the
+                  first thing someone sees after creating one. */}
+              {!sections.some((s) => kindShown(s.kind)) && (
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
+                  {canManage
+                    ? "Nothing in it yet. Add the checklists, documents and report templates this kind of job needs. They are all created on the project when you use this template."
+                    : "Nothing in it yet."}
                 </p>
-                {/* The "build the piece first" pointer lives here and only
-                    here. It used to sit under every populated list too, five
-                    inline links deep, where the answer was already known. */}
-                {canManage && (
-                  <p className="mt-3 max-w-sm text-[11px] leading-relaxed text-muted-foreground">
-                    Need a new piece first? Build it under{" "}
-                    {(
-                      ["checklists", "workflows", "documents", "reports", "label-sets"] as const
-                    ).map((key, i, arr) => (
-                      <span key={key}>
-                        <button
-                          className="font-semibold text-primary hover:underline"
-                          onClick={() => onGoToTab(key)}
-                        >
-                          {key === "label-sets"
-                            ? "Label sets"
-                            : key[0].toUpperCase() + key.slice(1)}
-                        </button>
-                        {i < arr.length - 2 ? ", " : i === arr.length - 2 ? " or " : ""}
-                      </span>
-                    ))}
-                    , then come back here and add it.
-                  </p>
-                )}
-              </div>
-            ) : (
-              // The pane's scroller. A twenty-section blueprint scrolls here,
-              // inside its own column, instead of scrolling the page and
-              // taking the header and the usage list with it.
-              /* `max-h` for every layout except the pinned one, where the
-                   flex chain has already measured the height and a cap would
-                   only fight it. Without it a thirty-section blueprint on a
-                   narrow window is thirty rows of page scroll again, which is
-                   the thing the switch above exists to stop. */
-              /*
-               * The pane's scroller. A twenty-section blueprint scrolls here,
-               * inside its own column, instead of scrolling the page and taking
-               * the header and the usage list with it.
-               */
-              /* `max-h` for every layout except the pinned one, where the flex
-                   chain has already measured the height and a cap would only
-                   fight it. Without it a thirty-section blueprint on a narrow
-                   window is thirty rows of page scroll again, which is the thing
-                   the switch above exists to stop. */
-              <div className="@container min-h-0 flex-1 space-y-5 overflow-y-auto p-4 workspace:max-h-none">
-                {EDITOR_GROUPS.map((rowKinds) => {
-                  /*
-                   * A group renders when it holds something, or when it is the
-                   * one offering to add something. Gating the group itself on
-                   * the parked kinds would hide sections that already exist -
-                   * the mistake the single picker menu was written to avoid.
-                   */
-                  const shown = rowKinds.filter(
-                    (k) => (grouped.get(k)?.length ?? 0) > 0 || canAdd(k),
-                  );
-                  if (shown.length === 0) return null;
-                  return (
-                    <div
-                      key={rowKinds.join("-")}
-                      className={cn(shown.length > 1 && "grid gap-4 lg:grid-cols-2")}
-                    >
-                      {shown.map((kind) => {
-                        const rows = grouped.get(kind) ?? [];
-                        const lastPos = rows.length - 1;
-                        return (
-                          <section key={kind} className="min-w-0">
-                            <div className={REFERENCE_EYEBROW}>{GROUP_LABEL[kind]}</div>
-                            <div className="mt-2 overflow-hidden rounded-[12px] border border-border bg-card">
-                              {kind === "workflow"
-                                ? workflowGroup(rows, canAdd("workflow"))
-                                : rows.map(({ row, index, pos }) =>
-                                    sectionRow(
-                                      row,
-                                      index,
-                                      pos,
-                                      lastPos,
-                                      // The mockup prints the item count on a
-                                      // checklist row, and nothing at all on a
-                                      // document or a report row.
-                                      kind === "checklist" ? (
-                                        <span className="shrink-0 text-[11.5px] text-faint">
-                                          {checklistItemCounts[row.refId] ?? 0}{" "}
-                                          {(checklistItemCounts[row.refId] ?? 0) === 1
-                                            ? "item"
-                                            : "items"}
-                                        </span>
-                                      ) : null,
-                                    ),
-                                  )}
-                              {kind !== "workflow" && canAdd(kind) && addRow(kind)}
-                            </div>
-                          </section>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+              )}
+              {EDITOR_GROUPS.map((rowKinds) => {
+                /*
+                 * A group renders when it holds something, or when it is the
+                 * one offering to add something. Gating the group itself on
+                 * the parked kinds would hide sections that already exist -
+                 * the mistake the single picker menu was written to avoid.
+                 */
+                const shown = rowKinds.filter(
+                  (k) => kindShown(k) && ((grouped.get(k)?.length ?? 0) > 0 || canAdd(k)),
+                );
+                if (shown.length === 0) return null;
+                return (
+                  <div
+                    key={rowKinds.join("-")}
+                    className={cn(shown.length > 1 && "grid gap-4 lg:grid-cols-2")}
+                  >
+                    {shown.map((kind) => {
+                      const rows = grouped.get(kind) ?? [];
+                      const lastPos = rows.length - 1;
+                      return (
+                        <section key={kind} className="min-w-0">
+                          <div className={REFERENCE_EYEBROW}>{GROUP_LABEL[kind]}</div>
+                          <div className="mt-2 overflow-hidden rounded-[12px] border border-border bg-card">
+                            {kind === "workflow"
+                              ? workflowGroup(rows, canAdd("workflow"))
+                              : rows.map(({ row, index, pos }) =>
+                                  sectionRow(
+                                    row,
+                                    index,
+                                    pos,
+                                    lastPos,
+                                    // The mockup prints the item count on a
+                                    // checklist row, and nothing at all on a
+                                    // document or a report row.
+                                    kind === "checklist" ? (
+                                      <span className="shrink-0 text-[11.5px] text-faint">
+                                        {checklistItemCounts[row.refId] ?? 0}{" "}
+                                        {(checklistItemCounts[row.refId] ?? 0) === 1
+                                          ? "item"
+                                          : "items"}
+                                      </span>
+                                    ) : null,
+                                  ),
+                                )}
+                            {kind !== "workflow" && canAdd(kind) && addRow(kind)}
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -3140,7 +3054,7 @@ function BlueprintsTab(props: {
          * became a 20rem column: the short title is the one that survives
          * the narrower measure, and it names the same thing.
          */}
-        <div className={cn("flex min-h-0 min-w-0 flex-col", pane !== "applied" && "max-lg:hidden")}>
+        <div className={cn("flex min-w-0 flex-col", pane !== "applied" && "max-lg:hidden")}>
           <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-3 pb-2">
             <span className="text-xs font-semibold uppercase tracking-[0.05em] text-faint">
               Applied to
@@ -3153,13 +3067,13 @@ function BlueprintsTab(props: {
               </span>
             )}
           </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[12px] border border-border bg-card p-4">
+          <div className="flex flex-col overflow-hidden rounded-[12px] border border-border bg-card p-4">
             {/* Nothing to show is one quiet line, not a 90px dashed box drawn
                 around a sentence saying there is nothing to show. */}
             {!applicationsAvailable ? (
               <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
                 Usage history isn’t available on this environment yet, so we can’t show where this
-                blueprint has been applied.
+                template has been applied.
               </p>
             ) : selectedApplications.length === 0 ? (
               <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
@@ -3170,13 +3084,7 @@ function BlueprintsTab(props: {
                  at twelve and say "and N more", because past twelve the page
                  itself was the scrollbar; the column has its own now, so the
                  truncation has nothing left to protect. */
-              /* `workspace:pb-12` clears the floating camera button, which is
-                   fixed to the bottom right of the window and so lands on this
-                   column and no other. Before the panes reached the bottom of
-                   the screen it sat over page padding and hit nothing; now the
-                   last row of the ledger ends where it begins, instead of
-                   under it where it cannot be clicked. */
-              <ul className="mt-3 max-h-[46vh] min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 workspace:max-h-none workspace:pb-12">
+              <ul className="max-h-[60vh] space-y-1.5 overflow-y-auto pr-1">
                 {selectedApplications.map((a) => {
                   const total = Object.values(a.counts ?? {}).reduce((x, y) => x + y, 0);
                   return (
@@ -3248,12 +3156,12 @@ function BlueprintsIntro({
       title: "Build the pieces",
       // The tabs, named. Walkthroughs and label sets are parked; labels moved
       // to Settings, so none of the three appears here.
-      body: "Checklists, workflows, documents and reports - each on its own tab above. Anything you save from a project lands there too.",
+      body: "Checklists, documents and reports. Build them on the Checklists and Documents pages in the sidebar. Anything you save from a project lands there too.",
     },
     {
       icon: FolderOpen,
-      title: "Bundle them into a blueprint",
-      body: "A blueprint is the whole job setup: the checklists the crew runs, the paperwork it produces, the labels that file it.",
+      title: "Bundle them into a template",
+      body: "A template is the whole job setup: the checklists the crew runs, the paperwork it produces, the labels that file it.",
     },
     {
       icon: Rocket,
@@ -3283,7 +3191,7 @@ function BlueprintsIntro({
 
       <EmptyState
         icon={LayoutTemplate}
-        title="No project blueprints yet"
+        title="No project templates yet"
         description={
           canManage
             ? "Start from a pre-built one to see the shape of it, or build your own - then apply it to any project in a click."
@@ -3298,11 +3206,11 @@ function BlueprintsIntro({
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button onClick={onStarters}>
                 <Rocket className="mr-1.5 h-4 w-4" />
-                Start from a pre-built blueprint
+                Start from a pre-built template
               </Button>
               <Button variant="outline" onClick={onCreate}>
                 <Plus className="mr-1.5 h-4 w-4" />
-                Blank blueprint
+                Blank template
               </Button>
             </div>
           ) : null

@@ -2506,7 +2506,7 @@ function ProjectsList({
             Status
           </span>
           <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            Blueprint
+            Template
           </span>
           <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
             Crew

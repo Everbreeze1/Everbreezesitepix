@@ -171,7 +171,7 @@ export function HelpPage() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search help - e.g. “blueprint”, “roles”, “tasks”…"
+                placeholder="Search help - e.g. “template”, “roles”, “tasks”…"
                 className="h-11 rounded-xl pl-9 pr-9 text-sm font-medium"
                 aria-label="Search help topics"
               />

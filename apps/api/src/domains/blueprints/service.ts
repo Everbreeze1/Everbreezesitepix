@@ -44,7 +44,7 @@ async function requireTeamPlan(ctx: ServiceContext) {
     .select("team_id")
     .eq("user_id", ctx.userId)
     .maybeSingle();
-  if (!membership) throw new Error("Project Blueprints require the Team plan.");
+  if (!membership) throw new Error("Project templates require the Team plan.");
 
   const { data: team } = await supabaseAdmin
     .from("teams" as any)
@@ -54,7 +54,7 @@ async function requireTeamPlan(ctx: ServiceContext) {
   const plan = (team as any)?.plan;
   const isInternal = !!(team as any)?.is_internal;
   if (plan !== "team" && !isInternal) {
-    throw new Error("Project Blueprints require the Team plan.");
+    throw new Error("Project templates require the Team plan.");
   }
 }
 
@@ -84,7 +84,7 @@ export async function applyProjectBlueprintService(
     .eq("id", data.blueprintId)
     .maybeSingle();
   if (!ownBlueprint) {
-    throw Object.assign(new Error("That blueprint isn't available to you."), { status: 403 });
+    throw Object.assign(new Error("That template isn't available to you."), { status: 403 });
   }
 
   const supabaseAdmin = getSupabaseAdmin();
@@ -191,7 +191,7 @@ export async function applyProjectBlueprintService(
       if (seenSingleton.has(it.kind)) {
         failed.push({
           kind: it.kind,
-          reason: `A blueprint applies at most one ${it.kind}, and this one holds more than one. Only the first was applied.`,
+          reason: `A template applies at most one ${it.kind}, and this one holds more than one. Only the first was applied.`,
         });
         continue;
       }
