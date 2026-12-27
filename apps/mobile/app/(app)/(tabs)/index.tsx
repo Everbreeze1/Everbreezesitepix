@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -33,15 +33,16 @@ import { listGalleryPhotoPage, listProjectCovers, type GalleryPhotoItem } from "
 import { listProjects, type ProjectListItem } from "@/api/projects";
 import { AccountSetupCard } from "@/components/AccountSetup";
 import { ActionRail } from "@/components/ActionRail";
-import { FloatingMenuButton } from "@/components/AppMenu";
+import { FloatingMenuButton, MENU_ICONS, useAppMenu } from "@/components/AppMenu";
 import { BrandMark } from "@/components/BrandMark";
 import { QueueBanner } from "@/components/QueueBanner";
+import { HOME_TOOLS } from "@/lib/app-menu";
 import { useAuth } from "@/lib/auth";
 import { FIELD_APP } from "@/lib/field-app";
 import { useQuickCapture } from "@/lib/use-quick-capture";
 import { useQueue } from "@/offline/use-queue";
 import { radius, spacing, useLayout, useRightRail, useTheme } from "@/theme";
-import { Bell, Camera, CloudUpload, Plus, TriangleAlert } from "@/ui/icons";
+import { Bell, Camera, CloudUpload, Menu, Plus, TriangleAlert } from "@/ui/icons";
 import {
   Badge,
   Columns,
@@ -67,9 +68,10 @@ import {
  * The order below the counts is by urgency and it is fixed. Anything the phone
  * still has to send comes first because it is the only item on the screen that
  * can be lost; the two actions come next because they are why the app is
- * opened; then the jobs, overdue work, and the photographs. The menu of other
- * screens that used to close the page is the app menu now, opened from the
- * header, because the foot of a long page is where nobody finds anything.
+ * opened; then the tools (templates, checklists, documents and the rest), the
+ * jobs, overdue work, and the photographs. The tools sit high on purpose: the
+ * grid that used to close the page was at the foot, where nobody found it.
+ * Every other screen is in the app menu, which the last tile opens too.
  *
  * This replaced the project list as the first tab, and the project list moved
  * to `projects.tsx` alongside it. Opening onto a list of jobs makes finding a
@@ -136,6 +138,7 @@ export default function HomeScreen() {
   const openCamera = useQuickCapture();
   const rail = useRightRail();
   const layout = useLayout();
+  const menu = useAppMenu();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const queue = useQueue();
@@ -324,6 +327,24 @@ export default function HomeScreen() {
     queued: queue.outstanding,
   };
   const calm = !pressing.overdue && !pressing.dueToday && !pressing.unread && !pressing.queued;
+
+  const toolTiles = [
+    ...HOME_TOOLS.map((tool) => (
+      <ToolTile
+        key={tool.href}
+        icon={MENU_ICONS[tool.icon]}
+        text={tool.label}
+        onPress={() => router.push(tool.href as Href)}
+      />
+    )),
+    <ToolTile
+      key="all"
+      icon={Menu}
+      text="All tools"
+      accessibilityHint="Opens the menu with every screen in the app"
+      onPress={menu.open}
+    />,
+  ];
 
   const statTiles = [
     <StatTile
@@ -521,7 +542,7 @@ export default function HomeScreen() {
           and nothing in the data has a due date for a report, so this is the
           closest thing that does.
 
-          The field app keeps the first row only: active projects and photos
+          The field app keeps the first two only: active projects and photos
           today. The other four are office numbers.
         */}
         <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
@@ -565,6 +586,21 @@ export default function HomeScreen() {
             />
           </View>
         )}
+
+        {/*
+          Outside the loading branch: none of these waits for data, so they can
+          be tapped while the jobs are still on their way.
+        */}
+        <View style={{ gap: spacing.md }}>
+          <SectionTitle title="Tools" />
+          <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
+            {chunk(toolTiles, layout.spread ? 8 : 4).map((row, index) => (
+              <View key={index} style={{ flexDirection: "row", gap: spacing.sm }}>
+                {row}
+              </View>
+            ))}
+          </View>
+        </View>
 
         {loading ? (
           <SkeletonList rows={4} />
@@ -844,6 +880,47 @@ function HeroAction({
     >
       <Icon icon={icon} size="md" color={ink} />
       <Text variant="bodyStrong" numberOfLines={1} style={{ color: ink }}>
+        {text}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** One screen in Tools: its menu glyph over its menu name, a quarter of the row. */
+function ToolTile({
+  icon,
+  text,
+  accessibilityHint,
+  onPress,
+}: {
+  icon: LucideIcon;
+  text: string;
+  accessibilityHint?: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={text}
+      accessibilityHint={accessibilityHint}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        minHeight: 76,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.xs,
+        paddingVertical: spacing.sm,
+        paddingHorizontal: spacing.xs,
+        borderRadius: radius.lg,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: pressed ? theme.colors.secondary : theme.colors.card,
+      })}
+    >
+      <Icon icon={icon} size="md" color={theme.colors.primary} />
+      <Text variant="caption" align="center" numberOfLines={1} adjustsFontSizeToFit>
         {text}
       </Text>
     </Pressable>
