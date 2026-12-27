@@ -54,6 +54,8 @@ export type AnnotationCanvasProps = {
   overlay?: ReactNode;
   /** Show a region of the image instead of all of it (the loupe). */
   viewBox?: string;
+  /** The photo has been decoded and can be rasterised. */
+  onImageLoad?: () => void;
 };
 
 function renderShape(s: Shape, pxPerInch: number | null, canvas: Size) {
@@ -229,7 +231,18 @@ function renderMeasure(
 }
 
 export const AnnotationCanvas = forwardRef<Svg, AnnotationCanvasProps>(function AnnotationCanvas(
-  { uri, width, height, image, shapes, pxPerInch, adjust = NO_ADJUST, overlay, viewBox },
+  {
+    uri,
+    width,
+    height,
+    image,
+    shapes,
+    pxPerInch,
+    adjust = NO_ADJUST,
+    overlay,
+    viewBox,
+    onImageLoad,
+  },
   ref,
 ) {
   const filtered = isAdjusted(adjust);
@@ -256,6 +269,7 @@ export const AnnotationCanvas = forwardRef<Svg, AnnotationCanvasProps>(function 
          */
         preserveAspectRatio="xMidYMid meet"
         filter={filtered ? "url(#adjust)" : undefined}
+        onLoad={onImageLoad}
       />
       {shapes.map((s) => renderShape(s, pxPerInch, image))}
       {overlay}

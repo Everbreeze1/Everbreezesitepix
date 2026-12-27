@@ -3,6 +3,7 @@ import {
   decodeMillimetres,
   depthAt,
   inchesBetween,
+  measuredShapes,
   remeasure,
   type PhotoDepth,
 } from "../apps/mobile/src/components/annotator/depth";
@@ -114,5 +115,17 @@ describe("measuring on a photo with depth", () => {
   it("reads the native module's bytes", () => {
     const bytes = Buffer.from(new Uint8Array([0xe8, 0x03, 0x00, 0x00, 0x88, 0x13]));
     expect([...decodeMillimetres(bytes.toString("base64"))]).toEqual([1000, 0, 5000]);
+  });
+});
+
+describe("the live ruler's lines on the saved photo", () => {
+  it("draws every line with the length the sensor gave it", () => {
+    const lines = [
+      { from: { x: 10, y: 10 }, to: { x: 200, y: 10 }, inches: 37 },
+      { from: { x: 10, y: 50 }, to: { x: 90, y: 50 }, inches: 12.5 },
+    ];
+    const shapes = measuredShapes({ lines, depth: null });
+    expect(shapes).toMatchObject(lines.map((line) => ({ kind: "measure", ...line })));
+    expect(new Set(shapes.map((s) => s.id)).size).toBe(2);
   });
 });

@@ -7,7 +7,16 @@
  * guessed, at any distance and any angle. Import-free apart from the model, so
  * the tests can check the arithmetic.
  */
-import { mapPixel, type Point, type Shape, type WorkingImage } from "./model";
+import {
+  DEFAULT_COLOR,
+  DEFAULT_WIDTH,
+  mapPixel,
+  measureWidth,
+  nextId,
+  type Point,
+  type Shape,
+  type WorkingImage,
+} from "./model";
 
 /** The depth of one photo, upright, as the native module hands it over. */
 export type PhotoDepth = {
@@ -27,6 +36,17 @@ export type PhotoDepth = {
 
 export type MeasuredLine = { from: Point; to: Point; inches: number };
 export type MeasuredPhoto = { lines: MeasuredLine[]; depth: PhotoDepth | null };
+
+/** The live ruler's lines as markup, drawn as the Measure tool draws its own. */
+export function measuredShapes(measured: MeasuredPhoto): Shape[] {
+  return measured.lines.map((line) => ({
+    ...line,
+    id: nextId(),
+    kind: "measure",
+    color: DEFAULT_COLOR,
+    width: measureWidth(DEFAULT_WIDTH),
+  }));
+}
 
 /** The sensor is rated to about five metres. */
 const MAX_MM = 5000;
