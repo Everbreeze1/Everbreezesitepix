@@ -13,8 +13,8 @@ import Svg, {
 } from "react-native-svg";
 import {
   adjustMatrix,
-  formatMeasure,
   isAdjusted,
+  measureLabel,
   measureLayout,
   polylinePath,
   readableOutline,
@@ -47,8 +47,8 @@ export type AnnotationCanvasProps = {
   /** The working image's pixel size: the coordinate space of every shape. */
   image: Size;
   shapes: Shape[];
-  /** Pixels per real inch for measurements (web's calibration). */
-  pxPerInch: number;
+  /** Pixels per real inch, once the person has set the photo's scale. */
+  pxPerInch: number | null;
   adjust?: Adjust;
   /** Editor-only drawing (selection, handles, crop box) in image pixels. Never exported. */
   overlay?: ReactNode;
@@ -56,7 +56,7 @@ export type AnnotationCanvasProps = {
   viewBox?: string;
 };
 
-function renderShape(s: Shape, pxPerInch: number, canvas: Size) {
+function renderShape(s: Shape, pxPerInch: number | null, canvas: Size) {
   switch (s.kind) {
     case "pen":
       return (
@@ -170,17 +170,21 @@ function renderShape(s: Shape, pxPerInch: number, canvas: Size) {
 }
 
 /** Web's dimension line: white halo, the line, end caps, and a dark label chip. */
-function renderMeasure(s: Extract<Shape, { kind: "measure" }>, pxPerInch: number, canvas: Size) {
+function renderMeasure(
+  s: Extract<Shape, { kind: "measure" }>,
+  pxPerInch: number | null,
+  canvas: Size,
+) {
   const m = measureLayout(s.from, s.to, s.width, canvas);
   if (m.len < 1) return null;
   const line = `M${s.from.x} ${s.from.y} L${s.to.x} ${s.to.y}`;
   const cap = (x: number, y: number) =>
     `M${x + m.nx * m.capLen} ${y + m.ny * m.capLen} L${x - m.nx * m.capLen} ${y - m.ny * m.capLen}`;
   const caps = `${cap(s.from.x, s.from.y)} ${cap(s.to.x, s.to.y)}`;
-  const label = formatMeasure(m.len, pxPerInch);
+  const label = measureLabel(s, pxPerInch);
   // No text metrics in react-native-svg, so the chip is sized from an estimate
   // of bold digits, which is what the label is almost entirely made of.
-  const bw = label.length * m.fontSize * 0.52 + m.padX * 2;
+  const bw = (label?.length ?? 0) * m.fontSize * 0.52 + m.padX * 2;
   return (
     <G key={s.id}>
       <Path
@@ -197,27 +201,29 @@ function renderMeasure(s: Extract<Shape, { kind: "measure" }>, pxPerInch: number
         strokeLinecap="round"
         fill="none"
       />
-      <G transform={`translate(${m.labelAt.x} ${m.labelAt.y}) rotate(${m.labelRotationDeg})`}>
-        <Rect
-          x={-bw / 2}
-          y={-m.bh / 2}
-          width={bw}
-          height={m.bh}
-          rx={m.bh / 2}
-          ry={m.bh / 2}
-          fill="rgba(15,23,42,0.92)"
-        />
-        <SvgText
-          x={0}
-          y={m.fontSize * 0.36}
-          fontSize={m.fontSize}
-          fontWeight="700"
-          textAnchor="middle"
-          fill="#ffffff"
-        >
-          {label}
-        </SvgText>
-      </G>
+      {label ? (
+        <G transform={`translate(${m.labelAt.x} ${m.labelAt.y}) rotate(${m.labelRotationDeg})`}>
+          <Rect
+            x={-bw / 2}
+            y={-m.bh / 2}
+            width={bw}
+            height={m.bh}
+            rx={m.bh / 2}
+            ry={m.bh / 2}
+            fill="rgba(15,23,42,0.92)"
+          />
+          <SvgText
+            x={0}
+            y={m.fontSize * 0.36}
+            fontSize={m.fontSize}
+            fontWeight="700"
+            textAnchor="middle"
+            fill="#ffffff"
+          >
+            {label}
+          </SvgText>
+        </G>
+      ) : null}
     </G>
   );
 }

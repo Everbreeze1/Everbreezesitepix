@@ -61,7 +61,7 @@ export const CAMERA_MODES: CameraModeOption[] = [
   {
     id: "measure",
     label: "Measure",
-    hint: "Take a photo and mark measurements on it",
+    hint: "Measure from one side to the other on the live camera",
     icon: Ruler,
   },
   { id: "untagged", label: "Untagged", hint: "Pick tags for these photos", icon: Tag },

@@ -5,16 +5,16 @@ import {
   adjustMatrix,
   COLORS,
   cropShapes,
-  defaultPxPerInch,
   dragCrop,
   EMPTY_HISTORY,
   fitSize,
-  formatMeasure,
+  formatInches,
   formatStamp,
   getHandles,
   hitTest,
   isMeaningful,
   measureEndpointAt,
+  measureLabel,
   NO_ADJUST,
   normaliseCrop,
   parseShapes,
@@ -110,10 +110,24 @@ describe("hit testing", () => {
 });
 
 describe("measurement", () => {
-  it("defaults to a 60 inch frame and formats both units", () => {
-    expect(defaultPxPerInch(img)).toBe(20);
-    expect(formatMeasure(600, 20)).toBe(`2' 6.0"  ·  76.2 cm`);
-    expect(formatMeasure(100, 20)).toBe(`5.0"  ·  12.7 cm`);
+  it("formats both units, and never writes 12 inches after the feet", () => {
+    expect(formatInches(30)).toBe(`2' 6.0"  ·  76.2 cm`);
+    expect(formatInches(5)).toBe(`5.0"  ·  12.7 cm`);
+    expect(formatInches(23.7)).toBe(`2' 0.0"  ·  60.2 cm`);
+  });
+
+  it("shows no number until the length is known, and a line's own length first", () => {
+    const line = {
+      id: "m",
+      kind: "measure" as const,
+      color: "#ef4444",
+      width: 8,
+      from: { x: 0, y: 0 },
+      to: { x: 600, y: 0 },
+    };
+    expect(measureLabel(line, null)).toBeNull();
+    expect(measureLabel(line, 20)).toBe(formatInches(30));
+    expect(measureLabel({ ...line, inches: 41 }, 20)).toBe(formatInches(41));
   });
 
   it("calibrates from a known length in any unit", () => {
@@ -254,7 +268,9 @@ describe("the ruler", () => {
   it("drags an end to a new length", () => {
     const moved = transformShape(ruler, { kind: "to" }, 0, 0, { x: 400, y: 500 });
     expect(moved).toMatchObject({ from: { x: 100, y: 500 }, to: { x: 400, y: 500 } });
-    expect(formatMeasure(300, defaultPxPerInch(img))).toBe(`1' 3.0"  ·  38.1 cm`);
+    expect(measureLabel(moved as Extract<Shape, { kind: "measure" }>, 20)).toBe(
+      `1' 3.0"  ·  38.1 cm`,
+    );
   });
 
   it("is only offered on a supported iPhone, in both editors", () => {

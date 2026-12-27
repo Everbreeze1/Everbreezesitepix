@@ -38,7 +38,15 @@ export type Shape =
   | (ShapeBase & { kind: "arrow"; color: string; width: number; from: Point; to: Point })
   | (ShapeBase & { kind: "rect"; color: string; width: number; from: Point; to: Point })
   | (ShapeBase & { kind: "ellipse"; color: string; width: number; from: Point; to: Point })
-  | (ShapeBase & { kind: "measure"; color: string; width: number; from: Point; to: Point })
+  | (ShapeBase & {
+      kind: "measure";
+      color: string;
+      width: number;
+      from: Point;
+      to: Point;
+      /** Its real length: read from the phone's depth sensor, or typed in. */
+      inches?: number;
+    })
   | (ShapeBase & { kind: "text"; color: string; size: number; pos: Point; text: string })
   | (ShapeBase & { kind: "sticker"; glyph: string; size: number; pos: Point });
 
@@ -386,16 +394,16 @@ export function cropCornerAt(crop: Rect | null, p: Point, tol: number) {
 // Measurement
 // ---------------------------------------------------------------------------
 
-/**
- * Web's uncalibrated scale: the frame is assumed to be about 60 inches wide
- * (a subject some 4 ft away at a typical field of view). Calibrating any
- * measurement replaces it for every line on the photo.
- */
-export function defaultPxPerInch(canvas: Size): number {
-  return Math.max(1, canvas.w / 60);
-}
-
 export type CalibrationUnit = "in" | "ft" | "cm" | "m";
+
+/** A typed length in inches, or null when it is not a length. */
+export function toInches(value: number, unit: CalibrationUnit): number | null {
+  if (!Number.isFinite(value) || value <= 0) return null;
+  if (unit === "ft") return value * 12;
+  if (unit === "cm") return value / 2.54;
+  if (unit === "m") return (value * 100) / 2.54;
+  return value;
+}
 
 /** Pixels per inch from a line of `pxLength` that is really `value` `unit` long. */
 export function pxPerInchFromCalibration(
@@ -403,19 +411,19 @@ export function pxPerInchFromCalibration(
   value: number,
   unit: CalibrationUnit,
 ): number | null {
-  if (!Number.isFinite(value) || value <= 0 || !(pxLength > 0)) return null;
-  let inches = value;
-  if (unit === "ft") inches = value * 12;
-  if (unit === "cm") inches = value / 2.54;
-  if (unit === "m") inches = (value * 100) / 2.54;
-  return pxLength / inches;
+  const inches = toInches(value, unit);
+  return inches && pxLength > 0 ? pxLength / inches : null;
 }
 
-/** Dual-unit label, identical to web's: `2' 6.0"  ·  76.2 cm`. */
-export function formatMeasure(px: number, pxPerInch: number): string {
-  const inches = px / Math.max(1, pxPerInch);
-  const feet = Math.floor(inches / 12);
-  const remIn = inches - feet * 12;
+/** Dual-unit label, as web writes it: `2' 6.0"  ·  76.2 cm`. */
+export function formatInches(inches: number): string {
+  let feet = Math.floor(inches / 12);
+  let remIn = inches - feet * 12;
+  // 1' 11.7" rounds to 2', not to 1' 12".
+  if (feet > 0 && remIn >= 11.5) {
+    feet += 1;
+    remIn = 0;
+  }
   const imp =
     feet > 0
       ? `${feet}' ${remIn.toFixed(remIn >= 10 ? 0 : 1)}"`
@@ -423,6 +431,22 @@ export function formatMeasure(px: number, pxPerInch: number): string {
   const cm = inches * 2.54;
   const met = cm >= 100 ? `${(cm / 100).toFixed(2)} m` : `${cm.toFixed(1)} cm`;
   return `${imp}  ·  ${met}`;
+}
+
+/**
+ * What a measurement says, or null when nobody knows its length yet.
+ *
+ * Its own length first (depth sensor or typed in), then the scale the person
+ * set for the photo. Web guesses when it has neither, by assuming every photo
+ * is 60 inches across; here an unknown length is left blank, because a made-up
+ * number on a job photo reads as a real one (Aj, 2026-12-27).
+ */
+export function measureLabel(
+  s: Extract<Shape, { kind: "measure" }>,
+  pxPerInch: number | null,
+): string | null {
+  if (s.inches != null) return formatInches(s.inches);
+  return pxPerInch ? formatInches(dist(s.from, s.to) / pxPerInch) : null;
 }
 
 /**
@@ -633,7 +657,50 @@ export function stampDate(
 // ---------------------------------------------------------------------------
 
 /** The image being annotated. Rotate and crop replace it with a new file. */
-export type WorkingImage = { uri: string; w: number; h: number };
+export type WorkingImage = {
+  uri: string;
+  w: number;
+  h: number;
+  /**
+   * From this picture's pixels back to the photo's as it was taken, once it
+   * has been rotated or cropped. The depth was read against that photo.
+   */
+  toPhoto?: PixelMap;
+};
+
+/** `x' = a*x + b*y + c`, `y' = d*x + e*y + f`. */
+export type PixelMap = [number, number, number, number, number, number];
+
+const SAME_PIXELS: PixelMap = [1, 0, 0, 0, 1, 0];
+
+export function mapPixel(m: PixelMap | undefined, p: Point): Point {
+  const [a, b, c, d, e, f] = m ?? SAME_PIXELS;
+  return { x: a * p.x + b * p.y + c, y: d * p.x + e * p.y + f };
+}
+
+/** `outer` after `inner`. */
+function chainPixels(outer: PixelMap | undefined, inner: PixelMap): PixelMap {
+  const [a, b, c, d, e, f] = outer ?? SAME_PIXELS;
+  const [g, h, i, j, k, l] = inner;
+  return [
+    a * g + b * j,
+    a * h + b * k,
+    a * i + b * l + c,
+    d * g + e * j,
+    d * h + e * k,
+    d * i + e * l + f,
+  ];
+}
+
+/** The way back after `rotateShapesCW` on `before`. */
+export function toPhotoAfterRotate(before: WorkingImage): PixelMap {
+  return chainPixels(before.toPhoto, [0, 1, 0, -1, 0, before.h]);
+}
+
+/** The way back after cropping `before` to `rect`. */
+export function toPhotoAfterCrop(before: WorkingImage, rect: Rect): PixelMap {
+  return chainPixels(before.toPhoto, [1, 0, rect.x, 0, 1, rect.y]);
+}
 export type Snapshot = { shapes: Shape[]; image: WorkingImage };
 export type History = { past: Snapshot[]; future: Snapshot[] };
 
