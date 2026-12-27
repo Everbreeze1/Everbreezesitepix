@@ -3156,7 +3156,7 @@ function BlueprintsIntro({
       title: "Build the pieces",
       // The tabs, named. Walkthroughs and label sets are parked; labels moved
       // to Settings, so none of the three appears here.
-      body: "Checklists and documents each have their own page in the sidebar. Anything you save from a project lands there too.",
+      body: "Checklists, documents and reports. Build them on the Checklists and Documents pages in the sidebar. Anything you save from a project lands there too.",
     },
     {
       icon: FolderOpen,
