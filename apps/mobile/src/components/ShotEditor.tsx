@@ -14,6 +14,7 @@ import * as WebBrowser from "expo-web-browser";
 import type { PhotoPhase } from "@/api/photos";
 import { fileGeneratedPdf } from "@/api/pdf-export";
 import { ShotAnnotator, type ShotAnnotatorTool } from "@/components/ShotAnnotator";
+import type { MeasuredPhoto } from "@/components/annotator/depth";
 import { ShotCropper } from "@/components/ShotCropper";
 import { ScanCropper } from "@/components/ScanCropper";
 import { ScanTextSheet } from "@/components/ScanTextSheet";
@@ -46,10 +47,15 @@ export type EditableShot = {
   /** Every page of the document this scan belongs to, in order, for its PDF. */
   scanPages?: string[];
   /**
-   * Taken with the live ruler. Its page leaves out Before/After, which a
+   * Taken in Measure mode. Its page leaves out Before/After, which a
    * measurement does not need, so the picture has the room.
    */
-  measured?: boolean;
+  ruler?: boolean;
+  /**
+   * The live ruler's lines and the unmarked picture they were taken on, so
+   * Measure can move them, add to them or take a typed size.
+   */
+  measured?: { uri: string; width?: number | null; height?: number | null; photo: MeasuredPhoto };
   caption?: string;
   tags?: string[];
   /** Before/None/After. Left out for a scan, which never takes one. */
@@ -155,6 +161,8 @@ export function ShotEditor({
 
   const pages = shot.scanPages?.length ? shot.scanPages : [shot.uri];
   const tags = shot.tags ?? [];
+  /** The live ruler's own lines, when Measure is open on them. */
+  const live = annotating === "measure" ? shot.measured : undefined;
   const caption = shot.caption?.trim() ?? "";
 
   /*
@@ -290,7 +298,7 @@ export function ShotEditor({
     message ?? (status ? { text: status.text, error: Boolean(status.error) } : null);
 
   const phaseRow =
-    onPhaseChange && !shot.scan && !shot.measured ? (
+    onPhaseChange && !shot.scan && !shot.ruler ? (
       <View style={styles.phaseRow} accessibilityRole="radiogroup">
         {PHASES.map((option) => {
           const active = (shot.phase ?? "untagged") === option.id;
@@ -349,18 +357,16 @@ export function ShotEditor({
         pointerEvents="box-none"
       >
         <View style={styles.topBar} pointerEvents="box-none">
-          {shot.measured ? null : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back to camera"
-              onPress={onClose}
-              hitSlop={8}
-              style={styles.backPill}
-            >
-              <Icon icon={Camera} size="sm" color="#fff" />
-              <Text style={styles.backPillText}>Camera</Text>
-            </Pressable>
-          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to camera"
+            onPress={onClose}
+            hitSlop={8}
+            style={styles.backPill}
+          >
+            <Icon icon={Camera} size="sm" color="#fff" />
+            <Text style={styles.backPillText}>Camera</Text>
+          </Pressable>
           {shot.scan ? (
             <View style={[styles.scanBadge, { backgroundColor: theme.colors.primary }]}>
               <Text style={[styles.scanBadgeText, { color: theme.colors.primaryForeground }]}>
@@ -368,6 +374,19 @@ export function ShotEditor({
               </Text>
             </View>
           ) : null}
+          {/* Same place as the markup page's Save (Aj, 2026-12-27). */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Save"
+            accessibilityHint="Goes back to the camera"
+            onPress={onClose}
+            hitSlop={8}
+            style={[styles.savePill, { backgroundColor: theme.colors.primary }]}
+          >
+            <Text style={[styles.backPillText, { color: theme.colors.primaryForeground }]}>
+              Save
+            </Text>
+          </Pressable>
         </View>
         {phaseRow}
         {tags.length > 0 ? (
@@ -473,15 +492,19 @@ export function ShotEditor({
 
       <ShotAnnotator
         visible={annotating !== null}
-        uri={shot.uri}
-        width={shot.width}
-        height={shot.height}
+        uri={live?.uri ?? shot.uri}
+        width={live ? live.width : shot.width}
+        height={live ? live.height : shot.height}
         canMeasure={canMeasure}
+        measured={live?.photo}
         initialTool={annotating ?? "pen"}
         onCancel={() => setAnnotating(null)}
         onDone={(result) => {
           setAnnotating(null);
           onChange(result);
+          // A saved measurement is finished: back to the camera, once the
+          // markup page has closed over this one.
+          if (live) setTimeout(onClose, MODAL_CLOSE_MS);
         }}
       />
 
@@ -539,6 +562,8 @@ export function ShotEditor({
 }
 
 const RAIL_WIDTH = 84;
+/** How long the markup page takes to fade out. */
+const MODAL_CLOSE_MS = 350;
 const DANGER_FG = "#ff8a80";
 const SELECTED_FILL = "#ece8e3";
 const SELECTED_FG = "#18130d";
@@ -560,6 +585,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
     backgroundColor: "rgba(24, 20, 16, 0.7)",
+  },
+  savePill: {
+    minHeight: HIT_TARGET,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
   },
   backPillText: { color: "#fff", fontSize: 14, fontWeight: "700" },
   tagOverlay: {
@@ -646,8 +678,11 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.18)",
     overflow: "hidden",
   },
-  /* A ScrollView grows to fill by default, which left the bar twice as tall as its buttons. */
-  toolbarScroll: { flexGrow: 0, maxHeight: 84 },
+  /*
+   * A fixed height. Left to itself the ScrollView grew to twice its buttons
+   * and pushed "Back to camera" off the bottom of the screen.
+   */
+  toolbarScroll: { flexGrow: 0, flexShrink: 0, height: 68 },
   toolbar: { alignItems: "center", gap: spacing.xs, padding: 6 },
   toolButton: {
     minWidth: 62,

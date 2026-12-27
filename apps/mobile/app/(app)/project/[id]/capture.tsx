@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  PixelRatio,
   Platform,
   Pressable,
   Share,
@@ -35,7 +36,10 @@ import { guideToImageQuad, type Quad } from "@/components/scan-warp";
 import { hasDocumentScanner, scanDocument } from "@/lib/document-scanner";
 import { CameraModeRow, cameraModes, type CameraMode } from "@/components/CameraModeRow";
 import { LiveMeasureBar } from "@/components/capture/LiveMeasureBar";
-import type { MeasuredPhoto } from "@/components/annotator/depth";
+import { ShotRow } from "@/components/capture/ShotRow";
+import { AnnotationCanvas } from "@/components/AnnotationCanvas";
+import { measuredShapes, type MeasuredPhoto } from "@/components/annotator/depth";
+import type { Shape } from "@/components/annotator/model";
 import { LevelIndicator } from "@/components/LevelIndicator";
 import { ShotAnnotator } from "@/components/ShotAnnotator";
 import { ShotEditor, type ShotPatch } from "@/components/ShotEditor";
@@ -132,8 +136,12 @@ type RecentShot = {
   scan: boolean;
   /** The document this page was scanned with, and its place in it. */
   scanPage?: ScanPage;
-  /** Taken with the live ruler: its page leaves out what a measurement does not need. */
-  measured?: boolean;
+  /** Taken in Measure mode: its page leaves out what a measurement does not need. */
+  ruler?: boolean;
+  /** The live ruler's lines and depth, over the unmarked picture in `asset`. */
+  measured?: MeasuredPhoto;
+  /** `asset` with those lines drawn on it, once that is done. */
+  drawn?: string;
   /** Before/After as selected when this shot's shutter fired, or as retagged since. */
   phase: PhotoPhase;
   caption: string;
@@ -327,7 +335,6 @@ export default function CaptureScreen() {
   const [measuring, setMeasuring] = useState<{
     asset: CapturedAsset;
     phase: PhotoPhase;
-    measured?: MeasuredPhoto;
   } | null>(null);
   /** The depth camera Measure uses, and what it can see right now. */
   const measureRef = useRef<LiveMeasureHandle>(null);
@@ -361,9 +368,12 @@ export default function CaptureScreen() {
   const [stamping, setStamping] = useState<
     | { kind: "watermark"; uri: string; width: number; height: number; tag: WatermarkTag }
     | { kind: "scan"; uri: string; width: number; height: number }
+    | { kind: "lines"; uri: string; width: number; height: number; shapes: Shape[] }
     | null
   >(null);
   const stampResolve = useRef<((uri: string) => void) | null>(null);
+  /** The picture on the surface has loaded, so drawing it will not come out blank. */
+  const [surfaceLoaded, setSurfaceLoaded] = useState(false);
 
   const [deviceCoords, setDeviceCoords] = useState<{
     latitude: number;
@@ -591,9 +601,9 @@ export default function CaptureScreen() {
           { ...page, mimeType: "image/jpeg", exif: null },
           true,
           "untagged",
-          // The first page opens; the rest are in the strip and in its PDF.
-          index === 0,
-          { document, index },
+          // Straight back to the camera, with the pages in the row (Aj, 2026-12-27).
+          false,
+          { scanPage: { document, index } },
         );
       });
     } catch {
@@ -755,17 +765,23 @@ export default function CaptureScreen() {
     const shutterPhase = phaseAtShutter(mode, phase);
     try {
       const shot = await withTimeout(camera.capture(), SHOT_TIMEOUT_MS);
-      setMeasuring({
-        asset: {
+      const measured = readMeasuredShot(shot);
+      const id = saveShot(
+        {
           uri: shot.uri,
           width: shot.width,
           height: shot.height,
           mimeType: "image/jpeg",
           exif: null,
         },
-        phase: shutterPhase,
-        measured: readMeasuredShot(shot),
-      });
+        false,
+        shutterPhase,
+        false,
+        { ruler: true, measured },
+      );
+      void drawLines(id);
+      // The next measurement starts on a clear picture.
+      for (let left = measureState.count + 1; left > 0; left -= 1) camera.undo().catch(() => {});
       if (shot.missed > 0) {
         showNotice("A measurement outside the picture was left off");
       }
@@ -792,8 +808,8 @@ export default function CaptureScreen() {
     if (result.canceled) return;
     const scan = mode === "scan";
     const pickedPhase = phaseAtShutter(mode, phase, scan);
-    // One pick opens its editor, as a shot does; a run of them is just saved.
-    const openEditor = result.assets.length === 1;
+    // One photo opens its editor, as a shot does; a scan or a run is just saved.
+    const openEditor = result.assets.length === 1 && !scan;
     if (scan) setBusy(true);
     try {
       for (const asset of result.assets) {
@@ -852,6 +868,7 @@ export default function CaptureScreen() {
         const rendered = await new Promise<string>((resolve, reject) => {
           stampResolve.current = resolve;
           stampAbort.current = () => reject(new Error("Camera closed"));
+          setSurfaceLoaded(false);
           setStamping(job);
           // The canvas has to mount and lay out before it can rasterise. This is
           // the outer bound on that, separate from the rasteriser's own timeout.
@@ -900,6 +917,7 @@ export default function CaptureScreen() {
    */
   useEffect(() => {
     if (!stamping) return;
+    const surfaceDelay = stamping.kind !== "lines" ? 120 : surfaceLoaded ? 60 : 2000;
     let cancelled = false;
     const timer = setTimeout(() => {
       void (async () => {
@@ -912,13 +930,14 @@ export default function CaptureScreen() {
         }
       })();
       // One frame is enough for the view to exist; 120ms is generous cover for
-      // a slow device decoding a 2048px image into the surface first.
-    }, 120);
+      // a slow device decoding a 2048px image into the surface first. Lines
+      // wait to hear that the picture has loaded, and only guess if they do not.
+    }, surfaceDelay);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [stamping]);
+  }, [stamping, surfaceLoaded]);
 
   /*
    * The capture session this visit's shots are recorded against, which is what
@@ -955,9 +974,8 @@ export default function CaptureScreen() {
     scan: boolean,
     phase: PhotoPhase,
     openEditor = true,
-    scanPage?: ScanPage,
-    measured = false,
-  ) {
+    from: Pick<RecentShot, "scanPage" | "ruler" | "measured"> = {},
+  ): string {
     const meta = metaForNewShot(note, scan);
     const shot: RecentShot = {
       id: newOutboxId(),
@@ -967,8 +985,7 @@ export default function CaptureScreen() {
       height: asset.height,
       localUri: null,
       scan,
-      scanPage,
-      measured,
+      ...from,
       phase: scan ? "untagged" : phase,
       caption: meta.caption,
       tags: meta.tags,
@@ -985,6 +1002,35 @@ export default function CaptureScreen() {
       setPanel(null);
       setEditingId(shot.id);
     }
+    return shot.id;
+  }
+
+  /**
+   * Draw a live measurement's lines onto its photo, in the background.
+   *
+   * The photo is queued already, held, so nothing is lost if this fails: it
+   * goes up without its lines, and they are still there to save from its
+   * Measure button. A picture changed in the meantime is left alone.
+   */
+  async function drawLines(id: string) {
+    const shot = recentShot(id);
+    if (!shot?.measured?.lines.length || !shot.width || !shot.height) return;
+    const plain = shot.asset.uri;
+    const drawn = await renderOffscreen({
+      kind: "lines",
+      uri: plain,
+      width: shot.width,
+      height: shot.height,
+      shapes: measuredShapes(shot.measured),
+    });
+    if (recentShot(id)?.source !== plain) return;
+    if (drawn === plain) {
+      if (alive.current) showNotice("Saved without its lines. Open it and tap Measure");
+      void refile(id);
+      return;
+    }
+    patchShot(id, { drawn });
+    editShot(id, { source: drawn });
   }
 
   /**
@@ -1027,7 +1073,11 @@ export default function CaptureScreen() {
         projectId,
         localUri,
         payload,
-        holdUntil: pill ? Date.now() + STAMP_HOLD_MS : undefined,
+        // Held for whatever is still to be drawn on it.
+        holdUntil:
+          pill || (shot.measured?.lines.length && !shot.drawn)
+            ? Date.now() + STAMP_HOLD_MS
+            : undefined,
       });
       // After the enqueue, so a session row can never point at a photo that
       // was never queued. A failure here costs the log, not the photograph.
@@ -1348,6 +1398,19 @@ export default function CaptureScreen() {
           width={stamping.width}
           height={stamping.height}
         />
+      ) : stamping.kind === "lines" ? (
+        <AnnotationCanvas
+          key={stamping.uri}
+          ref={stampRef}
+          uri={stamping.uri}
+          // Rasterised at the screen's density, so this comes out at the photo's own size.
+          width={stamping.width / PixelRatio.get()}
+          height={stamping.height / PixelRatio.get()}
+          image={{ w: stamping.width, h: stamping.height }}
+          shapes={stamping.shapes}
+          pxPerInch={null}
+          onImageLoad={() => setSurfaceLoaded(true)}
+        />
       ) : (
         <WatermarkCanvas
           // A fresh surface per photo, so one render can never pick up the
@@ -1425,6 +1488,13 @@ export default function CaptureScreen() {
     : undefined;
 
   const lastShot = recent[0] ?? null;
+  /*
+   * Measure and Scan go straight back to the camera, so what they just made
+   * lines up along the bottom to show it was kept (Aj, 2026-12-27). Ordinary
+   * photos keep the single last photo, with no pile (Jon, 2026-09-29).
+   */
+  const rowShots =
+    mode === "measure" || mode === "scan" ? recent.filter((shot) => shot.ruler || shot.scan) : [];
   const projectLabel = project
     ? (formatAddress(project) ?? projectDisplayName(project))
     : "Loading job";
@@ -1444,42 +1514,43 @@ export default function CaptureScreen() {
    * automatically and not set there in a pile"), and opens that photo's
    * editor again. A small red mark only when it could not be stored.
    */
-  const leftSlot = lastShot ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        lastShot.failed
-          ? "Last photo, not saved on this device yet. Open it to try again"
-          : "Last photo, saved. Open it to edit or share"
-      }
-      style={styles.squareButton}
-      onPress={() => {
-        setPanel(null);
-        setEditingId(lastShot.id);
-      }}
-    >
-      <Image
-        source={{ uri: lastShot.thumb ?? lastShot.source }}
-        style={styles.lastShotImage}
-        allowDownscaling
-        transition={0}
-      />
-      {lastShot.failed ? (
-        <View style={[styles.countBadge, styles.failedBadge]} pointerEvents="none">
-          <Text style={[styles.countText, { color: "#fff" }]}>!</Text>
-        </View>
-      ) : null}
-    </Pressable>
-  ) : (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Add from gallery"
-      style={styles.squareButton}
-      onPress={() => void pickFromLibrary()}
-    >
-      <Icon icon={ImageIcon} size="lg" color={CHROME_FG} />
-    </Pressable>
-  );
+  const leftSlot =
+    lastShot && rowShots.length === 0 ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          lastShot.failed
+            ? "Last photo, not saved on this device yet. Open it to try again"
+            : "Last photo, saved. Open it to edit or share"
+        }
+        style={styles.squareButton}
+        onPress={() => {
+          setPanel(null);
+          setEditingId(lastShot.id);
+        }}
+      >
+        <Image
+          source={{ uri: lastShot.thumb ?? lastShot.source }}
+          style={styles.lastShotImage}
+          allowDownscaling
+          transition={0}
+        />
+        {lastShot.failed ? (
+          <View style={[styles.countBadge, styles.failedBadge]} pointerEvents="none">
+            <Text style={[styles.countText, { color: "#fff" }]}>!</Text>
+          </View>
+        ) : null}
+      </Pressable>
+    ) : (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Add from gallery"
+        style={styles.squareButton}
+        onPress={() => void pickFromLibrary()}
+      >
+        <Icon icon={ImageIcon} size="lg" color={CHROME_FG} />
+      </Pressable>
+    );
 
   /*
    * The camera's own note controls: the caption and tags the next shots take
@@ -1696,7 +1767,7 @@ export default function CaptureScreen() {
           ref={measureRef}
           style={StyleSheet.absoluteFill}
           // Rests, and starts afresh, while a shot is being worked on.
-          active={!measuring && !editingShot}
+          active={!editingShot}
           onMeasureState={(event) => setMeasureState(event.nativeEvent)}
         />
       ) : null}
@@ -1990,6 +2061,16 @@ export default function CaptureScreen() {
             <LevelIndicator size={SQUARE} />
           </View>
         )}
+
+        {rowShots.length > 0 ? (
+          <ShotRow
+            shots={rowShots}
+            onOpen={(id) => {
+              setPanel(null);
+              setEditingId(id);
+            }}
+          />
+        ) : null}
       </View>
 
       {/*
@@ -2013,7 +2094,19 @@ export default function CaptureScreen() {
             height: editingShot.height,
             scan: editingShot.scan,
             scanPages,
-            measured: editingShot.measured,
+            ruler: editingShot.ruler,
+            // Until its picture is changed some other way, its lines can still be moved.
+            measured:
+              editingShot.measured &&
+              (editingShot.source === editingShot.asset.uri ||
+                editingShot.source === editingShot.drawn)
+                ? {
+                    uri: editingShot.asset.uri,
+                    width: editingShot.asset.width,
+                    height: editingShot.asset.height,
+                    photo: editingShot.measured,
+                  }
+                : undefined,
             caption: editingShot.caption,
             tags: editingShot.tags,
             phase: editingShot.phase,
@@ -2095,6 +2188,8 @@ export default function CaptureScreen() {
               { ...asset, uri, width, height, mimeType: "image/jpeg" },
               true,
               "untagged",
+              false,
+              false,
             );
             if (note) setError(note);
           }}
@@ -2108,25 +2203,19 @@ export default function CaptureScreen() {
           width={measuring.asset.width}
           height={measuring.asset.height}
           canMeasure={canMeasure}
-          measured={measuring.measured}
           initialTool="measure"
           onCancel={() => {
             // Saved all the same: a photo is never lost to a closed tool.
-            const { asset, phase: shotPhaseAtShutter, measured } = measuring;
+            const { asset, phase: shotPhaseAtShutter } = measuring;
             setMeasuring(null);
-            saveShot(asset, false, shotPhaseAtShutter, true, undefined, Boolean(measured));
+            saveShot(asset, false, shotPhaseAtShutter, false, { ruler: true });
           }}
           onDone={({ uri, width, height }) => {
-            const { asset, phase: shotPhaseAtShutter, measured } = measuring;
+            const { asset, phase: shotPhaseAtShutter } = measuring;
             setMeasuring(null);
-            saveShot(
-              { ...asset, uri, width, height },
-              false,
-              shotPhaseAtShutter,
-              true,
-              undefined,
-              Boolean(measured),
-            );
+            saveShot({ ...asset, uri, width, height }, false, shotPhaseAtShutter, false, {
+              ruler: true,
+            });
           }}
         />
       ) : null}

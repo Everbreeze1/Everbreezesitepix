@@ -26,7 +26,7 @@ import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { AnnotationCanvas } from "@/components/AnnotationCanvas";
-import { remeasure, type MeasuredPhoto } from "./depth";
+import { measuredShapes, remeasure, type MeasuredPhoto } from "./depth";
 import { ToolIcon, type IconName } from "./icons";
 import {
   cropCornerAt,
@@ -219,6 +219,8 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
   // ---- document ---------------------------------------------------------
   const [doc, setDocState] = useState<Snapshot | null>(null);
   const docRef = useRef<Snapshot | null>(null);
+  /** The lines the photo opened with, from the live Measure camera. */
+  const loadedLines = useRef<Shape[]>([]);
   docRef.current = doc;
   const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   const [originalImage, setOriginalImage] = useState<WorkingImage | null>(null);
@@ -319,13 +321,8 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       }
       const img = { uri: local, w: size.w, h: size.h };
       setOriginalImage(img);
-      const lines: Shape[] = (measured?.lines ?? []).map((line) => ({
-        ...line,
-        id: nextId(),
-        kind: "measure",
-        color: DEFAULT_COLOR,
-        width: measureWidth(DEFAULT_WIDTH),
-      }));
+      const lines = measured ? measuredShapes(measured) : [];
+      loadedLines.current = lines;
       setDoc({ shapes: lines, image: img });
       setHistory(EMPTY_HISTORY);
     })();
@@ -902,8 +899,9 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
     });
 
   // ---- close / back ------------------------------------------------------
+  // The live ruler's own lines are already on the saved photo until one changes.
   const isDirty =
-    shapes.length > 0 ||
+    (loadedLines.current.length > 0 ? shapes !== loadedLines.current : shapes.length > 0) ||
     !!draft ||
     (!!polyDraft && polyDraft.points.length > 0) ||
     (!!image && !!originalImage && image.uri !== originalImage.uri) ||
