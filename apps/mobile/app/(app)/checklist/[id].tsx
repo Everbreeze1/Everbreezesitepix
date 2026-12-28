@@ -145,11 +145,15 @@ export default function ChecklistRunnerScreen() {
     queryKey: [...photosKey, itemIds.join(",")],
     queryFn: async () => {
       const [attached, rows] = await Promise.all([listItemPhotoIds(itemIds), listRows(500)]);
-      return addCounts(photoCountsOf(attached), queuedItemPhotoCounts(rows));
+      // A plain object: this is kept on the phone as JSON, which empties a Map.
+      return Object.fromEntries(addCounts(photoCountsOf(attached), queuedItemPhotoCounts(rows)));
     },
     enabled: itemIds.length > 0,
   });
-  const photoCounts = photosQuery.data;
+  const photoCounts = useMemo(
+    () => (photosQuery.data ? new Map(Object.entries(photosQuery.data)) : undefined),
+    [photosQuery.data],
+  );
   const queue = useQueue();
   useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: photosKey });

@@ -10,6 +10,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LaunchScreen } from "@/components/LaunchScreen";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { queryClient } from "@/lib/query";
+import { canPersistQuery } from "@/lib/query-persistence";
 import { startSync } from "@/offline/sync";
 import { useTheme } from "@/theme";
 import { restoreAppearance } from "@/theme/appearance";
@@ -59,16 +60,7 @@ export default function RootLayout() {
           persister,
           maxAge: 24 * 60 * 60 * 1000,
           dehydrateOptions: {
-            shouldDehydrateQuery: (query) => {
-              /*
-               * Never persist signed URLs. They carry a one-hour expiry, so a
-               * restored cache from this morning would hand every tile a URL
-               * the storage API now rejects, and the grid would come back as a
-               * screen of broken images that a refresh does not fix.
-               */
-              if (query.queryKey[0] === "photo-urls") return false;
-              return query.state.status === "success";
-            },
+            shouldDehydrateQuery: canPersistQuery,
           },
         }}
       >

@@ -103,14 +103,18 @@ export async function listProjectWalkthroughs(projectId: string): Promise<Walkth
  * walked the site. Read over RLS: it is two columns of rows the person can
  * already see. A failure here costs the card its "by" line and nothing else,
  * so it answers empty rather than throwing.
+ *
+ * A plain object, not a Map: the answer is kept on the phone as JSON, which
+ * empties a Map, and the Walkthroughs list then failed to open on every launch
+ * after the first.
  */
-export async function listWalkthroughAuthors(projectId: string): Promise<Map<string, string>> {
+export async function listWalkthroughAuthors(projectId: string): Promise<Record<string, string>> {
   const { data, error } = await supabase
     .from("walkthroughs")
     .select("id, created_by")
     .eq("project_id", projectId);
-  if (error) return new Map();
-  return new Map(
+  if (error) return {};
+  return Object.fromEntries(
     ((data as { id: string; created_by: string | null }[]) ?? [])
       .filter((row) => row.created_by)
       .map((row) => [row.id, row.created_by!]),
