@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { APP_MENU, HOME_TOOLS } from "../apps/mobile/src/lib/app-menu";
+import { APP_MENU } from "../apps/mobile/src/lib/app-menu";
 import { FIELD_APP, fieldMenu, fieldProjectTabs } from "../apps/mobile/src/lib/field-app";
 
 /*
@@ -13,23 +13,33 @@ import { FIELD_APP, fieldMenu, fieldProjectTabs } from "../apps/mobile/src/lib/f
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const APP = "apps/mobile/app/(app)";
 
-describe("the tools on Home", () => {
-  it("lead with walkthroughs and reports, then what sets a job up", () => {
-    expect(HOME_TOOLS.map((tool) => tool.label)).toEqual([
-      "Walkthroughs",
-      "Reports",
-      "Templates",
-      "Checklists",
-      "Documents",
-    ]);
+describe("Home has no tools of its own", () => {
+  // Aj, 2026-12-28: "all of these items are project specific".
+  it("goes from the two big actions to the jobs", () => {
+    const home = read(`${APP}/(tabs)/index.tsx`);
+    expect(home).not.toContain('title="Tools"');
+    expect(home).not.toContain("ToolTile");
+    expect(home.indexOf('text="Capture photo"')).toBeLessThan(home.indexOf('title="Recent jobs"'));
   });
 
-  it("sit above the jobs, not at the foot of the page", () => {
-    const home = read(`${APP}/(tabs)/index.tsx`);
-    const tools = home.indexOf('<SectionTitle title="Tools" />');
-    expect(tools).toBeGreaterThan(-1);
-    expect(tools).toBeLessThan(home.indexOf('title="Recent jobs"'));
-    expect(home).toContain("onPress={menu.openAllTools}");
+  it("leaves every one of them in the menu", () => {
+    const hrefs = APP_MENU.flatMap((group) => group.items.map((item) => item.href));
+    for (const href of [
+      "/walkthroughs",
+      "/reports",
+      "/blueprints",
+      "/checklists",
+      "/document-templates",
+    ]) {
+      expect(hrefs, href).toContain(href);
+    }
+  });
+
+  it("gives each project its own", () => {
+    const project = read(`${APP}/project/[id]/index.tsx`);
+    for (const tab of ["walkthroughs", "reports", "checklists", "documents"]) {
+      expect(project, tab).toContain(`${tab}: (id) => router.push(\`/project/\${id}/${tab}\`)`);
+    }
   });
 });
 

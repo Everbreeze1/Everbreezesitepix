@@ -132,28 +132,6 @@ export const APP_MENU: AppMenuGroup[] = [
 ];
 
 /**
- * The rows Home repeats as tiles, right under its two big actions.
- *
- * Aj, 2026-12-26: "allow mobile to use templates, documents and checklists on
- * the dashboard as well as other items". Aj, 2026-12-27: photos and reports up
- * front, the planning tools behind All tools. Two rows of three on a phone,
- * with the last place kept for the tile that opens All tools. Projects and the
- * camera are not repeated here: the bottom bar and the big button above the
- * tiles already carry them.
- */
-const HOME_TOOL_HREFS: readonly string[] = [
-  "/walkthroughs",
-  "/reports",
-  "/blueprints",
-  "/checklists",
-  "/document-templates",
-];
-
-export const HOME_TOOLS: AppMenuItem[] = HOME_TOOL_HREFS.flatMap((href) =>
-  APP_MENU.flatMap((group) => group.items.filter((item) => item.href === href)),
-);
-
-/**
  * Whether a row stands for the screen that is showing.
  *
  * Home is `/` and every path starts with a slash, so it only matches exactly.
