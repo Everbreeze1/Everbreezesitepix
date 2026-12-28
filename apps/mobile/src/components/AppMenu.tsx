@@ -11,7 +11,7 @@ import { useAccountOwner, usePlatformAdmin } from "@/lib/use-access";
 import { radius, spacing, useTheme } from "@/theme";
 import {
   Activity,
-  Calendar,
+  ChartColumn,
   CalendarClock,
   ChevronDown,
   ChevronRight,
@@ -50,7 +50,7 @@ export const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
   map: MapPin,
   pipelines: Kanban,
   schedule: CalendarClock,
-  timeline: Calendar,
+  timeline: ChartColumn,
   groups: Folders,
   activity: Activity,
   templates: LayoutTemplate,

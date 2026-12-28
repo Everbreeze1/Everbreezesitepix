@@ -110,8 +110,12 @@ export default function AppLayout() {
           The four tabs. Header off here because each tab draws its own with
           `PageHeader`, which is what lets Projects keep a search field pinned
           under the title while the list scrolls beneath it.
+
+          The title is never drawn here. iOS labels the next page's back button
+          with it, and without one that button read "(tabs)". "Back" rather than
+          "Home", because the tab underneath can be any of the four.
         */}
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Back" }} />
         <Stack.Screen
           name="capture-start"
           options={{

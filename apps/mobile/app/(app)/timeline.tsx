@@ -7,20 +7,20 @@ import { listTimelineActivity } from "@/api/timeline";
 import {
   byDate,
   dayHeading,
-  densityOf,
+  dayInWords,
   isFutureMonth,
-  monthGrid,
+  monthBars,
   monthLabel,
   monthRange,
   monthSummary,
   shiftMonth,
+  stepDay,
   thisMonth,
-  weekdayLabels,
-  type Density,
   type Month,
 } from "@/api/timeline-view";
+import { PhotoDayChart } from "@/components/PhotoDayChart";
 import { radius, spacing, useTheme } from "@/theme";
-import { Calendar, ChevronLeft, ChevronRight, Images } from "@/ui/icons";
+import { ChartColumn, ChevronLeft, ChevronRight, Images } from "@/ui/icons";
 import {
   Badge,
   Card,
@@ -29,19 +29,17 @@ import {
   Icon,
   IconButton,
   Screen,
-  SectionHeader,
   SkeletonList,
   Text,
 } from "@/ui";
 
 /**
- * The timeline: a month of site work at a glance.
+ * The timeline: the pulse of the business, as photos taken per day.
  *
- * The web version is a calendar plus a year heatmap plus filters. On a phone the
- * year view is forty pixels of unreadable squares, so this is one month at a
- * time with a tapped day opening below it. What the calendar is actually for is
- * the same on both: finding the day something was photographed when nobody can
- * remember which job it was on.
+ * One month at a time, a bar for each day, with a tapped day opening below it.
+ * A bar chart and not a month grid (Aj, 2026-12-28): the shaded grid looked like
+ * the calendar, which is where work is booked, and shading does not say how much
+ * busier one day was than another.
  *
  * Counts come from the server aggregate rather than from downloading photos and
  * counting them. A busy month overruns any row limit, and a count that has
@@ -65,23 +63,18 @@ export default function TimelineScreen() {
   /*
    * Its own memo, not a `?? []` inline. A fresh array literal per render
    * changes the identity of every dependency list it appears in, which
-   * re-derives the whole grid index on every tap of a day cell.
+   * re-derives every bar on each tap of a day.
    */
   const days = useMemo(() => query.data?.days ?? [], [query.data]);
   const index = useMemo(() => byDate(days), [days]);
-  const cells = useMemo(() => monthGrid(month), [month]);
+  const bars = useMemo(() => monthBars(month, days), [month, days]);
   const summary = monthSummary(days, query.data?.capped ?? false);
 
   const selectedDay = selected ? index.get(selected) : undefined;
 
-  const shades: Record<Density, string> = {
-    0: theme.colors.secondary,
-    // Three steps of the brand blue rather than a continuous ramp: on a 6 inch
-    // screen in daylight, more than three shades are not distinguishable.
-    1: `${theme.colors.primary}33`,
-    2: `${theme.colors.primary}80`,
-    3: theme.colors.primary,
-  };
+  const empty = days.length === 0 && !query.isLoading && !query.error;
+  const before = selected ? stepDay(bars, selected, -1) : null;
+  const after = selected ? stepDay(bars, selected, 1) : null;
 
   return (
     <>
@@ -118,10 +111,9 @@ export default function TimelineScreen() {
             accessibilityLabel="Next month"
             surface={false}
             /*
-              Disabled at the current month. A calendar of photographs has
-              nothing in the future, and letting somebody page into empty grids
-              reads as the app failing to load rather than as there being
-              nothing there.
+              Disabled at the current month. There are no photos in the future,
+              and letting somebody page into empty months reads as the app
+              failing to load rather than as there being nothing there.
             */
             disabled={isFutureMonth(month)}
             onPress={() => {
@@ -132,16 +124,6 @@ export default function TimelineScreen() {
         </View>
 
         <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
-          <View style={{ flexDirection: "row" }}>
-            {weekdayLabels().map((label, i) => (
-              <View key={i} style={{ flex: 1, alignItems: "center" }}>
-                <Text variant="caption" tone="muted">
-                  {label}
-                </Text>
-              </View>
-            ))}
-          </View>
-
           {query.isLoading ? (
             <SkeletonList rows={5} />
           ) : query.error ? (
@@ -150,67 +132,48 @@ export default function TimelineScreen() {
               message={query.error instanceof Error ? query.error.message : undefined}
               onRetry={() => void query.refetch()}
             />
-          ) : (
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                paddingTop: spacing.xs,
-              }}
-            >
-              {cells.map((cell, i) => {
-                if (!cell) {
-                  // A leading or trailing blank. Rendered as an empty cell so
-                  // every row keeps seven columns.
-                  return <View key={`blank-${i}`} style={{ width: `${100 / 7}%`, padding: 2 }} />;
-                }
-                const day = index.get(cell.date);
-                const density = densityOf(day?.photoCount ?? 0);
-                const on = selected === cell.date;
-
-                return (
-                  <View key={cell.date} style={{ width: `${100 / 7}%`, padding: 2 }}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={`${cell.date}. ${dayHeading(day)}`}
-                      onPress={() => setSelected(on ? null : cell.date)}
-                      style={{
-                        aspectRatio: 1,
-                        borderRadius: radius.sm,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        backgroundColor: shades[density],
-                        // The selection ring, not a fill: a fill would compete
-                        // with the density shading the cell already carries.
-                        borderWidth: on ? 2 : 0,
-                        borderColor: theme.colors.foreground,
-                      }}
-                    >
-                      <Text
-                        variant="caption"
-                        // Inverse on the two darkest shades, which the muted
-                        // tone does not survive.
-                        tone={density >= 2 ? "inverse" : "muted"}
-                      >
-                        {cell.day}
-                      </Text>
-                    </Pressable>
-                  </View>
-                );
-              })}
-            </View>
+          ) : empty ? null : (
+            <>
+              <PhotoDayChart bars={bars} selected={selected} onSelect={setSelected} />
+              <Text variant="caption" tone="muted" style={{ paddingTop: spacing.sm }}>
+                {summary.text}
+                {query.data?.capped ? " (a floor, the month is busier than the limit)" : ""}
+                {selected ? "" : ". Tap a bar to see that day."}
+              </Text>
+            </>
           )}
-
-          <Text variant="caption" tone="muted" style={{ paddingTop: spacing.md }}>
-            {summary.text}
-            {query.data?.capped ? " (a floor, the month is busier than the limit)" : ""}
-          </Text>
         </View>
 
         {selected ? (
           <>
-            <SectionHeader title={selected} />
+            {/*
+              Steps between the days that have photos: neighbouring bars are
+              closer together than a fingertip.
+            */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingHorizontal: spacing.lg,
+              }}
+            >
+              <IconButton
+                icon={ChevronLeft}
+                accessibilityLabel="Previous day with photos"
+                surface={false}
+                disabled={!before}
+                onPress={() => setSelected(before)}
+              />
+              <Text variant="bodyStrong">{dayInWords(selected)}</Text>
+              <IconButton
+                icon={ChevronRight}
+                accessibilityLabel="Next day with photos"
+                surface={false}
+                disabled={!after}
+                onPress={() => setSelected(after)}
+              />
+            </View>
             <View style={{ paddingHorizontal: spacing.lg }}>
               <Card>
                 <View style={{ gap: spacing.md }}>
@@ -241,12 +204,12 @@ export default function TimelineScreen() {
                     /*
                       Opens the library filtered to this one day, not the whole
                       library: the day was the question. The library buckets a
-                      photo by when it was taken, as this calendar does, so the
+                      photo by when it was taken, as this chart does, so the
                       photos it shows are the ones counted here.
                     */
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`Open the photos from ${selected}`}
+                      accessibilityLabel={`Open the photos from ${dayInWords(selected)}`}
                       onPress={() =>
                         router.push({
                           pathname: "/gallery",
@@ -265,9 +228,9 @@ export default function TimelineScreen() {
               </Card>
             </View>
           </>
-        ) : days.length === 0 && !query.isLoading && !query.error ? (
+        ) : empty ? (
           <EmptyState
-            icon={Calendar}
+            icon={ChartColumn}
             title="Nothing captured this month"
             body="Page back to a month you were on site, or take some photos and they will appear here the same day."
           />
