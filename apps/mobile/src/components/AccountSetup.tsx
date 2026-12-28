@@ -28,6 +28,7 @@ import {
   type SetupDraft,
 } from "@/api/account-setup-view";
 import { useAuth } from "@/lib/auth";
+import { useTour } from "@/lib/tour-context";
 import { radius, spacing, useTheme } from "@/theme";
 import { ArrowRight, Check, ChevronLeft, PartyPopper, Sparkles, X } from "@/ui/icons";
 import { Badge, Button, Card, Chip, Field, Icon, IconButton, Sheet, Text } from "@/ui";
@@ -37,7 +38,7 @@ import { Badge, Button, Card, Chip, Field, Icon, IconButton, Sheet, Text } from 
  * `AccountSetupCard` and its wizard.
  *
  * The wizard opens itself the first time somebody lands on Home on this
- * device, and after that it is a card with a dismiss. Opening once is what
+ * device, once the first sign-in tour is out of the way, and after that it is a card with a dismiss. Opening once is what
  * makes it a flow rather than a banner nobody reads; opening only once, and
  * never blocking, is what keeps the first visit honest. The dismissal is saved
  * on the profile through the same op the web calls, so it holds on every
@@ -48,6 +49,7 @@ export function AccountSetupCard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const theme = useTheme();
+  const { settled: tourSettled } = useTour();
   const [open, setOpen] = useState(false);
 
   // The same key every other screen reads the roster under, so a save here
@@ -72,7 +74,7 @@ export function AccountSetupCard() {
   });
 
   useEffect(() => {
-    if (!user?.id || !prompt) return;
+    if (!user?.id || !prompt || !tourSettled) return;
     let cancelled = false;
     void (async () => {
       const key = setupAutoOpenKey(user.id);
@@ -90,7 +92,7 @@ export function AccountSetupCard() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, prompt]);
+  }, [user?.id, prompt, tourSettled]);
 
   const dismiss = useMutation({
     mutationFn: dismissSetupPrompt,
