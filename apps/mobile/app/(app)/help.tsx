@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import type { HelpIconId } from "@everlumen/shared/help-guides";
 import { helpResults, supportMailto, SUPPORT_EMAIL, WHATS_NEW_PATH } from "@/api/help-view";
 import { webAppLink } from "@/lib/api";
+import { useTour } from "@/lib/tour-context";
 import { radius, spacing, useTheme } from "@/theme";
 import {
   Camera,
@@ -20,6 +21,7 @@ import {
   Mail,
   MapPin,
   Newspaper,
+  Play,
   Settings,
   Sparkles,
   SquareCheckBig,
@@ -74,6 +76,7 @@ export default function HelpScreen() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const results = useMemo(() => helpResults(query), [query]);
+  const { replay } = useTour();
   const searching = query.trim().length > 0;
   const whatsNew = webAppLink(WHATS_NEW_PATH);
 
@@ -159,6 +162,13 @@ export default function HelpScreen() {
             <SectionHeader title="Still stuck?" />
             <View style={{ paddingHorizontal: spacing.lg }}>
               <ListGroup>
+                <ListRow
+                  icon={Play}
+                  title="Take the app tour"
+                  subtitle="The quick look around from your first sign-in"
+                  onPress={replay}
+                />
+                <RowDivider />
                 <ListRow
                   icon={LifeBuoy}
                   title="Report a problem"
