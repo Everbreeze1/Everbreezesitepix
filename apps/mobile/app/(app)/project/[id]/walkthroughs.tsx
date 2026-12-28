@@ -209,7 +209,7 @@ export default function ProjectWalkthroughsScreen() {
                     status={status}
                     firstLine={summaryFirstLine(summary?.markdown ?? null)}
                     author={recordedBy(
-                      authorsQuery.data?.get(item.id),
+                      authorsQuery.data?.[item.id],
                       session?.user?.id ?? null,
                       names,
                     )}
