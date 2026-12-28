@@ -1,3 +1,4 @@
+import { isConnectionDrop } from "./backoff";
 import { getDb } from "./db";
 import { DeferredError, saveRowPayload, type OutboxRow } from "./outbox";
 
@@ -73,7 +74,7 @@ export type WalkthroughVideoSteps = {
 export const SOFT_STEP_TRIES = 3;
 
 /** How long the report waits before looking again for the walk's photos. */
-export const SNAP_WAIT_MS = 30_000;
+export const SNAP_WAIT_MS = 5_000;
 
 /**
  * The least a snap waits before looking again for its walkthrough, when the
@@ -269,6 +270,9 @@ export async function runWalkthroughVideo(
    * carries on without it, as web does when its AI steps fail.
    */
   const giveUpOrRetry = async (step: string, message: string): Promise<void> => {
+    // The signal dropped, or the phone slept mid-request. Not the step's fault,
+    // so it never costs the walk its transcript or its report.
+    if (isConnectionDrop(message)) throw new Error(message);
     const tries = (payload.tries![step] ?? 0) + 1;
     payload.tries![step] = tries;
     if (tries < SOFT_STEP_TRIES) {

@@ -136,8 +136,11 @@ export function headline(counts: {
   dueToday: number;
   unread: number;
   queued: number;
+  /** What is queued, in words: "3 photos uploading". */
+  queuedText?: string;
 }): string {
   if (counts.queued > 0) {
+    if (counts.queuedText) return counts.queuedText;
     return `${counts.queued} change${counts.queued === 1 ? "" : "s"} still to send`;
   }
   if (counts.overdue > 0) {
