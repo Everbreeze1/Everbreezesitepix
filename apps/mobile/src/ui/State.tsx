@@ -59,11 +59,17 @@ export function EmptyState({
           label={action.label}
           icon={action.icon}
           onPress={action.onPress}
-          style={{ marginTop: spacing.sm }}
+          // `Button` aligns itself left, which beats the parent's centring.
+          style={{ alignSelf: "center", marginTop: spacing.sm }}
         />
       ) : null}
       {secondaryAction ? (
-        <Button label={secondaryAction.label} variant="ghost" onPress={secondaryAction.onPress} />
+        <Button
+          label={secondaryAction.label}
+          variant="ghost"
+          onPress={secondaryAction.onPress}
+          style={{ alignSelf: "center" }}
+        />
       ) : null}
     </View>
   );
@@ -123,7 +129,14 @@ export function ErrorState({
           {readable}
         </Text>
       ) : null}
-      {onRetry ? <Button label="Try again" variant="outline" onPress={onRetry} /> : null}
+      {onRetry ? (
+        <Button
+          label="Try again"
+          variant="outline"
+          onPress={onRetry}
+          style={{ alignSelf: "center" }}
+        />
+      ) : null}
     </View>
   );
 }

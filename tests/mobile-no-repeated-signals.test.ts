@@ -209,8 +209,12 @@ describe("a screen offers each action once", () => {
      */
     const s = read("apps/mobile/app/(app)/project/[id]/walkthroughs.tsx").replace(/\s+/g, " ");
     expect(s).toContain("{isLoading || walkthroughs.length === 0 ? null : (");
-    // The empty state's action is an object prop, not a JSX attribute.
     expect(s).toContain('label: "Record walkthrough"');
+    // The empty page carries the one button while the rail is away.
+    expect(s).toContain("<WalkthroughsEmpty");
+    expect(read("apps/mobile/src/components/walkthrough/WalkthroughsEmpty.tsx")).toContain(
+      'label="Record walkthrough"',
+    );
   });
 
   it("and the project photo FAB is the only capture control, even on an empty job", () => {

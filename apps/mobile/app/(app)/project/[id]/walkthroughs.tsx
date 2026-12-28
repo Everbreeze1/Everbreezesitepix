@@ -9,20 +9,12 @@ import { ActionRail } from "@/components/ActionRail";
 import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
 import { QueueBanner } from "@/components/QueueBanner";
 import { WalkthroughCard } from "@/components/walkthrough/WalkthroughCard";
+import { WalkthroughsEmpty } from "@/components/walkthrough/WalkthroughsEmpty";
 import { useAuth } from "@/lib/auth";
 import { listenCaptureNotice } from "@/lib/capture-notice";
 import { spacing, useTheme } from "@/theme";
 import { Sparkles, Video } from "@/ui/icons";
-import {
-  EmptyState,
-  ErrorState,
-  Icon,
-  ListRow,
-  SectionHeader,
-  SkeletonList,
-  Text,
-  useCardPage,
-} from "@/ui";
+import { ErrorState, Icon, ListRow, SectionHeader, SkeletonList, Text, useCardPage } from "@/ui";
 import { listProjectSummaries } from "@/api/summaries";
 import { markdownPreview, summarySubtitle } from "@/api/summary-view";
 import {
@@ -153,8 +145,10 @@ export default function ProjectWalkthroughsScreen() {
               paddingHorizontal: inset,
               paddingTop: spacing.lg,
               gap: spacing.lg,
-              // Clears the record button, which floats over the last row.
-              paddingBottom: 120,
+              // Clears the record button, which floats over the last row. With
+              // nothing recorded there is no such button, and the gap would push
+              // the empty page off centre.
+              paddingBottom: walkthroughs.length > 0 ? 120 : spacing.lg,
               flexGrow: 1,
             }}
             refreshControl={
@@ -201,15 +195,8 @@ export default function ProjectWalkthroughsScreen() {
               ) : null
             }
             ListEmptyComponent={
-              <EmptyState
-                icon={Video}
-                title="No walkthroughs yet"
-                body="Record a narrated walk of the site and get two things: the video, and an AI Summary that describes every photo you took."
-                action={{
-                  label: "Record walkthrough",
-                  icon: Video,
-                  onPress: () => router.push(`/project/${id}/walkthrough-record`),
-                }}
+              <WalkthroughsEmpty
+                onRecord={() => router.push(`/project/${id}/walkthrough-record`)}
               />
             }
             renderItem={({ item }) => {
@@ -238,7 +225,7 @@ export default function ProjectWalkthroughsScreen() {
         {/*
           Not while the empty state is up, and not while the list is loading.
 
-          `ListEmptyComponent` offers "Record walkthrough" as its own action, so
+          `WalkthroughsEmpty` offers "Record walkthrough" as its own action, so
           with nothing recorded the rail would be a second identical button
           beside it. Hidden while loading too: a floating action over skeleton
           rows invites a tap before the screen can say whether there is
