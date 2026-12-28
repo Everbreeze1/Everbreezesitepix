@@ -105,7 +105,10 @@ describe("ticking a task photo is queued", () => {
     // Toggling the same photo twice replaces its own row, so the last state
     // the person chose is the one that lands.
     expect(handlers()).toContain("`task-photo:${taskId}:${photoId}`");
-    expect(screen()).toContain("taskPhotoRowId(id!, photoId)");
+    expect(read("apps/mobile/src/lib/use-task-photo-status.ts")).toContain(
+      "taskPhotoRowId(task.id, photoId)",
+    );
+    expect(screen()).toContain("useSetTaskPhotoStatus()");
   });
 
   it("no longer writes straight to the server", () => {

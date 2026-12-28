@@ -97,6 +97,8 @@ export type PhotoViewerProps = {
    * the same screen again and is left out.
    */
   inProject?: boolean;
+  /** Opened from this task's screen, so tapping it in the Tasks tab goes back. */
+  fromTaskId?: string;
 };
 
 /**
@@ -127,6 +129,7 @@ export function PhotoViewer({
   projectId: fallbackProjectId,
   onEndReached,
   inProject = false,
+  fromTaskId,
 }: PhotoViewerProps) {
   const focused = useIsFocused();
   const [currentId, setCurrentId] = useState<string | null>(photoId);
@@ -184,6 +187,7 @@ export function PhotoViewer({
           fallbackProjectId={fallbackProjectId ?? null}
           onEndReached={onEndReached}
           inProject={inProject}
+          fromTaskId={fromTaskId}
           tab={tab}
           setTab={setTab}
           snap={snap}
@@ -210,6 +214,7 @@ function ViewerBody({
   fallbackProjectId,
   onEndReached,
   inProject,
+  fromTaskId,
   tab,
   setTab,
   snap,
@@ -230,6 +235,7 @@ function ViewerBody({
   fallbackProjectId: string | null;
   onEndReached?: () => void;
   inProject: boolean;
+  fromTaskId?: string;
   tab: PanelTab;
   setTab: (tab: PanelTab) => void;
   snap: SheetSnap;
@@ -503,7 +509,15 @@ function ViewerBody({
             bottomInset={bottomInset}
           />
         }
-        tasks={<PhotoTasksTab photoId={photo.id} projectId={projectId} bottomInset={bottomInset} />}
+        tasks={
+          <PhotoTasksTab
+            photoId={photo.id}
+            projectId={projectId}
+            fromTaskId={fromTaskId}
+            onBackToTask={onClose}
+            bottomInset={bottomInset}
+          />
+        }
         comments={
           <View style={{ flex: 1, paddingBottom: tablet ? 0 : insets.bottom }}>
             <PhotoCommentsThread

@@ -1,5 +1,10 @@
 import { applyItemPatch, attachPhotoToItem } from "@/api/checklists";
-import { findQueuedPhotoId, uploadProjectPhoto, type PhotoPhase } from "@/api/photos";
+import {
+  findQueuedPhotoId,
+  linkAnnotatedPhoto,
+  uploadProjectPhoto,
+  type PhotoPhase,
+} from "@/api/photos";
 import type { Coords } from "@/api/photo-meta";
 import { applyPhotoPatch, type PhotoPatch } from "@/api/photo-edit";
 import { applyProjectPatch } from "@/api/projects";
@@ -28,7 +33,11 @@ import {
   type TaskDraft,
 } from "@/api/tasks";
 import { applyPhasePatch, applyWorkflowItemPatch } from "@/api/workflows";
-import { isCompletionRefusal, type TaskStatus } from "@/api/task-status";
+import {
+  isCompletionRefusal,
+  PHOTO_IN_PROGRESS_UNAVAILABLE,
+  type TaskStatus,
+} from "@/api/task-status";
 import { DeferredError, type OutboxKind, type OutboxRow } from "./outbox";
 import { completeSessionPhoto } from "./capture-session";
 import {
@@ -76,6 +85,11 @@ export type PhotoUploadPayload = {
    * writing `photo_id`, and the photo has no id until its upload lands.
    */
   attachToWorkflowItemId?: string | null;
+  /**
+   * The photo this one is a marked-up copy of, so a task that covers the
+   * original can show the drawing too.
+   */
+  annotatedFrom?: string | null;
   width?: number | null;
   height?: number | null;
   exif?: Record<string, unknown> | null;
@@ -107,7 +121,7 @@ function classify(message: string): boolean {
    * assigner, or a manager. That is a rule the queue cannot outlast, and the
    * sentence it raises is the explanation the user needs to see.
    */
-  if (isCompletionRefusal(message)) return true;
+  if (isCompletionRefusal(message) || message === PHOTO_IN_PROGRESS_UNAVAILABLE) return true;
   return (
     lower.includes("row-level security") ||
     lower.includes("violates foreign key") ||
@@ -225,7 +239,7 @@ export function siteLogPatchRowId(field: string, logId: string): string {
 export type TaskPhotoPatchPayload = {
   taskId: string;
   photoId: string;
-  status: "open" | "done";
+  status: TaskStatus;
 };
 
 /**
@@ -429,6 +443,12 @@ const handlers: Record<OutboxKind, Handler> = {
         completed_by: payload.userId,
       });
     }
+
+    if (payload.annotatedFrom) {
+      // The copy is already in the project; losing the link must not re-send it.
+      await linkAnnotatedPhoto(uploaded.id, payload.annotatedFrom).catch(() => {});
+      void queryClient.invalidateQueries({ queryKey: ["task-photos"] });
+    }
   },
 
   video_upload: async (row) => {
@@ -525,6 +545,11 @@ const handlers: Record<OutboxKind, Handler> = {
     const payload = JSON.parse(row.payload) as TaskPhotoPatchPayload;
     await setTaskPhotoStatus(payload.taskId, payload.photoId, payload.status);
     notifyTaskChanged(payload.taskId);
+    // The server rolls the task's own status up from its photos, so the screens
+    // showing it only learn the answer now.
+    void queryClient.invalidateQueries({ queryKey: ["task-photos", payload.taskId] });
+    void queryClient.invalidateQueries({ queryKey: ["photo-tasks", payload.photoId] });
+    void queryClient.invalidateQueries({ queryKey: ["project-tasks", row.project_id] });
   },
 
   site_log_patch: async (row) => {

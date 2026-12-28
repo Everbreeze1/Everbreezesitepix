@@ -1,22 +1,28 @@
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { calendarDueLabel } from "@everlumen/shared";
 import { listPhotoTasks, type PhotoTasks } from "@/api/photo-viewer";
 import { listMentionable } from "@/api/photo-comments";
-import { normaliseStatus, statusPatch, TASK_STATUS_LABELS } from "@/api/task-status";
+import {
+  normaliseStatus,
+  statusPatch,
+  TASK_PHOTO_STATUS_LABELS,
+  TASK_STATUS_LABELS,
+  type TaskStatus,
+} from "@/api/task-status";
 import type { TaskDraft, TaskRow } from "@/api/tasks";
 import { TaskEditorSheet } from "@/components/TaskEditorSheet";
+import { TaskPhotoStatusSheet } from "@/components/TaskPhotoStatusSheet";
 import { useAuth } from "@/lib/auth";
+import { useSetTaskPhotoStatus } from "@/lib/use-task-photo-status";
 import {
   taskCreateRowId,
   taskRowId,
-  taskPhotoRowId,
   type TaskCreatePayload,
   type TaskPatchPayload,
-  type TaskPhotoPatchPayload,
 } from "@/offline/handlers";
 import { enqueue } from "@/offline/outbox";
 import { refreshQueue, requestSync } from "@/offline/sync";
@@ -30,9 +36,9 @@ export const photoTasksKey = (photoId: string) => ["photo-tasks", photoId] as co
  * The Tasks tab: web's `PhotoTasksPanel`.
  *
  * Every task on the project that covers this photo, with this photo's own
- * state. The circle ticks this photo off the task, not the whole task, because
- * a task can span twelve photos and ticking here used to close the other
- * eleven; the task's own status is rolled up by the server. Workspaces that
+ * state. The circle moves this photo (to do, in progress, done), not the whole
+ * task, because a task can span twelve photos and ticking here used to close
+ * the other eleven; the task's own status is rolled up by the server. Workspaces that
  * predate per-photo state fall back to the task's status, as web does.
  *
  * "New task" opens the app's task editor and links the new task to this
@@ -41,13 +47,16 @@ export const photoTasksKey = (photoId: string) => ["photo-tasks", photoId] as co
 export function PhotoTasksTab({
   photoId,
   projectId,
-  onOpenTask,
+  fromTaskId,
+  onBackToTask,
   bottomInset,
 }: {
   photoId: string;
   projectId: string | null;
-  /** Called before leaving for a task's own screen. */
-  onOpenTask?: () => void;
+  /** The task whose screen the viewer was opened from, if any. */
+  fromTaskId?: string;
+  /** Close the viewer, landing back on that task. */
+  onBackToTask?: () => void;
   bottomInset: number;
 }) {
   const { user } = useAuth();
@@ -76,73 +85,41 @@ export function PhotoTasksTab({
   const data = query.data;
   const tasks = data?.tasks ?? [];
 
-  const isDone = (task: TaskRow) =>
+  const statusOf = (task: TaskRow): TaskStatus =>
     data && !data.unavailable
-      ? data.items[task.id]?.status === "done"
-      : normaliseStatus(task.status) === "done";
+      ? normaliseStatus(data.items[task.id]?.status)
+      : normaliseStatus(task.status);
 
-  const toggle = useMutation({
-    mutationFn: async (task: TaskRow) => {
-      const done = isDone(task);
-      if (data && !data.unavailable) {
-        const status = done ? "open" : "done";
-        queryClient.setQueryData<PhotoTasks>(key, (prev) =>
-          prev
-            ? {
-                ...prev,
-                items: {
-                  ...prev.items,
-                  [task.id]: {
-                    ...(prev.items[task.id] ?? {
-                      task_id: task.id,
-                      photo_id: photoId,
-                      note: null,
-                      completed_by: null,
-                      completed_at: null,
-                      updated_at: new Date().toISOString(),
-                    }),
-                    status,
-                  },
-                },
-              }
-            : prev,
-        );
-        await enqueue({
-          id: taskPhotoRowId(task.id, photoId),
-          kind: "task_photo_patch",
-          projectId,
-          payload: {
-            taskId: task.id,
-            photoId,
-            status,
-            invalidate: [key, ["project-tasks", projectId], ["task-photos", task.id]],
-          } as TaskPhotoPatchPayload,
-        });
-      } else {
-        const patch = statusPatch(done ? "open" : "done");
-        queryClient.setQueryData<PhotoTasks>(key, (prev) =>
-          prev
-            ? {
-                ...prev,
-                tasks: prev.tasks.map((row) => (row.id === task.id ? { ...row, ...patch } : row)),
-              }
-            : prev,
-        );
-        await enqueue({
-          id: taskRowId(task.id),
-          kind: "task_patch",
-          projectId,
-          payload: {
-            taskId: task.id,
-            patch,
-            invalidate: [key, ["project-tasks", projectId]],
-          } as TaskPatchPayload,
-        });
-      }
-      await refreshQueue();
-      requestSync();
-    },
-  });
+  const setPhotoStatus = useSetTaskPhotoStatus();
+  const [choosing, setChoosing] = useState<TaskRow | null>(null);
+
+  const choose = async (task: TaskRow, status: TaskStatus) => {
+    if (data && !data.unavailable) {
+      await setPhotoStatus({ task, photoId, projectId, status });
+      return;
+    }
+    const patch = statusPatch(status);
+    queryClient.setQueryData<PhotoTasks>(key, (prev) =>
+      prev
+        ? {
+            ...prev,
+            tasks: prev.tasks.map((row) => (row.id === task.id ? { ...row, ...patch } : row)),
+          }
+        : prev,
+    );
+    await enqueue({
+      id: taskRowId(task.id),
+      kind: "task_patch",
+      projectId,
+      payload: {
+        taskId: task.id,
+        patch,
+        invalidate: [key, ["project-tasks", projectId]],
+      } as TaskPatchPayload,
+    });
+    await refreshQueue();
+    requestSync();
+  };
 
   const create = async (draft: TaskDraft) => {
     if (!projectId || !user?.id) return;
@@ -205,10 +182,11 @@ export function PhotoTasksTab({
           </View>
         ) : (
           tasks.map((task) => {
-            const done = isDone(task);
+            const here = statusOf(task);
+            const done = here === "done";
             const status = normaliseStatus(task.status);
-            const Glyph = done ? CircleCheck : status === "in_progress" ? CircleDashed : Circle;
-            const tint = done ? c.success : status === "in_progress" ? c.safety : c.muted;
+            const Glyph = done ? CircleCheck : here === "in_progress" ? CircleDashed : Circle;
+            const tint = done ? c.success : here === "in_progress" ? c.safety : c.muted;
             const who = nameOf(task.assignee_user_id, task.assignee_email);
             const due = task.due_date ? calendarDueLabel(task.due_date) : null;
             const count = task.photo_ids?.length ?? 0;
@@ -226,14 +204,9 @@ export function PhotoTasksTab({
                 }}
               >
                 <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: done }}
-                  accessibilityLabel={
-                    done
-                      ? `Mark this photo not done on ${task.title}`
-                      : `Mark this photo done on ${task.title}`
-                  }
-                  onPress={() => toggle.mutate(task)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${TASK_PHOTO_STATUS_LABELS[here]} on ${task.title}, tap to change`}
+                  onPress={() => setChoosing(task)}
                   style={{
                     width: HIT_TARGET,
                     height: HIT_TARGET + 8,
@@ -247,7 +220,10 @@ export function PhotoTasksTab({
                   accessibilityRole="button"
                   accessibilityHint="Opens the task"
                   onPress={() => {
-                    onOpenTask?.();
+                    if (task.id === fromTaskId && onBackToTask) {
+                      onBackToTask();
+                      return;
+                    }
                     router.push({
                       pathname: "/task/[id]",
                       params: { id: task.id, projectId: task.project_id },
@@ -324,6 +300,15 @@ export function PhotoTasksTab({
           </Pressable>
         </View>
       ) : null}
+
+      <TaskPhotoStatusSheet
+        visible={choosing !== null}
+        current={choosing ? statusOf(choosing) : "open"}
+        onClose={() => setChoosing(null)}
+        onChoose={(status) => {
+          if (choosing) void choose(choosing, status);
+        }}
+      />
 
       {projectId ? (
         <TaskEditorSheet

@@ -31,6 +31,7 @@ import {
   taskPhotoItemPatch,
   taskStatusFromPhotos,
   type TaskPhotoItem,
+  type TaskPhotoStatus,
 } from "@/lib/task-photo-items";
 import { useReportPanelCount } from "@/features/photos/components/PhotoDetailsPanel";
 import type { CommentContributor } from "@/features/photos/components/PhotoCommentsPanel";
@@ -265,7 +266,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
     );
 
   /** This photo's own state on a task, which is what the circle shows now. */
-  const photoStatus = (t: Task): "open" | "done" => {
+  const photoStatus = (t: Task): TaskPhotoStatus => {
     if (!itemsReady) return t.status === "done" ? "done" : "open";
     return itemIndex.get(t.id)?.get(photoId)?.status ?? "open";
   };
@@ -280,7 +281,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
    * struck it through in each of their panels. It writes the (task, photo) row
    * now, and the database rolls the task up once the last photo lands.
    */
-  const setPhotoDone = async (t: Task, next: "open" | "done", note?: string | null) => {
+  const setPhotoDone = async (t: Task, next: TaskPhotoStatus, note?: string | null) => {
     if (!itemsReady) {
       void cycleTaskStatus(t);
       return;

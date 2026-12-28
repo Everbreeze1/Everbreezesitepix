@@ -262,6 +262,25 @@ export async function findQueuedPhotoId(
 }
 
 /**
+ * Record which photo a marked-up copy was drawn on.
+ *
+ * Marking up a copy points back at the first original, not at the copy, so
+ * every drawing of one photo is found from that photo.
+ */
+export async function linkAnnotatedPhoto(copyId: string, sourceId: string): Promise<void> {
+  const { data } = await supabase
+    .from("photos")
+    .select("annotated_from")
+    .eq("id", sourceId)
+    .maybeSingle();
+  const { error } = await supabase
+    .from("photos")
+    .update({ annotated_from: data?.annotated_from ?? sourceId })
+    .eq("id", copyId);
+  if (error) throw new Error(error.message);
+}
+
+/**
  * Upload one capture into `site-photos` plus a `photos` row.
  *
  * Path shape is `{userId}/{projectId}/{uuid}.jpg`, matching web. The bucket's

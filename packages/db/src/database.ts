@@ -981,6 +981,7 @@ export type Database = {
       };
       photos: {
         Row: {
+          annotated_from: string | null;
           archived: boolean;
           archived_at: string | null;
           caption: string | null;
@@ -1004,6 +1005,7 @@ export type Database = {
           workflow_phase_id: string | null;
         };
         Insert: {
+          annotated_from?: string | null;
           archived?: boolean;
           archived_at?: string | null;
           caption?: string | null;
@@ -1027,6 +1029,7 @@ export type Database = {
           workflow_phase_id?: string | null;
         };
         Update: {
+          annotated_from?: string | null;
           archived?: boolean;
           archived_at?: string | null;
           caption?: string | null;

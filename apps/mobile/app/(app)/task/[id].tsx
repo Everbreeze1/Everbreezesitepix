@@ -13,11 +13,16 @@ import {
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { calendarDueLabel, photoIsDone, relativeTime, taskPhotoProgress } from "@everlumen/shared";
+import {
+  calendarDueLabel,
+  relativeTime,
+  taskPhotoProgress,
+  taskPhotoStatus,
+} from "@everlumen/shared";
 import { Image } from "expo-image";
 import { deleteTask, listProjectTasks, type TaskDraft, type TaskRow } from "@/api/tasks";
 import { canDeleteTask } from "@/api/record-edit-rules";
-import { getTaskPhotoState } from "@/api/task-photos";
+import { getTaskPhotoState, type TaskPhoto } from "@/api/task-photos";
 import {
   createTaskComment,
   listProjectPeople,
@@ -46,26 +51,25 @@ import {
 } from "@/api/task-mentions";
 import {
   normaliseStatus,
+  TASK_PHOTO_STATUS_LABELS,
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
   type TaskPriority,
   type TaskStatus,
 } from "@/api/task-status";
 import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
+import { PhotoViewer } from "@/components/photo-viewer";
 import { TaskEditorSheet } from "@/components/TaskEditorSheet";
+import { TaskPhotoStatusSheet, TASK_PHOTO_STATUS_ICONS } from "@/components/TaskPhotoStatusSheet";
 import { useAuth } from "@/lib/auth";
-import {
-  taskEditRowId,
-  taskPhotoRowId,
-  type TaskEditPayload,
-  type TaskPhotoPatchPayload,
-} from "@/offline/handlers";
+import { useSetTaskPhotoStatus } from "@/lib/use-task-photo-status";
+import { taskEditRowId, type TaskEditPayload } from "@/offline/handlers";
 import { enqueue } from "@/offline/outbox";
 import { refreshQueue, requestSync } from "@/offline/sync";
 import { HIT_TARGET, radius, spacing, typography, useLayout, useTheme } from "@/theme";
 import {
   Calendar,
-  CircleCheck,
+  ChevronDown,
   MessageSquare,
   PenLine,
   Plus,
@@ -141,7 +145,8 @@ export default function TaskDetailScreen() {
   const task = tasksQuery.data?.find((row) => row.id === id) ?? null;
 
   const photosQuery = useQuery({
-    queryKey: ["task-photos", id, task?.photo_ids?.length ?? 0],
+    // "rows": older saved results lack the columns the photo viewer needs.
+    queryKey: ["task-photos", id, "rows", task?.photo_ids?.length ?? 0],
     queryFn: () => getTaskPhotoState(id!, task?.photo_ids ?? []),
     enabled: Boolean(id) && Boolean(task?.photo_ids?.length),
   });
@@ -152,39 +157,15 @@ export default function TaskDetailScreen() {
     [photoState, task?.photo_ids],
   );
 
-  /**
-   * Tick or untick one photograph, through the queue.
-   *
-   * This is the most on-site act in the app after taking the photograph:
-   * somebody is standing in front of the thing deciding it is done. It used to
-   * go straight to the server, so with the radio off the tile simply did not
-   * change and the crew had no way to record what they had just checked.
-   *
-   * The parent task's status is rolled up by a trigger, so the refetch below
-   * only tells the truth once the row has actually landed. Offline it will
-   * report the old state until the queue drains, which is honest: the server
-   * has not been told yet.
-   */
-  const togglePhoto = useMutation({
-    mutationFn: async (photoId: string) => {
-      const done = photoIsDone(photoState?.items, photoId);
-      await enqueue({
-        id: taskPhotoRowId(id!, photoId),
-        kind: "task_photo_patch",
-        projectId: projectId ?? null,
-        payload: {
-          taskId: id!,
-          photoId,
-          status: done ? "open" : "done",
-        } satisfies TaskPhotoPatchPayload,
-      });
-      requestSync();
-    },
-    onSuccess: () => {
-      void photosQuery.refetch();
-      void queryClient.invalidateQueries({ queryKey: tasksKey });
-    },
-  });
+  const setPhotoStatus = useSetTaskPhotoStatus();
+  /** The photo open full screen, and the one whose status is being chosen. */
+  const [openPhotoId, setOpenPhotoId] = useState<string | null>(null);
+  const [statusPhotoId, setStatusPhotoId] = useState<string | null>(null);
+
+  const photoUrls = useMemo(
+    () => Object.fromEntries((photoState?.photos ?? []).map((photo) => [photo.id, photo.url])),
+    [photoState?.photos],
+  );
 
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
   const byId = useMemo(() => new Map(members.map((member) => [member.user_id, member])), [members]);
@@ -466,12 +447,12 @@ export default function TaskDetailScreen() {
           */}
           {task ? <TaskSummary task={task} /> : null}
 
-          {photoState && photoState.photos.length > 0 && !photoState.unavailable ? (
+          {photoState && photoState.photos.length > 0 ? (
             <View style={{ gap: spacing.sm }}>
               <Text variant="overline" tone="muted">
                 PHOTOS ON THIS TASK
               </Text>
-              {progress ? (
+              {progress && !photoState.unavailable ? (
                 <ProgressBar
                   value={progress.done}
                   total={progress.total}
@@ -481,61 +462,21 @@ export default function TaskDetailScreen() {
               ) : null}
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={{ flexDirection: "row", gap: spacing.sm }}>
-                  {photoState.photos.map((photo) => {
-                    const done = photoIsDone(photoState.items, photo.id);
-                    return (
-                      <Pressable
-                        key={photo.id}
-                        accessibilityRole="button"
-                        accessibilityLabel={done ? "Done, tap to reopen" : "Open, tap to mark done"}
-                        accessibilityState={{ selected: done }}
-                        disabled={togglePhoto.isPending}
-                        onPress={() => togglePhoto.mutate(photo.id)}
-                        style={({ pressed }) => ({
-                          width: 96,
-                          gap: spacing.xs,
-                          padding: 4,
-                          borderWidth: 2,
-                          borderRadius: radius.md,
-                          borderColor: done ? theme.colors.success : theme.colors.border,
-                          opacity: pressed ? 0.7 : 1,
-                        })}
-                      >
-                        <Image
-                          source={photo.url ? { uri: photo.url } : undefined}
-                          style={{
-                            width: 84,
-                            height: 84,
-                            borderRadius: radius.sm,
-                            backgroundColor: theme.colors.muted,
-                          }}
-                          contentFit="cover"
-                        />
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 3,
-                            justifyContent: "center",
-                          }}
-                        >
-                          {done ? <Icon icon={CircleCheck} size="xs" tone="success" /> : null}
-                          <Text variant="caption" tone={done ? "success" : "muted"}>
-                            {done ? "Done" : "Open"}
-                          </Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
+                  {photoState.photos.map((photo) => (
+                    <TaskPhotoTile
+                      key={photo.id}
+                      photo={photo}
+                      status={
+                        photoState.unavailable || photo.markedUp
+                          ? null
+                          : taskPhotoStatus(photoState.items, photo.id)
+                      }
+                      onOpen={() => setOpenPhotoId(photo.id)}
+                      onStatus={() => setStatusPhotoId(photo.id)}
+                    />
+                  ))}
                 </View>
               </ScrollView>
-              {togglePhoto.error ? (
-                <Text variant="caption" tone="destructive">
-                  {togglePhoto.error instanceof Error
-                    ? togglePhoto.error.message
-                    : "Could not update that photo"}
-                </Text>
-              ) : null}
             </View>
           ) : null}
 
@@ -763,7 +704,123 @@ export default function TaskDetailScreen() {
         task={task}
         onSave={(next) => void saveEdit(next)}
       />
+
+      <TaskPhotoStatusSheet
+        visible={statusPhotoId !== null}
+        current={statusPhotoId ? taskPhotoStatus(photoState?.items, statusPhotoId) : "open"}
+        onClose={() => setStatusPhotoId(null)}
+        onChoose={(status) => {
+          if (!task || !statusPhotoId) return;
+          void setPhotoStatus({
+            task,
+            photoId: statusPhotoId,
+            projectId: projectId ?? task.project_id,
+            status,
+          });
+        }}
+      />
+
+      {/* The gallery's own viewer: zoom, annotate, caption, tags, tasks, comments. */}
+      <PhotoViewer
+        photos={photoState?.photos ?? []}
+        urls={photoUrls}
+        photoId={openPhotoId}
+        onChangePhoto={setOpenPhotoId}
+        onClose={() => setOpenPhotoId(null)}
+        projectId={projectId ?? task?.project_id}
+        fromTaskId={id}
+      />
     </KeyboardAvoidingView>
+  );
+}
+
+const PHOTO_TILE = 148;
+
+/**
+ * One photo on the task. The picture opens it full screen; its status is a
+ * separate button underneath, so looking at a photo never changes it.
+ */
+function TaskPhotoTile({
+  photo,
+  status,
+  onOpen,
+  onStatus,
+}: {
+  photo: TaskPhoto;
+  /** Null for a marked-up copy, which has no status of its own. */
+  status: TaskStatus | null;
+  onOpen: () => void;
+  onStatus: () => void;
+}) {
+  const theme = useTheme();
+  const color =
+    status === "done"
+      ? theme.colors.success
+      : status === "in_progress"
+        ? theme.colors.primary
+        : theme.colors.border;
+  const tone = status === "done" ? "success" : status === "in_progress" ? "primary" : "muted";
+
+  return (
+    <View
+      style={{
+        width: PHOTO_TILE,
+        borderWidth: 2,
+        borderRadius: radius.md,
+        borderColor: color,
+        overflow: "hidden",
+        backgroundColor: theme.colors.card,
+      }}
+    >
+      <Pressable
+        accessibilityRole="imagebutton"
+        accessibilityLabel={photo.caption ? `Open photo, ${photo.caption}` : "Open photo"}
+        onPress={onOpen}
+        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      >
+        <Image
+          source={photo.url ? { uri: photo.url } : undefined}
+          style={{ width: "100%", height: PHOTO_TILE, backgroundColor: theme.colors.muted }}
+          contentFit="cover"
+        />
+      </Pressable>
+      {status ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${TASK_PHOTO_STATUS_LABELS[status]}, tap to change`}
+          onPress={onStatus}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: spacing.xs,
+            minHeight: HIT_TARGET,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Icon icon={TASK_PHOTO_STATUS_ICONS[status]} size="sm" tone={tone} />
+          <Text variant="caption" tone={tone}>
+            {TASK_PHOTO_STATUS_LABELS[status]}
+          </Text>
+          <Icon icon={ChevronDown} size="xs" tone="muted" />
+        </Pressable>
+      ) : photo.markedUp ? (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: spacing.xs,
+            minHeight: HIT_TARGET,
+          }}
+        >
+          <Icon icon={PenLine} size="xs" tone="muted" />
+          <Text variant="caption" tone="muted">
+            Marked up
+          </Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 

@@ -9,6 +9,7 @@ import {
   type TaskPhotoStatus,
 } from "@everlumen/shared";
 import { signPhotoUrls, type PhotoListItem } from "./photos";
+import { PHOTO_IN_PROGRESS_UNAVAILABLE } from "./task-status";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -20,12 +21,18 @@ import { supabase } from "@/lib/supabase";
  * web one cannot disagree about whether a task is finished.
  */
 
-export type TaskPhoto = {
-  id: string;
+/** A whole photo row, so the photo viewer can open straight from the task. */
+export type TaskPhoto = PhotoListItem & {
   url: string | null;
-  caption: string | null;
-  taken_at: string | null;
+  /**
+   * A marked-up copy of one of the task's photos. Shown beside its original and
+   * not counted: it is the same work, drawn on, so it has no status of its own.
+   */
+  markedUp: boolean;
 };
+
+const PHOTO_COLUMNS =
+  "id, caption, storage_path, thumb_path, image_url, created_at, taken_at, phase, tags";
 
 export type TaskPhotoState = {
   photos: TaskPhoto[];
@@ -64,7 +71,7 @@ export async function getTaskPhotoState(
 
   const { data: photoRows, error } = await supabase
     .from("photos")
-    .select("id, caption, storage_path, thumb_path, image_url, created_at, taken_at, phase, tags")
+    .select(PHOTO_COLUMNS)
     // Trashed photos drop out rather than showing as broken tiles, and
     // `deleted_at` has no RLS predicate behind it.
     .is("deleted_at", null)
@@ -73,7 +80,22 @@ export async function getTaskPhotoState(
   if (error) throw new Error(error.message);
 
   const rows = (photoRows as PhotoListItem[]) ?? [];
-  const urls = await signPhotoUrls(rows);
+
+  /*
+   * Drawings made on these photos. Best effort: a database that does not have
+   * the column yet still shows the task's own photos.
+   */
+  const { data: copyRows } = await supabase
+    .from("photos")
+    .select(`${PHOTO_COLUMNS}, annotated_from`)
+    .is("deleted_at", null)
+    .in("annotated_from", ids)
+    .order("created_at", { ascending: true });
+  const copies = ((copyRows as unknown as (PhotoListItem & { annotated_from: string })[]) ?? [])
+    // A copy somebody put on the task itself is already one of its photos.
+    .filter((copy) => !ids.includes(copy.id));
+
+  const urls = await signPhotoUrls([...rows, ...copies]);
 
   // Ordered by the task's own list, not by the database, so the crew sees them
   // in the order the task was written.
@@ -81,12 +103,12 @@ export async function getTaskPhotoState(
   const photos: TaskPhoto[] = ids
     .map((id) => byId.get(id))
     .filter((row): row is PhotoListItem => Boolean(row))
-    .map((row) => ({
-      id: row.id,
-      url: urls[row.id] ?? null,
-      caption: row.caption,
-      taken_at: row.taken_at,
-    }));
+    .flatMap((row) => [
+      { ...row, url: urls[row.id] ?? null, markedUp: false },
+      ...copies
+        .filter((copy) => copy.annotated_from === row.id)
+        .map((copy) => ({ ...copy, url: urls[copy.id] ?? null, markedUp: true })),
+    ]);
 
   const { data: itemRows, error: itemError } = await supabase
     .from(TASK_PHOTO_ITEMS_TABLE as never)
@@ -116,7 +138,7 @@ export async function getTaskPhotoState(
 }
 
 /**
- * Tick or untick one photo.
+ * Move one photo on its task: to do, in progress or done.
  *
  * `completed_at` and `completed_by` are stamped by the trigger, never sent from
  * here: who closed something and when is a fact of the write, and a client that
@@ -128,9 +150,29 @@ export async function setTaskPhotoStatus(
   status: TaskPhotoStatus,
   note?: string | null,
 ): Promise<void> {
-  const patch = taskPhotoItemPatch(taskId, photoId, status, note);
+  const { note: savedNote, ...state } = taskPhotoItemPatch(taskId, photoId, status, note);
+  // Sent only when given one: a status change must not wipe the note of what
+  // was done to this photo.
+  const patch = note === undefined ? state : { ...state, note: savedNote };
   const { error } = await supabase
     .from(TASK_PHOTO_ITEMS_TABLE as never)
     .upsert(patch as never, { onConflict: "task_id,photo_id" });
+  if (error?.code === "23514" && status === "in_progress") {
+    throw new Error(PHOTO_IN_PROGRESS_UNAVAILABLE);
+  }
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Whether the database accepts "in progress" for one photo.
+ *
+ * That and `photos.annotated_from` arrive in the same migration, applied by
+ * hand, so the column answers for both. Only a missing column means no: a
+ * dropped connection throws, and the choice stays on offer.
+ */
+export async function photoInProgressReady(): Promise<boolean> {
+  const { error } = await supabase.from("photos").select("annotated_from").limit(1);
+  if (!error) return true;
+  if (error.code === "42703" || error.code === "PGRST204") return false;
+  throw new Error(error.message);
 }
