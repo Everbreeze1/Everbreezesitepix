@@ -104,3 +104,37 @@ export function transcriptionFailure(error: unknown): VoiceNoteFallback {
   }
   return "failed";
 }
+
+/** Shown where the words will appear, until the first ones do. */
+export const LIVE_WORDS_HINT = "Your words show here as you speak";
+
+/** What the phone has heard: `part` changes when it starts listening afresh. */
+export type LiveWordsEvent = { text: string; part: number };
+
+/** Words already settled, and the ones the phone may still correct. */
+export type LiveWords = { settled: string; current: string; part: number };
+
+export const NO_LIVE_WORDS: LiveWords = { settled: "", current: "", part: 0 };
+
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+/**
+ * The live words after the phone reports again. It normally sends the whole
+ * phrase each time, corrected, so that replaces the last one. After a pause
+ * some iOS versions start over with only the new words, which shows as a
+ * phrase suddenly less than half as long; those are added instead.
+ */
+export function addLiveWords(words: LiveWords, event: LiveWordsEvent): LiveWords {
+  const text = event.text.trim();
+  if (!text) return words;
+  const startedOver = event.part !== words.part || wordCount(text) * 2 < wordCount(words.current);
+  return {
+    settled: startedOver ? liveWordsText(words) : words.settled,
+    current: text,
+    part: event.part,
+  };
+}
+
+export function liveWordsText(words: LiveWords): string {
+  return [words.settled, words.current].filter(Boolean).join(" ");
+}

@@ -7,9 +7,14 @@ import {
   useAudioRecorderState,
 } from "expo-audio";
 import { transcribeVoiceNote } from "@/api/voice-note";
+import { allowLiveWords, startLiveWords } from "@/lib/live-words";
 import {
+  NO_LIVE_WORDS,
   VOICE_NOTE_MAX_SECONDS,
+  addLiveWords,
+  liveWordsText,
   transcriptionFailure,
+  type LiveWords,
   type VoiceNoteFallback,
 } from "@/lib/voice-note";
 
@@ -33,13 +38,19 @@ export type VoiceNotePhase = "idle" | "starting" | "recording" | "transcribing";
  * The audio session is only switched to recording while recording, and put
  * back after, so the camera and anything that plays sound are left as they
  * were.
+ *
+ * With `live`, `liveText` is what the phone itself has heard so far, null when
+ * it cannot listen (see `lib/live-words.ts`). The server's words still replace
+ * it, being more accurate; the phone's are kept only if the server has none.
  */
 export function useVoiceNoteRecorder({
   onText,
   onFallback,
+  live = false,
 }: {
   onText: (text: string) => void;
   onFallback: (reason: VoiceNoteFallback) => void;
+  live?: boolean;
 }) {
   const recorder = useAudioRecorder(VOICE_PRESET);
   const status = useAudioRecorderState(recorder, 250);
@@ -49,6 +60,30 @@ export function useVoiceNoteRecorder({
   const pending = useRef<Promise<void> | null>(null);
   const callbacks = useRef({ onText, onFallback });
   callbacks.current = { onText, onFallback };
+  const [liveText, setLiveText] = useState<string | null>(null);
+  const liveWords = useRef<LiveWords>(NO_LIVE_WORDS);
+  const stopLive = useRef<(() => Promise<void>) | null>(null);
+
+  async function startListening() {
+    const stopListening = await startLiveWords((event) => {
+      liveWords.current = addLiveWords(liveWords.current, event);
+      if (mounted.current) setLiveText(liveWordsText(liveWords.current));
+    });
+    if (!stopListening) return;
+    // Stopped or closed while it was starting.
+    if (phaseRef.current !== "recording") {
+      await stopListening();
+      return;
+    }
+    stopLive.current = stopListening;
+    if (mounted.current) setLiveText((text) => text ?? "");
+  }
+
+  async function stopListening() {
+    const stopNow = stopLive.current;
+    stopLive.current = null;
+    await stopNow?.();
+  }
 
   function move(next: VoiceNotePhase) {
     phaseRef.current = next;
@@ -63,6 +98,7 @@ export function useVoiceNoteRecorder({
       // goes back to playback only.
       if (phaseRef.current === "recording" || phaseRef.current === "starting") {
         phaseRef.current = "idle";
+        void stopListening();
         try {
           void recorder.stop().catch(() => undefined);
         } catch {
@@ -76,6 +112,8 @@ export function useVoiceNoteRecorder({
   async function start() {
     if (phaseRef.current !== "idle") return;
     move("starting");
+    liveWords.current = NO_LIVE_WORDS;
+    setLiveText(null);
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
@@ -83,12 +121,15 @@ export function useVoiceNoteRecorder({
         callbacks.current.onFallback("permission");
         return;
       }
+      // Asked before recording starts, so the prompt is not talked over.
+      const listen = live && (await allowLiveWords());
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       // Closed while the permission prompt was up.
       if ((phaseRef.current as VoiceNotePhase) !== "starting") return;
       recorder.record();
       move("recording");
+      if (listen) void startListening();
     } catch {
       void releaseAudio();
       move("idle");
@@ -105,6 +146,7 @@ export function useVoiceNoteRecorder({
     if (phaseRef.current !== "recording") return;
     move("transcribing");
     let uri: string | null = null;
+    await stopListening();
     try {
       await recorder.stop();
       uri = recorder.uri;
@@ -125,17 +167,23 @@ export function useVoiceNoteRecorder({
   }
 
   async function transcribe(uri: string | null) {
+    const fallBack = (reason: VoiceNoteFallback) => {
+      const heard = liveWordsText(liveWords.current);
+      if (heard) callbacks.current.onText(heard);
+      else callbacks.current.onFallback(reason);
+    };
     try {
       if (!uri) {
-        callbacks.current.onFallback("failed");
+        fallBack("failed");
         return;
       }
       const text = await transcribeVoiceNote(uri);
       if (text) callbacks.current.onText(text);
-      else callbacks.current.onFallback("silent");
+      else fallBack("silent");
     } catch (e) {
-      callbacks.current.onFallback(transcriptionFailure(e));
+      fallBack(transcriptionFailure(e));
     } finally {
+      if (mounted.current) setLiveText(null);
       move("idle");
     }
   }
@@ -148,7 +196,7 @@ export function useVoiceNoteRecorder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, elapsedMs]);
 
-  return { phase, elapsedMs, start, stop, settled };
+  return { phase, elapsedMs, liveText, start, stop, settled };
 }
 
 async function releaseAudio() {

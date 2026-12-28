@@ -16,6 +16,7 @@ import type { PhotoPhase } from "@/api/photos";
 import {
   DICTATION_DETAIL,
   DICTATION_HINT,
+  LIVE_WORDS_HINT,
   TRANSCRIBING_LABEL,
   VOICE_NOTE_LABEL,
   VOICE_NOTE_MAX_SECONDS,
@@ -58,6 +59,7 @@ const PHASES: { id: PhotoPhase; label: string }[] = [
  * and turns into a recording bar with the time and a Stop button; Stop sends
  * the clip for transcription ("Transcribing...") and the words are added to
  * the end of the note, still editable, saving as the caption as typing does.
+ * On an iPhone the words also show under the bar while they are spoken.
  * When recording cannot be used (no microphone permission, a server without
  * voice notes yet, a failed transcription) it says so in one line and opens
  * the keyboard, whose own mic dictates instead. See `lib/voice-note.ts`.
@@ -154,7 +156,9 @@ export function PhotoNoteEditor({
     };
   }, []);
 
+  const liveScroll = useRef<ScrollView>(null);
   const voice = useVoiceNoteRecorder({
+    live: true,
     onText: (text) => {
       if (open.current) setVoiceMessage(null);
       onCaptionChange(appendTranscript(captionRef.current, text));
@@ -428,6 +432,19 @@ export function PhotoNoteEditor({
                 </Pressable>
               ) : null}
 
+              {listening && voice.liveText !== null ? (
+                <ScrollView
+                  ref={liveScroll}
+                  style={[styles.live, typing && styles.liveTyping]}
+                  nestedScrollEnabled
+                  onContentSizeChange={() => liveScroll.current?.scrollToEnd({ animated: true })}
+                >
+                  <Text style={[styles.liveText, !voice.liveText && styles.liveHint]}>
+                    {voice.liveText || LIVE_WORDS_HINT}
+                  </Text>
+                </ScrollView>
+              ) : null}
+
               {typing && dictating ? (
                 <View style={styles.hintRow} accessibilityLiveRegion="polite">
                   <Icon icon={Mic} size="sm" color={theme.colors.primary} />
@@ -624,6 +641,11 @@ const styles = StyleSheet.create({
     backgroundColor: RECORDING_RED,
   },
   stopText: { color: FG, fontSize: 15, fontWeight: "800" },
+  /* Four lines, then it scrolls to keep the newest in view. */
+  live: { flexGrow: 0, maxHeight: 88, paddingHorizontal: spacing.md },
+  liveTyping: { maxHeight: 44 },
+  liveText: { color: FG, fontSize: 16, lineHeight: 22 },
+  liveHint: { color: "rgba(255,255,255,0.6)" },
   voiceMessage: { color: "#fde68a", fontSize: 13, fontWeight: "600" },
   hintRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   hint: { flex: 1, fontSize: 14, fontWeight: "800" },

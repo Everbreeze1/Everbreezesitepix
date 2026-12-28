@@ -85,7 +85,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.everlumen.app",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSSpeechRecognitionUsageDescription": "Everlumen shows your words on screen while you record a voice note."
       }
     },
     "android": {
