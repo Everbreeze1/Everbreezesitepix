@@ -83,7 +83,7 @@ export default function AppLayout() {
         screenOptions={(args) => ({
           ...fallbackBack(args as unknown as StackOptionsArgs),
           /*
-           * The menu, at the right end of every page's header (Aj, 2026-12-27:
+           * The project search and the menu, at the right end of every page's header (Aj, 2026-12-27:
            * "pop it open without having to come back to the home page"). A
            * screen with its own header action wraps it in `withMenu`, which
            * keeps the menu beside it, always outermost.
@@ -159,6 +159,7 @@ export default function AppLayout() {
         <Stack.Screen name="walkthroughs" options={{ title: "Walkthroughs" }} />
         <Stack.Screen name="reports" options={{ title: "Reports" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+        <Stack.Screen name="search" options={{ title: "Find a project" }} />
         <Stack.Screen name="map" options={{ title: "Map" }} />
         <Stack.Screen name="timeline" options={{ title: "Daily Pulse" }} />
         <Stack.Screen name="pipelines" options={{ title: "Pipelines" }} />

@@ -14,6 +14,7 @@ import {
   type GalleryFilters,
 } from "@/api/gallery-filters";
 import { MenuButton } from "@/components/AppMenu";
+import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { GalleryFilterSheet } from "@/components/GalleryFilterSheet";
 import { PhotoViewer, ThumbTagBadge, TileCaption } from "@/components/photo-viewer";
 import { mergeTags, phasePatch, trashPhotos, type PhotoPatch } from "@/api/photo-edit";
@@ -394,7 +395,12 @@ export default function GalleryScreen() {
       >
         <PageHeader
           onBack={selecting ? undefined : tabBack}
-          menu={<MenuButton />}
+          menu={
+            <>
+              {selecting ? null : <ProjectSearchButton besidePageSearch />}
+              <MenuButton />
+            </>
+          }
           title={selecting && selected.size > 0 ? `${selected.size} selected` : "Photo Library"}
           actions={
             <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>

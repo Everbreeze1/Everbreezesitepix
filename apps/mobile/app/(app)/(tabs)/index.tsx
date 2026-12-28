@@ -35,6 +35,7 @@ import { AccountSetupCard } from "@/components/AccountSetup";
 import { ActionRail } from "@/components/ActionRail";
 import { MENU_ICONS, MenuButton, useAppMenu } from "@/components/AppMenu";
 import { BrandMark } from "@/components/BrandMark";
+import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { QueueBanner } from "@/components/QueueBanner";
 import { HOME_TOOLS } from "@/lib/app-menu";
 import { useAuth } from "@/lib/auth";
@@ -423,7 +424,13 @@ export default function HomeScreen() {
           accessibilityLabel="Everlumen"
         >
           <BrandMark size={28} gapColor={theme.colors.card} />
-          <Text variant="heading" style={{ fontWeight: "700" }}>
+          {/* Shrinks a little, rather than wrapping, on the narrowest phones. */}
+          <Text
+            variant="heading"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={{ fontWeight: "700", flexShrink: 1 }}
+          >
             Everlumen
           </Text>
         </View>
@@ -500,7 +507,10 @@ export default function HomeScreen() {
         </Pressable>
 
         {/* In the same corner as on every other page (Aj, 2026-12-28). */}
-        <MenuButton />
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <ProjectSearchButton />
+          <MenuButton />
+        </View>
       </View>
 
       {/*

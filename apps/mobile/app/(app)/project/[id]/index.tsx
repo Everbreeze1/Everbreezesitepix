@@ -42,6 +42,7 @@ import {
   Link2,
   X,
   Menu,
+  Search,
 } from "@/ui/icons";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { FIELD_APP, fieldProjectTabs } from "@/lib/field-app";
@@ -81,7 +82,7 @@ import {
 import { ActionRail } from "@/components/ActionRail";
 import { useAppMenu } from "@/components/AppMenu";
 import { QueueBanner } from "@/components/QueueBanner";
-import { ProjectHero, ProjectHeroButton } from "@/components/ProjectHero";
+import { HERO_ROOMY_WIDTH, ProjectHero, ProjectHeroButton } from "@/components/ProjectHero";
 import { ProjectTabs, type ProjectTab } from "@/components/ProjectTabs";
 import { ProjectStatusChip } from "@/components/ProjectStatusChip";
 import { ProjectWorkflowStrip } from "@/components/ProjectWorkflowStrip";
@@ -159,13 +160,7 @@ const GRID_GAP = spacing.sm;
 type InPlaceTab = "photos" | "calendar";
 /** Tabs that open the section's own screen, which already exists as a route. */
 type LinkedTab =
-  | "documents"
-  | "reports"
-  | "checklists"
-  | "workflows"
-  | "tasks"
-  | "site-logs"
-  | "walkthroughs";
+  "documents" | "reports" | "checklists" | "workflows" | "tasks" | "site-logs" | "walkthroughs";
 type DetailTab = InPlaceTab | LinkedTab;
 
 /*
@@ -237,6 +232,8 @@ export default function ProjectDetailScreen() {
    */
   const layout = useLayout();
   const menu = useAppMenu();
+  // Six controls share the hero's top row; below this width they sit closer.
+  const heroRoomy = layout.width >= HERO_ROOMY_WIDTH;
   const screenWidth = layout.width;
   // The photo grid's gutter, plus the notch of a phone on its side (zero upright).
   const gridSide = spacing.lg + layout.safeSide;
@@ -883,14 +880,18 @@ export default function ProjectDetailScreen() {
                               alignItems: "center",
                               gap: spacing.xs,
                               height: HIT_TARGET,
-                              paddingHorizontal: spacing.lg,
+                              paddingHorizontal: heroRoomy
+                                ? spacing.lg
+                                : layout.width >= 375
+                                  ? spacing.md
+                                  : spacing.sm,
                               borderRadius: radius.pill,
                               backgroundColor: theme.colors.primary,
                               opacity: pressed ? 0.8 : 1,
                             })}
                           >
-                            {/* The narrowest phones have room for the word only. */}
-                            {layout.width >= 390 ? (
+                            {/* Most phones have room for the word only. */}
+                            {heroRoomy ? (
                               <Sparkles size={18} strokeWidth={2.25} color="#ffffff" />
                             ) : null}
                             <UIText variant="bodyStrong" style={{ color: "#ffffff" }}>
@@ -921,6 +922,12 @@ export default function ProjectDetailScreen() {
                           onPress={() => setActionsOpen(true)}
                         >
                           <MoreGlyph color="#ffffff" />
+                        </ProjectHeroButton>
+                        <ProjectHeroButton
+                          accessibilityLabel="Find a project"
+                          onPress={() => router.push("/search")}
+                        >
+                          <Icon icon={Search} size="md" color="#ffffff" />
                         </ProjectHeroButton>
                         <ProjectHeroButton accessibilityLabel="Open menu" onPress={menu.open}>
                           <Icon icon={Menu} size="md" color="#ffffff" />

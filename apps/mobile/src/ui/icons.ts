@@ -62,6 +62,7 @@ export { default as Flag } from "lucide-react-native/dist/esm/icons/flag";
 export { default as FolderInput } from "lucide-react-native/dist/esm/icons/folder-input";
 export { default as FolderKanban } from "lucide-react-native/dist/esm/icons/folder-kanban";
 export { default as FolderPlus } from "lucide-react-native/dist/esm/icons/folder-plus";
+export { default as FolderSearch } from "lucide-react-native/dist/esm/icons/folder-search";
 export { default as FilePlus } from "lucide-react-native/dist/esm/icons/file-plus";
 export { default as FileArchive } from "lucide-react-native/dist/esm/icons/file-archive";
 export { default as Folders } from "lucide-react-native/dist/esm/icons/folders";
