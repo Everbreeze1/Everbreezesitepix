@@ -1,0 +1,96 @@
+# Sends the app's current JavaScript to phones that already have the app, over
+# the air, without a new build. Phones pick it up the next time the app is
+# closed and opened again (the first open downloads it, the second runs it).
+#
+# How to run: GitHub > Actions > "App update (no new build)" > Run workflow.
+#   production  the TestFlight app
+#   preview     the Android test APK
+#
+# Only for changes to JavaScript. A new native module, package with native code
+# or app.json permission needs a build (and a new expo.version).
+#
+# Needs the EXPO_TOKEN repository secret, as the build workflows do.
+name: App update (no new build)
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Which installed apps to update
+        type: choice
+        options: [preview, production]
+        default: preview
+      message:
+        description: What changed, in a few words
+        type: string
+        required: true
+
+concurrency:
+  group: app-update-${{ inputs.channel }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: EAS update (${{ inputs.channel }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      CHANNEL: ${{ inputs.channel }}
+      MESSAGE: ${{ inputs.message }}
+      # A build takes these from eas.json, which an update does not read.
+      EXPO_PUBLIC_EVERLUMEN_SUPABASE_URL: https://ulmgvtuqjlzzadlwtiog.supabase.co
+      EXPO_PUBLIC_API_BASE_URL: https://api.everlumen.co
+      EXPO_PUBLIC_WEB_BASE_URL: https://everlumen.co
+      # app.config.js stamps this on the Account screen.
+      EAS_BUILD_GIT_COMMIT_HASH: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # Bundled and checked before anything is published: an update without
+      # these values would install, and then nobody could sign in.
+      - name: Bundle, and check it can reach the server
+        run: |
+          eas env:pull "$CHANNEL" --non-interactive --path "$RUNNER_TEMP/eas.env" > /dev/null
+          set -a; . "$RUNNER_TEMP/eas.env"; set +a
+          for name in EXPO_PUBLIC_EVERLUMEN_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY; do
+            if [ -z "${!name}" ] || [[ "${!name}" == \** ]]; then
+              echo "::error::$name cannot be read from the $CHANNEL environment on Expo. Nothing was published."
+              exit 1
+            fi
+          done
+          npx expo export --platform ios --platform android --output-dir dist
+          for platform in ios android; do
+            for value in "$EXPO_PUBLIC_EVERLUMEN_SUPABASE_PUBLISHABLE_KEY" ulmgvtuqjlzzadlwtiog.supabase.co api.everlumen.co; do
+              if ! grep -rqaF -- "$value" "dist/_expo/static/js/$platform"; then
+                echo "::error::The $platform bundle is missing a server setting. Nothing was published."
+                exit 1
+              fi
+            done
+          done
+
+      - name: Publish
+        run: |
+          for platform in ios android; do
+            eas update --channel "$CHANNEL" --environment "$CHANNEL" --platform "$platform" \
+              --input-dir dist --skip-bundler --message "$MESSAGE" --non-interactive
+          done
