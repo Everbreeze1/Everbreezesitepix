@@ -112,7 +112,7 @@ export const APP_MENU: AppMenuGroup[] = [
       { label: "Schedule", href: "/schedule", icon: "schedule" },
       { label: "Maps", href: "/map", icon: "map" },
       { label: "Pipelines", href: "/pipelines", icon: "pipelines" },
-      { label: "Timeline", href: "/timeline", icon: "timeline" },
+      { label: "Daily Pulse", href: "/timeline", icon: "timeline" },
       { label: "Groups", href: "/groups", icon: "groups" },
       { label: "Team activity", href: "/activity", icon: "activity" },
       { label: "Template library", href: "/templates", icon: "library" },

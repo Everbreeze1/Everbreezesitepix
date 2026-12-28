@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   byDate,
+  chartTop,
   dayHeading,
+  dayInWords,
   daysInMonth,
   densityOf,
   isFutureMonth,
   isoDate,
+  labelsDay,
+  monthBars,
   monthGrid,
   monthRange,
   monthSummary,
   shiftMonth,
+  stepDay,
+  tappedDay,
   thisMonth,
   weekdayLabels,
   type TimelineDay,
@@ -253,5 +259,67 @@ describe("monthSummary", () => {
 
   it("gets the singulars right", () => {
     expect(monthSummary([day({ photoCount: 1 })], false).text).toBe("1 photo across 1 day");
+  });
+});
+
+describe("the day chart", () => {
+  const december = { year: 2026, month: 11 };
+  const busy = (date: string, photoCount: number) => day({ date, photoCount });
+  const bars = monthBars(december, [
+    busy("2026-12-13", 2),
+    busy("2026-12-15", 4),
+    busy("2026-12-25", 8),
+    busy("2026-12-26", 14),
+  ]);
+
+  it("has a bar for every day, including the empty ones", () => {
+    expect(bars).toHaveLength(31);
+    expect(bars[0]).toEqual({ date: "2026-12-01", day: 1, count: 0 });
+    expect(bars[24]).toEqual({ date: "2026-12-25", day: 25, count: 8 });
+    expect(monthBars({ year: 2028, month: 1 }, [])).toHaveLength(29);
+  });
+
+  it("scales to a round number with a whole halfway line", () => {
+    const top = (count: number) => chartTop([{ date: "2026-12-01", day: 1, count }]);
+    // One photo must not fill the chart.
+    expect(top(0)).toBe(10);
+    expect(top(1)).toBe(10);
+    expect(top(10)).toBe(10);
+    expect(top(11)).toBe(20);
+    expect(top(41)).toBe(60);
+    expect(top(81)).toBe(100);
+    expect(top(101)).toBe(200);
+    expect(top(1234)).toBe(2000);
+  });
+
+  it("numbers the first and every fifth day when space is short", () => {
+    expect(bars.map((bar) => bar.day).filter(labelsDay)).toEqual([1, 5, 10, 15, 20, 25, 30]);
+  });
+
+  it("takes a tap on an empty day to mean the bar beside it", () => {
+    expect(tappedDay(bars, 24)).toBe("2026-12-25");
+    expect(tappedDay(bars, 23)).toBe("2026-12-25");
+    // The 14th sits between two bars: the taller one.
+    expect(tappedDay(bars, 13)).toBe("2026-12-15");
+    expect(tappedDay(bars, 4)).toBeNull();
+    expect(tappedDay(bars, 0)).toBeNull();
+    expect(tappedDay(bars, 31)).toBeNull();
+  });
+
+  it("steps over the empty days and stops at either end", () => {
+    expect(stepDay(bars, "2026-12-15", 1)).toBe("2026-12-25");
+    expect(stepDay(bars, "2026-12-15", -1)).toBe("2026-12-13");
+    expect(stepDay(bars, "2026-12-13", -1)).toBeNull();
+    expect(stepDay(bars, "2026-12-26", 1)).toBeNull();
+  });
+
+  it("titles a day in words, on the local date", () => {
+    const expected = new Date(2026, 11, 25).toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    });
+    expect(dayInWords("2026-12-25")).toBe(expected);
+    expect(dayInWords("2026-12-25")).not.toContain("2026-12-25");
   });
 });

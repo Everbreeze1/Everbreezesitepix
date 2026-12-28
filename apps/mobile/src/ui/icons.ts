@@ -36,6 +36,7 @@ export { default as Building2 } from "lucide-react-native/dist/esm/icons/buildin
 export { default as Calendar } from "lucide-react-native/dist/esm/icons/calendar";
 export { default as CalendarClock } from "lucide-react-native/dist/esm/icons/calendar-clock";
 export { default as Camera } from "lucide-react-native/dist/esm/icons/camera";
+export { default as ChartColumn } from "lucide-react-native/dist/esm/icons/chart-column";
 export { default as CheckCheck } from "lucide-react-native/dist/esm/icons/check-check";
 export { default as Library } from "lucide-react-native/dist/esm/icons/library";
 export { default as Link2 } from "lucide-react-native/dist/esm/icons/link-2";

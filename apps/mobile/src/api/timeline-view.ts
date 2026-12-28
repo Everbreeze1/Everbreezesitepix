@@ -159,7 +159,7 @@ export function isFutureMonth(month: Month, now: Date = new Date()): boolean {
   return month.year * 12 + month.month >= current.year * 12 + current.month;
 }
 
-/** Totals for the strip under the calendar. */
+/** Totals for the line under the month. */
 export function monthSummary(
   days: TimelineDay[],
   capped: boolean,
@@ -171,4 +171,73 @@ export function monthSummary(
 
   const text = `${photos}${capped ? "+" : ""} photo${photos === 1 ? "" : "s"} across ${activeDays} day${activeDays === 1 ? "" : "s"}`;
   return { photos, activeDays, text };
+}
+
+/** One day's bar on the timeline chart. */
+export type DayBar = { date: string; day: number; count: number };
+
+/** Every day of the month in order, including the ones with no photos. */
+export function monthBars(month: Month, days: TimelineDay[]): DayBar[] {
+  const index = byDate(days);
+  return Array.from({ length: daysInMonth(month) }, (_, i) => {
+    const date = isoDate(month.year, month.month, i + 1);
+    return { date, day: i + 1, count: index.get(date)?.photoCount ?? 0 };
+  });
+}
+
+/**
+ * The top of the chart's scale: the first round number the busiest day fits
+ * under, always even so the halfway line is a whole number of photos.
+ *
+ * Never below 10. A bar chart fits itself to its tallest bar, and without the
+ * floor a month whose best day was one photo would fill the screen.
+ */
+export function chartTop(bars: DayBar[]): number {
+  const max = Math.max(0, ...bars.map((bar) => bar.count));
+  for (let unit = 10; ; unit *= 10) {
+    for (const step of [1, 2, 3, 4, 6, 8]) {
+      if (step * unit >= max) return step * unit;
+    }
+  }
+}
+
+/** Whether a day's number is written under its bar when they do not all fit. */
+export function labelsDay(day: number): boolean {
+  return day === 1 || day % 5 === 0;
+}
+
+/**
+ * The day a tap on the chart means.
+ *
+ * A phone gives each day about 11pt, narrower than a fingertip, so a tap on an
+ * empty day beside a bar was meant for the bar. The taller one wins when there
+ * is a bar on both sides. Null when there is nothing within reach.
+ */
+export function tappedDay(bars: DayBar[], position: number): string | null {
+  const hit = bars[position];
+  if (!hit) return null;
+  if (hit.count > 0) return hit.date;
+  const beside = [bars[position - 1], bars[position + 1]]
+    .filter((bar): bar is DayBar => bar !== undefined && bar.count > 0)
+    .sort((a, b) => b.count - a.count);
+  return beside[0]?.date ?? null;
+}
+
+/** The nearest day with photos before (-1) or after (1) the given one. */
+export function stepDay(bars: DayBar[], date: string, by: -1 | 1): string | null {
+  const active = bars.filter((bar) => bar.count > 0);
+  const at = active.findIndex((bar) => bar.date === date);
+  return at === -1 ? null : (active[at + by]?.date ?? null);
+}
+
+/** A calendar date as people say it: "Friday, December 25". */
+export function dayInWords(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  // From parts, not `new Date(date)`: that parses as UTC midnight, which is the
+  // evening before anywhere west of Greenwich.
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
 }
