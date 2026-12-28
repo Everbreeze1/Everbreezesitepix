@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { photoInProgressReady } from "@/api/task-photos";
 import { TASK_PHOTO_STATUS_LABELS, TASK_STATUSES, type TaskStatus } from "@/api/task-status";
 import { Circle, CircleCheck, CircleDashed } from "@/ui/icons";
 import { ActionSheet, type LucideIcon } from "@/ui";
@@ -25,12 +27,21 @@ export function TaskPhotoStatusSheet({
   onClose: () => void;
   onChoose: (status: TaskStatus) => void;
 }) {
+  // Left out, rather than offered and refused, until the database accepts it.
+  const ready = useQuery({
+    queryKey: ["photo-in-progress-ready"],
+    queryFn: photoInProgressReady,
+  });
+  const choices = TASK_STATUSES.filter(
+    (status) => status !== "in_progress" || ready.data !== false,
+  );
+
   return (
     <ActionSheet
       visible={visible}
       onClose={onClose}
       title="This photo on the task"
-      actions={TASK_STATUSES.map((status) => ({
+      actions={choices.map((status) => ({
         label: TASK_PHOTO_STATUS_LABELS[status],
         icon: TASK_PHOTO_STATUS_ICONS[status],
         disabled: status === current,

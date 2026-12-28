@@ -56,6 +56,18 @@ describe("a photo on a task can be in progress", () => {
   });
 });
 
+describe("an app that reaches phones before the SQL is run", () => {
+  it("leaves in progress out, and never retries a refused one", () => {
+    expect(read("apps/mobile/src/components/TaskPhotoStatusSheet.tsx")).toContain(
+      "ready.data !== false",
+    );
+    expect(read("apps/mobile/src/api/task-photos.ts")).toContain('error?.code === "23514"');
+    expect(read("apps/mobile/src/offline/handlers.ts")).toContain(
+      "message === PHOTO_IN_PROGRESS_UNAVAILABLE",
+    );
+  });
+});
+
 describe("the task screen opens its photos", () => {
   const screen = read("apps/mobile/app/(app)/task/[id].tsx");
 

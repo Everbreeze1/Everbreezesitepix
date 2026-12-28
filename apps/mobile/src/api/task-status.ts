@@ -71,6 +71,13 @@ export function statusPatch(next: TaskStatus, now: () => Date = () => new Date()
 }
 
 /**
+ * What a photo set to in progress says on a database that only knows open and
+ * done. Final like a refusal: retrying would hold up the job's other uploads.
+ */
+export const PHOTO_IN_PROGRESS_UNAVAILABLE =
+  "In progress is not available for photos yet. The photo was left as it was.";
+
+/**
  * Whether a message from the database is a refusal that retrying cannot fix.
  *
  * The completion trigger added in `20260819000000_assignment_and_completion.sql`

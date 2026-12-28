@@ -9,6 +9,7 @@ import {
   type TaskPhotoStatus,
 } from "@everlumen/shared";
 import { signPhotoUrls, type PhotoListItem } from "./photos";
+import { PHOTO_IN_PROGRESS_UNAVAILABLE } from "./task-status";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -156,5 +157,22 @@ export async function setTaskPhotoStatus(
   const { error } = await supabase
     .from(TASK_PHOTO_ITEMS_TABLE as never)
     .upsert(patch as never, { onConflict: "task_id,photo_id" });
+  if (error?.code === "23514" && status === "in_progress") {
+    throw new Error(PHOTO_IN_PROGRESS_UNAVAILABLE);
+  }
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Whether the database accepts "in progress" for one photo.
+ *
+ * That and `photos.annotated_from` arrive in the same migration, applied by
+ * hand, so the column answers for both. Only a missing column means no: a
+ * dropped connection throws, and the choice stays on offer.
+ */
+export async function photoInProgressReady(): Promise<boolean> {
+  const { error } = await supabase.from("photos").select("annotated_from").limit(1);
+  if (!error) return true;
+  if (error.code === "42703" || error.code === "PGRST204") return false;
+  throw new Error(error.message);
 }

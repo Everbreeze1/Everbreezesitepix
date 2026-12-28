@@ -33,7 +33,11 @@ import {
   type TaskDraft,
 } from "@/api/tasks";
 import { applyPhasePatch, applyWorkflowItemPatch } from "@/api/workflows";
-import { isCompletionRefusal, type TaskStatus } from "@/api/task-status";
+import {
+  isCompletionRefusal,
+  PHOTO_IN_PROGRESS_UNAVAILABLE,
+  type TaskStatus,
+} from "@/api/task-status";
 import { DeferredError, type OutboxKind, type OutboxRow } from "./outbox";
 import { completeSessionPhoto } from "./capture-session";
 import {
@@ -117,7 +121,7 @@ function classify(message: string): boolean {
    * assigner, or a manager. That is a rule the queue cannot outlast, and the
    * sentence it raises is the explanation the user needs to see.
    */
-  if (isCompletionRefusal(message)) return true;
+  if (isCompletionRefusal(message) || message === PHOTO_IN_PROGRESS_UNAVAILABLE) return true;
   return (
     lower.includes("row-level security") ||
     lower.includes("violates foreign key") ||
