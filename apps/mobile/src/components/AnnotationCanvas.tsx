@@ -11,6 +11,7 @@ import Svg, {
   Rect,
   Text as SvgText,
 } from "react-native-svg";
+import { PHOTO_TEXT_LINE, photoTextLines } from "@everlumen/shared/photo-text";
 import {
   adjustMatrix,
   isAdjusted,
@@ -139,24 +140,33 @@ function renderShape(s: Shape, pxPerInch: number | null, canvas: Size) {
        */
       const common = {
         x: s.pos.x,
-        y: s.pos.y + s.size * 0.8,
         fontSize: s.size,
         fontWeight: "600" as const,
       };
+      const lines = photoTextLines(s.text).map((line, i) => ({
+        line,
+        y: s.pos.y + s.size * (0.8 + i * PHOTO_TEXT_LINE),
+      }));
       return (
         <G key={s.id}>
-          <SvgText
-            {...common}
-            fill="none"
-            stroke={readableOutline(s.color)}
-            strokeWidth={Math.max(2, s.size / 14) * 2}
-            strokeLinejoin="round"
-          >
-            {s.text}
-          </SvgText>
-          <SvgText {...common} fill={s.color}>
-            {s.text}
-          </SvgText>
+          {lines.map(({ line, y }, i) => (
+            <SvgText
+              key={`outline-${i}`}
+              {...common}
+              y={y}
+              fill="none"
+              stroke={readableOutline(s.color)}
+              strokeWidth={Math.max(2, s.size / 14) * 2}
+              strokeLinejoin="round"
+            >
+              {line}
+            </SvgText>
+          ))}
+          {lines.map(({ line, y }, i) => (
+            <SvgText key={`fill-${i}`} {...common} y={y} fill={s.color}>
+              {line}
+            </SvgText>
+          ))}
         </G>
       );
     }

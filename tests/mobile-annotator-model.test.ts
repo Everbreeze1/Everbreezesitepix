@@ -80,7 +80,7 @@ describe("web parity", () => {
       "Pins",
       "Numbers",
     ]);
-    expect(textSizeFor(img, 8)).toBe(Math.max(20, Math.round((900 / 28) * 2)));
+    expect(textSizeFor(img)).toBe(45);
   });
 });
 
@@ -102,6 +102,9 @@ describe("hit testing", () => {
     expect(moved).toMatchObject({ from: { x: 110, y: 120 }, to: { x: 510, y: 120 } });
     const bigger = transformShape(text, { kind: "br" }, 0, 0, { x: 0, y: 400 + 60 });
     expect(bigger).toMatchObject({ size: 50 });
+    const twoLines = { ...text, text: "Crack\nhere" };
+    const same = transformShape(twoLines, { kind: "br" }, 0, 0, { x: 0, y: 400 + 96 });
+    expect(same).toMatchObject({ size: 40 });
   });
 
   it("drops a tap that was not a drawing", () => {

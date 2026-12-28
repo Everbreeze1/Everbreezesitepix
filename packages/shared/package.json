@@ -16,6 +16,10 @@
       "types": "./src/photo-caption.ts",
       "default": "./src/photo-caption.ts"
     },
+    "./photo-text": {
+      "types": "./src/photo-text.ts",
+      "default": "./src/photo-text.ts"
+    },
     "./report-rich": {
       "types": "./src/report-rich.ts",
       "default": "./src/report-rich.ts"
