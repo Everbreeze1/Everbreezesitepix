@@ -22,6 +22,7 @@ import {
   setLink,
   setRuns,
   splitTypedLines,
+  pressEnter,
   textBlock,
   toggleMark,
   type DocBlock,
@@ -289,6 +290,35 @@ describe("blocks", () => {
     expect(serialiseDoc(splitTypedLines(block, runs, change))).toBe("<p>a<br>bc</p>");
   });
 
+  it("leaves a list when Enter is pressed on an empty item", () => {
+    const item = textBlock("bullet", [{ text: "one", marks: [] }]);
+    const first = pressEnter([item], item.id, { start: 3, end: 3 });
+    expect(first.blocks.map((b) => b.kind)).toEqual(["bullet", "bullet"]);
+    expect(first.focusId).toBe(first.blocks[1].id);
+    const second = pressEnter(first.blocks, first.focusId, { start: 0, end: 0 });
+    expect(second.focusId).toBe(first.focusId);
+    expect(second.blocks.map((b) => b.kind)).toEqual(["bullet", "paragraph"]);
+    expect(docHtml(second.blocks)).toBe("<ul><li><p>one</p></li></ul>");
+  });
+
+  it("splits at the caret, and replaces selected words", () => {
+    const [block] = text(parseDoc("<p>one <strong>two</strong> three</p>"));
+    const mid = pressEnter([block], block.id, { start: 6, end: 6 });
+    expect(serialiseDoc(mid.blocks)).toBe(
+      "<p>one <strong>tw</strong></p><p><strong>o</strong> three</p>",
+    );
+    const over = pressEnter([block], block.id, { start: 4, end: 8 });
+    expect(serialiseDoc(over.blocks)).toBe("<p>one </p><p>three</p>");
+  });
+
+  it("opens a line above when Enter is pressed at the very start", () => {
+    const [heading] = text(parseDoc("<h2>Title</h2>"));
+    const result = pressEnter([heading], heading.id, { start: 0, end: 0 });
+    expect(result.focusId).toBe(heading.id);
+    expect(result.blocks).toHaveLength(2);
+    expect(docHtml(result.blocks)).toBe("<h2>Title</h2>");
+  });
+
   it("starts a paragraph after a heading", () => {
     const [heading] = text(parseDoc("<h2>Title</h2>"));
     expect(continuation(heading).kind).toBe("paragraph");
@@ -417,13 +447,37 @@ describe("the screens use it", () => {
       "Link",
       "Bulleted list",
       "Numbered list",
-      "Large heading",
+      "Text",
+      "Title",
+      "Heading",
       "Small heading",
-      "Paragraph",
     ]) {
       expect(toolbar).toContain(`label="${label}"`);
     }
     // Removing something the phone cannot rebuild asks first.
     expect(toolbar).toContain("Alert.alert(");
+  });
+
+  it("keeps one bar on the keyboard, on every screen that has the editor", () => {
+    const editor = read("apps/mobile/src/components/FormattedTextEditor.tsx");
+    expect(editor).toContain("setBar?.(barId, bar)");
+    // Drawn among the words only where there is no dock to put it in.
+    expect(editor).toContain("const inlineBar = dock ? null : bar;");
+    for (const screen of [
+      "app/(app)/page/[pageId].tsx",
+      "app/(app)/document-template/[id].tsx",
+      "app/(app)/report/edit/[reportId].tsx",
+      "app/(app)/portfolio.tsx",
+      "src/components/portfolio/ShowcaseBuilder.tsx",
+    ]) {
+      expect(read(`apps/mobile/${screen}`), screen).toContain("<FormattingDock>");
+    }
+  });
+
+  it("saves a document by itself, and never blanks one that is being written", () => {
+    const screen = read("apps/mobile/app/(app)/page/[pageId].tsx");
+    expect(screen).toContain("AUTOSAVE_MS");
+    expect(screen).toContain("if (!page) {");
+    expect(screen).not.toContain("refreshing={query.isRefetching}");
   });
 });

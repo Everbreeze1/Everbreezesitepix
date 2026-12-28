@@ -17,6 +17,7 @@ import { storedCategory, tradeOf } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
 import { withMenu } from "@/components/AppMenu";
 import { FormattedTextEditor } from "@/components/FormattedTextEditor";
+import { FormattingDock } from "@/components/FormattingDock";
 import {
   canManageLibrary,
   confirmDelete,
@@ -264,57 +265,60 @@ export default function DocumentTemplateScreen() {
         }}
       />
 
-      <Screen scroll padded={false} bottomInset={spacing.xxl}>
-        <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md }}>
-          <Field
-            label="Name"
-            value={name}
-            onChangeText={setName}
-            editable={editable}
-            onBlur={commit}
-            returnKeyType="done"
-          />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            <Badge label={tradeOf(row.category)} tone="neutral" variant="outline" />
-            <Badge
-              label={`Files under ${FILING_OPTIONS.find((o) => o.id === row.filesUnder)?.label ?? "Reports"}`}
-              tone="neutral"
-              variant="soft"
+      <FormattingDock>
+        <Screen scroll padded={false} bottomInset={spacing.xxl}>
+          <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md }}>
+            <Field
+              label="Name"
+              value={name}
+              onChangeText={setName}
+              editable={editable}
+              onBlur={commit}
+              returnKeyType="done"
             />
-            {example ? <Badge label="Example" tone="neutral" variant="soft" /> : null}
-            {row.archived ? <Badge label="Archived" tone="neutral" variant="outline" /> : null}
-          </View>
-          {example ? (
-            <Text variant="caption" tone="muted">
-              This example is shared with every company, so it cannot be changed here. Edit a copy
-              to make your company&apos;s own version; it takes the example&apos;s place in your
-              library.
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+              <Badge label={tradeOf(row.category)} tone="neutral" variant="outline" />
+              <Badge
+                label={`Files under ${FILING_OPTIONS.find((o) => o.id === row.filesUnder)?.label ?? "Reports"}`}
+                tone="neutral"
+                variant="soft"
+              />
+              {example ? <Badge label="Example" tone="neutral" variant="soft" /> : null}
+              {row.archived ? <Badge label="Archived" tone="neutral" variant="outline" /> : null}
+            </View>
+            {example ? (
+              <Text variant="caption" tone="muted">
+                This example is shared with every company, so it cannot be changed here. Edit a copy
+                to make your company&apos;s own version; it takes the example&apos;s place in your
+                library.
+              </Text>
+            ) : lockedParts ? (
+              <Text variant="caption" tone="muted">
+                Tables, photo slots and fill-in fields are locked here and kept exactly as they are.
+                Headings, paragraphs and lists can be edited, and placeholders such as
+                {" {{project_name}} "}can be typed.
+              </Text>
+            ) : null}
+            {failure ? (
+              <Text variant="caption" tone="destructive">
+                {failure}
+              </Text>
+            ) : null}
+            <Text variant="caption" tone="muted" style={{ textAlign: "right" }}>
+              {editable ? (save.isPending ? "Saving" : dirty ? "Not saved yet" : "Saved") : ""}
             </Text>
-          ) : lockedParts ? (
-            <Text variant="caption" tone="muted">
-              Tables, photo slots and fill-in fields are locked here and kept exactly as they are.
-              Headings, paragraphs and lists can be edited, and placeholders such as
-              {" {{project_name}} "}can be typed.
-            </Text>
-          ) : null}
-          {failure ? (
-            <Text variant="caption" tone="destructive">
-              {failure}
-            </Text>
-          ) : null}
-          <Text variant="caption" tone="muted" style={{ textAlign: "right" }}>
-            {editable ? (save.isPending ? "Saving" : dirty ? "Not saved yet" : "Saved") : ""}
-          </Text>
 
-          <FormattedTextEditor
-            blocks={blocks}
-            onChange={setBlocks}
-            onCommit={commit}
-            editable={editable}
-            placeholder="Write the template"
-          />
-        </View>
-      </Screen>
+            <FormattedTextEditor
+              blocks={blocks}
+              onChange={setBlocks}
+              onCommit={commit}
+              editable={editable}
+              placeholder="Write the template"
+              writingSpace={200}
+            />
+          </View>
+        </Screen>
+      </FormattingDock>
 
       <ActionSheet
         visible={menuOpen}

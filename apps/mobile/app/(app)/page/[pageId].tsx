@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readableErrorMessage } from "@everlumen/shared";
-import { View } from "react-native";
+import { TextInput, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,15 +10,18 @@ import { serialiseBlocks } from "@/api/doc-blocks";
 import { docHtml, parseDoc, type DocBlock } from "@/api/rich-doc";
 import { withMenu } from "@/components/AppMenu";
 import { DocReader } from "@/components/DocReader";
-import { FormattedTextEditor } from "@/components/FormattedTextEditor";
-import { spacing } from "@/theme";
-import { FileText, Library, Link2, Save, TriangleAlert } from "@/ui/icons";
+import {
+  FormattedTextEditor,
+  type FormattedTextEditorHandle,
+} from "@/components/FormattedTextEditor";
+import { FormattingDock } from "@/components/FormattingDock";
+import { spacing, typography, useTheme } from "@/theme";
+import { FileText, Library, Link2, TriangleAlert } from "@/ui/icons";
 import {
   Badge,
   Button,
   ButtonRow,
   ErrorState,
-  Field,
   Screen,
   SectionHeader,
   SkeletonList,
@@ -36,11 +39,23 @@ import {
  * they were (see `rich-doc.ts`). So a page made from a rich template is
  * editable on the phone, and saving it cannot lose the parts that are not.
  *
+ * It opens as a page to write on: the title, then the words, with the one
+ * formatting bar on top of the keyboard. It saves by itself a moment after the
+ * typing stops, so there is no Save button to remember.
+ *
  * Saving always sends `expectedUpdatedAt`, and takes the new one from the
  * answer for the next save. Without it two people editing one page means the
  * second save silently overwrites the first.
  */
+/** How long the typing has to stop for before the page saves itself. */
+const AUTOSAVE_MS = 1500;
+
+const CONFLICT =
+  "Somebody else changed this page while you had it open. Load their version, then make your change again.";
+
 export default function PageScreen() {
+  const theme = useTheme();
+  const editor = useRef<FormattedTextEditorHandle>(null);
   const { pageId } = useLocalSearchParams<{ pageId: string }>();
   const queryClient = useQueryClient();
 
@@ -49,6 +64,8 @@ export default function PageScreen() {
   const [loaded, setLoaded] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [snippetsOpen, setSnippetsOpen] = useState(false);
+  /** Pulled down to reload. Not `isRefetching`, which is also true after every save. */
+  const [reloading, setReloading] = useState(false);
   /** A daily log opens to be read; Edit switches it to the editor. */
   const [editing, setEditing] = useState(false);
   /** The HTML last loaded or saved: a save is only sent when the body differs. */
@@ -111,9 +128,7 @@ export default function PageScreen() {
     onError: (error: unknown) => {
       const message = error instanceof Error ? error.message : "That did not save.";
       setFailure(
-        /conflict|modified|stale|updated|changed by someone/i.test(message)
-          ? "Somebody else changed this page while you had it open. Pull down to load their version, then make your change again."
-          : message,
+        /conflict|modified|stale|updated|changed by someone/i.test(message) ? CONFLICT : message,
       );
     },
   });
@@ -148,6 +163,32 @@ export default function PageScreen() {
     loaded &&
     (docHtml(blocks) !== savedHtml.current ||
       (title.trim() !== "" && title.trim() !== savedTitle.current));
+
+  // Saves on its own once the typing pauses. A failed save waits for the next
+  // change, or for Try again, rather than repeating itself.
+  useEffect(() => {
+    if (!dirty) return;
+    const timer = setTimeout(() => commitRef.current(), AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [blocks, title, dirty]);
+
+  /**
+   * Load the page again and start from it. The new copy is waited for: seeding
+   * straight away would put back the one already on the phone.
+   */
+  const reload = async () => {
+    setReloading(true);
+    try {
+      const result = await query.refetch();
+      if (result.isSuccess) {
+        setFailure(null);
+        setLoaded(false);
+      }
+    } finally {
+      setReloading(false);
+    }
+  };
+
   const lockedParts = useMemo(() => blocks.some((b) => b.kind === "raw"), [blocks]);
 
   /** A snippet goes in at the end as its HTML; anything uneditable stays locked. */
@@ -199,16 +240,18 @@ export default function PageScreen() {
   if (query.isLoading) {
     return (
       <>
-        <Stack.Screen options={{ title: "Page" }} />
+        <Stack.Screen options={{ title: "Document" }} />
         <SkeletonList rows={6} />
       </>
     );
   }
 
-  if (query.error || !page) {
+  // Only with nothing to show. A refresh that fails in the background must not
+  // take away a page somebody is in the middle of writing.
+  if (!page) {
     return (
       <>
-        <Stack.Screen options={{ title: "Page" }} />
+        <Stack.Screen options={{ title: "Document" }} />
         <ErrorState
           title="Could not load this page"
           message={query.error instanceof Error ? query.error.message : undefined}
@@ -236,11 +279,8 @@ export default function PageScreen() {
         <Screen
           scroll
           padded={false}
-          refreshing={query.isRefetching}
-          onRefresh={() => {
-            setLoaded(false);
-            void query.refetch();
-          }}
+          refreshing={reloading}
+          onRefresh={() => void reload()}
           bottomInset={spacing.xxl}
         >
           <View style={{ padding: spacing.lg, gap: spacing.md }}>
@@ -260,15 +300,13 @@ export default function PageScreen() {
   return (
     <>
       {/*
-        "Page", not the record's own name: it is already in the Title field
+        "Document", not the record's own name: it is already in the title
         below, the nav bar truncates it to a prefix that identifies nothing, and
-        reading the live field state renamed the screen on every keystroke. The
-        loading and error states above always said "Page"; only this one
-        disagreed.
+        reading the live field state renamed the screen on every keystroke.
       */}
       <Stack.Screen
         options={{
-          title: isLog ? "Edit log" : "Page",
+          title: isLog ? "Edit log" : "Document",
           ...(isLog
             ? {
                 headerRight: () => (
@@ -287,154 +325,179 @@ export default function PageScreen() {
         }}
       />
 
-      <Screen
-        scroll
-        padded={false}
-        refreshing={query.isRefetching}
-        onRefresh={() => {
-          // Reloading is how somebody recovers from a conflict, so it has to
-          // re-seed rather than leave the stale draft in place.
-          setLoaded(false);
-          void query.refetch();
-        }}
-        bottomInset={spacing.xxl}
-      >
-        <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md }}>
-          <Field
-            label="Title"
-            value={title}
-            onChangeText={setTitle}
-            onBlur={commit}
-            returnKeyType="done"
-          />
-
-          {failure ? (
-            <Badge label={failure} tone="danger" variant="soft" icon={TriangleAlert} />
-          ) : null}
-        </View>
-
-        <SectionHeader title="Page" />
-        <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
-          {lockedParts ? (
-            // Said once, above the document, as well as on each locked card.
-            <Text variant="caption" tone="muted">
-              Tap a box in a table to fill it in, by typing or with the mic. Photos, checklists and
-              other parts made on the web are kept exactly as they are.
-            </Text>
-          ) : null}
-
-          <FormattedTextEditor
-            blocks={blocks}
-            onChange={setBlocks}
-            onCommit={commit}
-            placeholder="Start writing"
-          />
-
-          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-            <Button
-              label="Snippets"
-              icon={Library}
-              variant="secondary"
-              size="sm"
-              onPress={() => setSnippetsOpen(true)}
+      <FormattingDock>
+        <Screen
+          scroll
+          padded={false}
+          refreshing={reloading}
+          onRefresh={() => void reload()}
+          bottomInset={spacing.xxl}
+        >
+          <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm }}>
+            <TextInput
+              accessibilityLabel="Title"
+              value={title}
+              onChangeText={setTitle}
+              onBlur={commit}
+              placeholder="Title"
+              placeholderTextColor={theme.colors.mutedForeground}
+              returnKeyType="next"
+              // Return moves down into the page without the keyboard closing.
+              submitBehavior="submit"
+              onSubmitEditing={() => editor.current?.focusStart()}
+              style={[
+                typography.title,
+                // A fixed line height clips a single-line field on iOS.
+                {
+                  lineHeight: undefined,
+                  color: theme.colors.foreground,
+                  paddingVertical: spacing.xs,
+                },
+              ]}
             />
-            <Text variant="caption" tone="muted" style={{ flex: 1, textAlign: "right" }}>
-              {save.isPending ? "Saving" : dirty ? "Not saved yet" : "Saved"}
-            </Text>
-            {/* The primary action sits on the right, on a phone and a tablet alike. */}
-            <Button
-              label="Save"
-              icon={Save}
-              size="sm"
-              disabled={save.isPending || !dirty}
-              onPress={commit}
+            {failure ? (
+              <>
+                {/* In full: a badge is one line, and the end is the part that says what to do. */}
+                <Text variant="caption" tone="destructive">
+                  {failure}
+                </Text>
+                <ButtonRow>
+                  {failure === CONFLICT ? (
+                    <Button
+                      label="Load their version"
+                      variant="secondary"
+                      size="sm"
+                      disabled={reloading}
+                      onPress={() => void reload()}
+                    />
+                  ) : (
+                    <Button
+                      label="Try again"
+                      variant="secondary"
+                      size="sm"
+                      disabled={save.isPending || !dirty}
+                      onPress={commit}
+                    />
+                  )}
+                </ButtonRow>
+              </>
+            ) : (
+              <Text variant="caption" tone="muted">
+                {save.isPending || dirty ? "Saving" : "Saved"}
+              </Text>
+            )}
+            {lockedParts ? (
+              // Said once, above the document, as well as on each locked card.
+              <Text variant="caption" tone="muted">
+                Tap a box in a table to fill it in, by typing or with the mic. Photos, checklists
+                and other parts made on the web are kept exactly as they are.
+              </Text>
+            ) : null}
+
+            <FormattedTextEditor
+              ref={editor}
+              blocks={blocks}
+              onChange={setBlocks}
+              onCommit={commit}
+              placeholder="Start writing"
+              writingSpace={240}
             />
+
+            <ButtonRow>
+              <Button
+                label="Snippets"
+                icon={Library}
+                variant="secondary"
+                size="sm"
+                onPress={() => setSnippetsOpen(true)}
+              />
+            </ButtonRow>
           </View>
-        </View>
 
-        {/*
+          {/*
           Export and sharing are about the document as it stands. A live link is
           stated plainly: the page is on the open internet with no login in front
           of it.
         */}
-        <SectionHeader title="Export" />
-        <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
-          <Button
-            label={exportPdf.isPending ? "Building the PDF" : "Export as PDF"}
-            icon={FileText}
-            variant="secondary"
-            fullWidth
-            disabled={exportPdf.isPending}
-            onPress={() => exportPdf.mutate()}
-          />
-          <Text variant="caption" tone="muted">
-            {/*
+          <SectionHeader title="Export" />
+          <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
+            <Button
+              label={exportPdf.isPending ? "Building the PDF" : "Export as PDF"}
+              icon={FileText}
+              variant="secondary"
+              fullWidth
+              disabled={exportPdf.isPending}
+              onPress={() => exportPdf.mutate()}
+            />
+            <Text variant="caption" tone="muted">
+              {/*
               Includes the locked parts the phone cannot edit, which is the
               point: the document a technician hands somebody on site is the
               whole of it.
             */}
-            Saved into this job's Documents, then opened. A phone has no downloads folder, so filing
-            it is what makes it findable later.
-          </Text>
-          {exportPdf.error ? (
-            <Text variant="caption" tone="destructive">
-              {exportPdf.error instanceof Error
-                ? readableErrorMessage(exportPdf.error, "Could not export this page as a PDF.")
-                : "Could not export this document."}
+              Saved into this job's Documents, then opened. A phone has no downloads folder, so
+              filing it is what makes it findable later.
             </Text>
-          ) : null}
-        </View>
-
-        <SectionHeader title="Share" />
-        <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
-          {isShareLive(page.share_token, page.revoked_at) ? (
-            <>
-              <Badge label="Link is live" tone="warning" icon={Link2} variant="soft" />
-              <Text variant="caption" tone="muted">
-                Anyone holding the link can read this document without signing in.
+            {exportPdf.error ? (
+              <Text variant="caption" tone="destructive">
+                {exportPdf.error instanceof Error
+                  ? readableErrorMessage(exportPdf.error, "Could not export this page as a PDF.")
+                  : "Could not export this document."}
               </Text>
-              <ButtonRow>
-                <Button
-                  label="Send the link"
-                  icon={Link2}
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => {
-                    const url = publicUrl("pages", page.share_token);
-                    if (url) void openShareSheet(url, title || "Document");
-                  }}
-                />
-                <Button
-                  label="Stop sharing"
-                  variant="secondary"
-                  size="sm"
-                  disabled={share.isPending}
-                  onPress={() => share.mutate(false)}
-                />
-              </ButtonRow>
-            </>
-          ) : (
-            <>
-              <Text variant="caption" tone="muted">
-                {/*
+            ) : null}
+          </View>
+
+          <SectionHeader title="Share" />
+          <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
+            {isShareLive(page.share_token, page.revoked_at) ? (
+              <>
+                <Badge label="Link is live" tone="warning" icon={Link2} variant="soft" />
+                <Text variant="caption" tone="muted">
+                  Anyone holding the link can read this document without signing in.
+                </Text>
+                <ButtonRow>
+                  <Button
+                    label="Send the link"
+                    icon={Link2}
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => {
+                      const url = publicUrl("pages", page.share_token);
+                      if (url) void openShareSheet(url, title || "Document");
+                    }}
+                  />
+                  <Button
+                    label="Stop sharing"
+                    variant="secondary"
+                    size="sm"
+                    disabled={share.isPending}
+                    onPress={() => share.mutate(false)}
+                  />
+                </ButtonRow>
+              </>
+            ) : (
+              <>
+                <Text variant="caption" tone="muted">
+                  {/*
                   Said before the tap. The same token comes back if sharing is
                   turned on again later, which is why stopping is safe but is
                   not the same as never having shared.
                 */}
-                Creating a link puts this document on the open internet for anyone holding it.
-              </Text>
-              <Button
-                label={share.isPending ? "Creating" : "Share a link"}
-                icon={Link2}
-                variant="secondary"
-                fullWidth
-                disabled={share.isPending}
-                onPress={() => share.mutate(true)}
-              />
-            </>
-          )}
-        </View>
-      </Screen>
+                  Creating a link puts this document on the open internet for anyone holding it.
+                </Text>
+                <Button
+                  label={share.isPending ? "Creating" : "Share a link"}
+                  icon={Link2}
+                  variant="secondary"
+                  fullWidth
+                  disabled={share.isPending}
+                  onPress={() => share.mutate(true)}
+                />
+              </>
+            )}
+          </View>
+        </Screen>
+      </FormattingDock>
 
       <SnippetSheet
         visible={snippetsOpen}
