@@ -1,8 +1,11 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import type { LiveMeasureState } from "@/lib/live-measure";
+import { MEASURE_IS_ESTIMATE, type LiveMeasureState } from "@/lib/live-measure";
 import { radius, spacing, useTheme } from "@/theme";
 import { Icon } from "@/ui";
 import { Plus, RotateCcw } from "@/ui/icons";
+
+/** Android sizes can be inches out, so this stays up while there are any. */
+const ESTIMATE_HINT = "Estimates only. Check with a tape measure";
 
 /**
  * A few words on what to do next, or what is in the way of measuring. Null once
@@ -24,7 +27,8 @@ export function liveMeasureHint({ state, pending, count }: LiveMeasureState): st
       return "Can't read this surface. Try next to it";
     case "ready":
       if (pending) return "Now the other side, then tap +";
-      return count > 0 ? null : "Point at one side and tap +, or drag across";
+      if (count > 0) return MEASURE_IS_ESTIMATE ? ESTIMATE_HINT : null;
+      return "Point at one side and tap +, or drag across";
   }
 }
 

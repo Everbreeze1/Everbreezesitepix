@@ -46,6 +46,8 @@ export type Shape =
       to: Point;
       /** Its real length: read from the phone's depth sensor, or typed in. */
       inches?: number;
+      /** The length is Android's estimate, not a sensor reading or typed in. */
+      estimate?: boolean;
     })
   | (ShapeBase & { kind: "text"; color: string; size: number; pos: Point; text: string })
   | (ShapeBase & { kind: "sticker"; glyph: string; size: number; pos: Point });
@@ -434,6 +436,19 @@ export function formatInches(inches: number): string {
 }
 
 /**
+ * An estimated length: whole inches with a "≈", because closer than that would
+ * be a claim an Android phone cannot back up. `≈ 3' 1"  ·  94 cm`.
+ */
+export function formatEstimate(inches: number): string {
+  const whole = Math.round(inches);
+  const feet = Math.floor(whole / 12);
+  const imp = feet > 0 ? `${feet}' ${whole % 12}"` : `${whole}"`;
+  const cm = inches * 2.54;
+  const met = cm >= 99.5 ? `${(cm / 100).toFixed(2)} m` : `${Math.round(cm)} cm`;
+  return `≈ ${imp}  ·  ${met}`;
+}
+
+/**
  * What a measurement says, or null when nobody knows its length yet.
  *
  * Its own length first (depth sensor or typed in), then the scale the person
@@ -445,7 +460,7 @@ export function measureLabel(
   s: Extract<Shape, { kind: "measure" }>,
   pxPerInch: number | null,
 ): string | null {
-  if (s.inches != null) return formatInches(s.inches);
+  if (s.inches != null) return s.estimate ? formatEstimate(s.inches) : formatInches(s.inches);
   return pxPerInch ? formatInches(dist(s.from, s.to) / pxPerInch) : null;
 }
 

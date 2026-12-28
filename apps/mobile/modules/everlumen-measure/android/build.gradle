@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'co.everlumen.measure'
+version = '1.0.0'
+
+android {
+  namespace "co.everlumen.measure"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Google's ARCore. The phone's half of it is "Google Play Services for AR".
+  implementation 'com.google.ar:core:1.48.0'
+}

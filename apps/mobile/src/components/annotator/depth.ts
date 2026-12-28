@@ -32,10 +32,17 @@ export type PhotoDepth = {
   fy: number;
   cx: number;
   cy: number;
+  /** Worked out from the camera (Android) rather than read by a sensor. */
+  estimate?: boolean;
 };
 
 export type MeasuredLine = { from: Point; to: Point; inches: number };
-export type MeasuredPhoto = { lines: MeasuredLine[]; depth: PhotoDepth | null };
+export type MeasuredPhoto = {
+  lines: MeasuredLine[];
+  depth: PhotoDepth | null;
+  /** The lines' lengths are Android's estimates. */
+  estimate?: boolean;
+};
 
 /** The live ruler's lines as markup, drawn as the Measure tool draws its own. */
 export function measuredShapes(measured: MeasuredPhoto): Shape[] {
@@ -43,6 +50,7 @@ export function measuredShapes(measured: MeasuredPhoto): Shape[] {
     ...line,
     id: nextId(),
     kind: "measure",
+    estimate: measured.estimate,
     color: DEFAULT_COLOR,
     width: measureWidth(DEFAULT_WIDTH),
   }));
@@ -99,7 +107,7 @@ export function remeasure(s: Shape, image: WorkingImage, depth: PhotoDepth | nul
   const inches = depth
     ? inchesBetween(depth, mapPixel(image.toPhoto, s.from), mapPixel(image.toPhoto, s.to))
     : null;
-  return { ...s, inches: inches ?? undefined };
+  return { ...s, inches: inches ?? undefined, estimate: depth?.estimate };
 }
 
 /** The native module's little-endian 16-bit numbers. */

@@ -761,7 +761,11 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       const inches = toInches(parseFloat(c.value), c.unit);
       if (inches) {
         changeShapes((s) =>
-          s.map((sh) => (sh.id === shape.id && sh.kind === "measure" ? { ...sh, inches } : sh)),
+          s.map((sh) =>
+            sh.id === shape.id && sh.kind === "measure"
+              ? { ...sh, inches, estimate: undefined }
+              : sh,
+          ),
         );
       }
       return;

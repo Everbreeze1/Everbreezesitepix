@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Linking, Platform, Pressable, View } from "react-native";
 import { router, Stack } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import type { HelpIconId } from "@everlumen/shared/help-guides";
@@ -192,6 +192,20 @@ export default function HelpScreen() {
                 />
               </ListGroup>
             </View>
+            {/* Google asks every app that uses ARCore to say so where people can find it. */}
+            {Platform.OS === "android" ? (
+              <Pressable
+                accessibilityRole="link"
+                onPress={() =>
+                  void WebBrowser.openBrowserAsync("https://policies.google.com/privacy")
+                }
+              >
+                <Text variant="caption" tone="muted">
+                  Live measuring runs on Google Play Services for AR (ARCore), which is provided by
+                  Google and governed by the Google Privacy Policy.
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </Columns>
       </Screen>
