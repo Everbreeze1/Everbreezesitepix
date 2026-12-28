@@ -17,6 +17,16 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   done: "Done",
 };
 
+/**
+ * The same three steps for one photo on a task. "To do" rather than "Open",
+ * because under a picture "Open" reads as a button that opens the picture.
+ */
+export const TASK_PHOTO_STATUS_LABELS: Record<TaskStatus, string> = {
+  open: "To do",
+  in_progress: "In progress",
+  done: "Done",
+};
+
 export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
   low: "Low",
   normal: "Normal",
@@ -70,5 +80,5 @@ export function statusPatch(next: TaskStatus, now: () => Date = () => new Date()
  * writing.
  */
 export function isCompletionRefusal(message: string): boolean {
-  return /can mark this (checklist|task|workflow)/i.test(message);
+  return /can mark this (checklist|task|workflow|photo)/i.test(message);
 }

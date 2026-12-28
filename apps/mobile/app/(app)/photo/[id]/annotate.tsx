@@ -78,6 +78,7 @@ export default function AnnotateScreen() {
       projectId,
       caption: annotatedCaption(caption),
       phase: phase ?? "untagged",
+      annotatedFrom: id,
       // The flattened file's real size: rotate and crop change it.
       width: out.width,
       height: out.height,

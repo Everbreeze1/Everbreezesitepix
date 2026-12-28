@@ -174,6 +174,7 @@ export {
   taskPhotoProgress,
   taskStatusFromPhotos,
   photoIsDone,
+  taskPhotoStatus,
   photoPositionInTask,
   taskWorkSummary,
   taskPhotoItemPatch,

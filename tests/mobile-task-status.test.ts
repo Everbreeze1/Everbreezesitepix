@@ -84,6 +84,11 @@ describe("isCompletionRefusal", () => {
         "Only the assignee, the person who assigned it, or a manager can mark this workflow complete.",
       ),
     ).toBe(true);
+    expect(
+      isCompletionRefusal(
+        "Only the assignee, the person who assigned it, or a manager can mark this photo done.",
+      ),
+    ).toBe(true);
   });
 
   it("does not swallow a network failure", () => {

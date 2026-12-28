@@ -8,8 +8,9 @@
  * per task and no way to say which photos were handled.
  *
  * `task_photo_items` (supabase/migrations/20260906000000_task_photo_items.sql)
- * holds the per-photo half: done or not, what was done, by whom. This module is
- * the client-side mirror of the rollup in that migration -
+ * holds the per-photo half: where it stands, what was done, by whom. This module is
+ * the client-side mirror of the rollup, last defined in
+ * 20261228000000_task_photo_in_progress_and_markups.sql -
  * `taskStatusFromPhotos` is `task_photo_rollup_status` in the same order with
  * the same branches - so a row updates optimistically to exactly the state the
  * database is about to write. If one changes, change both.
@@ -19,7 +20,7 @@
  */
 
 export type TaskStatus = "open" | "in_progress" | "done";
-export type TaskPhotoStatus = "open" | "done";
+export type TaskPhotoStatus = "open" | "in_progress" | "done";
 
 export const TASK_PHOTO_ITEMS_TABLE = "task_photo_items";
 
@@ -271,12 +272,21 @@ export function taskStatusFromPhotos(
   const { total, done } = taskPhotoProgress(photoIds, itemsForTask);
   if (total === 0) return current;
   if (done >= total) return "done";
-  if (done > 0) return "in_progress";
+  const started = taskPhotoIds(photoIds).some(
+    (id) => taskPhotoStatus(itemsForTask, id) === "in_progress",
+  );
+  if (done > 0 || started) return "in_progress";
   if (current === "done") return "open";
   return current;
 }
 
-/** Whether this one photo is outstanding on this one task. */
+/** Where this one photo stands on this one task. No row means not started. */
+export function taskPhotoStatus(itemsForTask: ItemLookup, photoId: string): TaskPhotoStatus {
+  const status = itemFor(itemsForTask, photoId)?.status;
+  return status === "done" || status === "in_progress" ? status : "open";
+}
+
+/** Whether this one photo is done on this one task. */
 export function photoIsDone(itemsForTask: ItemLookup, photoId: string): boolean {
   return itemFor(itemsForTask, photoId)?.status === "done";
 }

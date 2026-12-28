@@ -45,6 +45,14 @@ export function patchPhotoCaches(queryClient: QueryClient, id: string, patch: Ph
           }
         : data,
   );
+  queryClient.setQueriesData<{ photos: PhotoListItem[] }>({ queryKey: ["task-photos"] }, (data) =>
+    data?.photos
+      ? {
+          ...data,
+          photos: data.photos.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)),
+        }
+      : data,
+  );
   queryClient.setQueryData<PhotoDetail | null>(["photo-detail", id], (data) =>
     data ? { ...data, ...patch } : data,
   );
