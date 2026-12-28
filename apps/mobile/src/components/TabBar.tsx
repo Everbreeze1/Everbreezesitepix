@@ -2,7 +2,7 @@ import { Pressable, View } from "react-native";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { spacing, useRightRail, useTheme } from "@/theme";
 import { Text } from "@/ui";
-import { FloatingMenuButton, withAlpha } from "./AppMenu";
+import { withAlpha } from "./AppMenu";
 
 /**
  * The bottom tab bar.
@@ -23,29 +23,12 @@ import { FloatingMenuButton, withAlpha } from "./AppMenu";
  * "Capture photo" action for the nearest or most recent job, drawn by Home
  * itself (in its hero row on a phone, in its `ActionRail` on a tablet).
  *
- * **On a tablet, or any screen in landscape, there is no bar at all.** On Home
- * one round button floats on the right edge instead: the menu. Every other
- * page has it at the right end of its header, off its content (Aj,
- * 2026-12-27). A tablet is held
- * with a hand on each side, most often by someone right handed, and on a
- * landscape 11 inch screen the bottom centre is the one spot neither thumb can
- * reach without letting go; the right edge is where the tapping thumb already
- * rests.
- *
- * This replaced a full-height dark rail on that edge. The rail cost a strip of
- * the screen for four tabs and a lot of empty chrome, and still reached less
- * of the product than the website's sidebar. The menu button opens
- * `AppMenu`, which lists every destination the web sidebar has, and the page
- * keeps the full width. The button sits on the lower third of the edge
- * (Jon, 2026-09-29), where the resting thumb is, and stops above the create
- * actions `ActionRail` keeps in the lower right corner.
+ * **On a tablet, or any screen in landscape, there is no bar at all.** A
+ * full-height rail and then a floating menu button stood on the right edge
+ * there. Now the menu is at the top right of every page, Home included (Aj,
+ * 2026-12-28), and `AppMenu` lists these four with everything else, so the
+ * page keeps the full width.
  */
-/**
- * How far the floating menu button sits above the bottom edge: clear of a pair
- * of `ActionRail` buttons (64 + 52 + gaps) in the same corner.
- */
-const RAIL_LIFT = 184;
-
 export function TabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
   const theme = useTheme();
   const rail = useRightRail();
@@ -123,34 +106,7 @@ export function TabBar({ state, descriptors, navigation, insets }: BottomTabBarP
     );
   };
 
-  // The other tabs carry the menu in their own header, like every other page.
-  if (rail && state.routes[state.index].name !== "index") return null;
-
-  if (rail) {
-    return (
-      <View
-        pointerEvents="box-none"
-        style={{
-          /*
-           * Out of the layout, so the screens take the full width. Pinned to
-           * the whole height of the edge with the button at the foot of it,
-           * lifted to the lower third, and never lower than the corner the
-           * `ActionRail` create buttons use.
-           */
-          position: "absolute",
-          top: insets.top + spacing.md,
-          bottom: 0,
-          right: insets.right + spacing.md,
-          justifyContent: "flex-end",
-          alignItems: "center",
-          gap: spacing.md,
-          paddingBottom: RAIL_LIFT + insets.bottom,
-        }}
-      >
-        <FloatingMenuButton />
-      </View>
-    );
-  }
+  if (rail) return null;
 
   return (
     <View

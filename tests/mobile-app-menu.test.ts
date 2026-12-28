@@ -159,49 +159,53 @@ describe("isMenuItemActive", () => {
 });
 
 describe("how the menu is reached", () => {
-  it("replaces the tablet rail with a floating menu button", () => {
+  it("draws nothing over the page: no tablet rail and no floating button", () => {
+    // Aj, 2026-12-28: the floating button on Home "looks kind of misplaced".
     const bar = read("apps/mobile/src/components/TabBar.tsx");
-    const railBranch = bar.slice(
-      bar.indexOf("if (rail) {"),
-      bar.indexOf("return (", bar.indexOf("if (rail) {") + 200),
-    );
-    // Out of the layout, so the page keeps the full width.
-    expect(railBranch).toContain('position: "absolute"');
-    expect(railBranch).toContain("<FloatingMenuButton />");
-    // No tabs stacked down the edge any more: they are rows in the menu.
-    expect(railBranch).not.toContain("state.routes.map");
-    expect(bar).not.toContain("width: 96 + insets.right");
+    expect(bar).toContain("if (rail) return null;");
+    for (const file of [
+      "apps/mobile/src/components/TabBar.tsx",
+      "apps/mobile/src/components/AppMenu.tsx",
+      `${APP}/(tabs)/index.tsx`,
+    ]) {
+      expect(read(file), file).not.toContain("FloatingMenuButton");
+    }
   });
 
-  it("draws the floating menu button big, high-contrast and on the lower third", () => {
-    // Jon, 2026-09-29: "closer to lower third of the page, give it a good
-    // color contrast and make it bigger".
+  it("draws the menu button high-contrast", () => {
+    // Jon, 2026-09-29: "give it a good color contrast".
     const menu = read("apps/mobile/src/components/AppMenu.tsx");
-    const button = menu.slice(menu.indexOf("export function FloatingMenuButton"));
-    expect(menu).toContain("export const FLOATING_MENU_SIZE = 62;");
+    const button = menu.slice(menu.indexOf("export function MenuButton"));
     expect(button).toContain('accessibilityLabel="Open menu"');
     expect(button).toContain("backgroundColor: theme.colors.foreground");
     expect(button).toContain("color={theme.colors.background}");
-    const home = read(`${APP}/(tabs)/index.tsx`);
-    expect(home).toContain('bottom: "22%"');
-    expect(home).not.toContain("<MenuButton />");
-    const bar = read("apps/mobile/src/components/TabBar.tsx");
-    expect(bar).toContain('justifyContent: "flex-end"');
   });
 
-  it("is at the right end of every other page's header", () => {
+  it("is the last thing in Home's header, after the bell and the account", () => {
+    const home = read(`${APP}/(tabs)/index.tsx`);
+    const at = home.indexOf("<MenuButton />");
+    expect(at).toBeGreaterThan(home.indexOf('accessibilityLabel="Account"'));
+    expect(at).toBeLessThan(home.indexOf("<Screen"));
+  });
+
+  it("is not on Account, which always has Back instead", () => {
+    // Aj, 2026-12-28: "it should just be for the account management".
+    const account = read(`${APP}/(tabs)/account.tsx`);
+    expect(account).not.toContain("MenuButton");
+    expect(account).toContain('tabBack ?? (() => router.navigate("/"))');
+    expect(account).toContain("onPress={goBack}");
+  });
+
+  it("is at the right end of every page's header", () => {
     // Aj, 2026-12-27: "pop it open without having to come back to the home
     // page", and not "sticking out there in the middle of the page".
     const layout = read(`${APP}/_layout.tsx`);
     expect(layout).toContain("headerRight: withMenu(),");
-    for (const tab of ["projects", "gallery", "account"]) {
+    for (const tab of ["index", "projects", "gallery"]) {
       expect(read(`${APP}/(tabs)/${tab}.tsx`), tab).toContain("<MenuButton />");
     }
     expect(read("apps/mobile/src/components/ProjectSubPageHeader.tsx")).toContain("<MenuButton />");
     expect(read(`${APP}/project/[id]/index.tsx`)).toContain("onPress={menu.open}");
-    expect(read("apps/mobile/src/components/TabBar.tsx")).toContain(
-      'if (rail && state.routes[state.index].name !== "index") return null;',
-    );
   });
 
   it("survives a screen's own header actions", () => {

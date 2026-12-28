@@ -23,13 +23,13 @@ import {
   UserRound,
   UserX,
 } from "@/ui/icons";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import Constants from "expo-constants";
 import { useQuery } from "@tanstack/react-query";
 import { ApiClientError } from "@everlumen/api-client";
-import { MenuButton } from "@/components/AppMenu";
 import { getMyProfile } from "@/api/profile";
 import { getUnreadNotificationCount } from "@/api/notifications";
 import { getTrashCounts } from "@/api/trash";
@@ -41,13 +41,13 @@ import { FIELD_APP } from "@/lib/field-app";
 import { useAccountOwner, usePlatformAdmin } from "@/lib/use-access";
 import { useQueue } from "@/offline/use-queue";
 import { useTabBack } from "@/lib/navigation";
-import { spacing } from "@/theme";
+import { spacing, useLayout, useTheme } from "@/theme";
 import {
   Avatar,
   Badge,
   Button,
   CountBadge,
-  IconButton,
+  Icon,
   ListGroup,
   ListRow,
   RowDivider,
@@ -74,7 +74,12 @@ import {
  * taps one expecting to stay inside the app.
  */
 export default function AccountScreen() {
+  const theme = useTheme();
+  const layout = useLayout();
+  const insets = useSafeAreaInsets();
+  // Always a way out: a tablet has no tab bar, and this page has no menu.
   const tabBack = useTabBack();
+  const goBack = tabBack ?? (() => router.navigate("/"));
   const { user, signOut } = useAuth();
   const queue = useQueue();
   /*
@@ -178,359 +183,384 @@ export default function AccountScreen() {
   const pending = queue.outstanding;
 
   return (
-    <Screen scroll padded={false} bottomInset={80}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      {/*
+        Back, and no menu: this page is for managing the account and nothing
+        else (Aj, 2026-12-28). It stays put while the page scrolls under it.
+      */}
       <View
         style={{
           flexDirection: "row",
-          alignItems: "center",
-          gap: spacing.lg,
-          paddingHorizontal: spacing.lg,
-          paddingTop: spacing.xxl,
+          paddingTop: insets.top + spacing.xs,
+          paddingBottom: spacing.xs,
+          paddingHorizontal: spacing.md + layout.safeSide,
         }}
       >
-        {/* Only when reached from another tab or the menu; see `useTabBack`. */}
-        {tabBack ? (
-          <IconButton
-            icon={ChevronLeft}
-            accessibilityLabel="Back"
-            surface={false}
-            onPress={tabBack}
-          />
-        ) : null}
-        <Avatar
-          name={profileName ?? user?.email ?? null}
-          uri={profileQuery.data?.avatar_url}
-          size="lg"
-        />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="title" numberOfLines={1}>
-            {profileName ?? user?.email ?? "Signed in"}
-          </Text>
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {profileName ? (user?.email ?? "") : "Everlumen field app"}
-          </Text>
-        </View>
-        <MenuButton />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={goBack}
+          hitSlop={8}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xs,
+            minHeight: 44,
+            paddingRight: spacing.md,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Icon icon={ChevronLeft} size="lg" />
+          <Text variant="bodyStrong">Back</Text>
+        </Pressable>
       </View>
+      <Screen scroll padded={false} bottomInset={80}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.lg,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.lg,
+          }}
+        >
+          <Avatar
+            name={profileName ?? user?.email ?? null}
+            uri={profileQuery.data?.avatar_url}
+            size="lg"
+          />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="title" numberOfLines={1}>
+              {profileName ?? user?.email ?? "Signed in"}
+            </Text>
+            <Text variant="caption" tone="muted" numberOfLines={1}>
+              {profileName ? (user?.email ?? "") : "Everlumen field app"}
+            </Text>
+          </View>
+        </View>
 
-      {/*
+        {/*
         The web Settings page's personal sections, native: they are four
         screens of switches and fields, and none of them needs a browser.
       */}
-      {/*
+        {/*
         Upright, one scroll of sections as before. On its side the
         sections sit in columns, so the screen is not one long list with
         empty margins either side.
       */}
-      <Columns minColumn={340} gap={spacing.md} base={spacing.lg}>
-        <View style={{ gap: spacing.md }}>
-          <SectionHeader title="You" />
-          <View style={{ paddingHorizontal: spacing.lg }}>
-            <ListGroup>
-              <ListRow
-                icon={UserRound}
-                title="Profile"
-                subtitle="Name, job title and picture"
-                onPress={() => router.push("/settings/profile")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={Mail}
-                title="Email notifications"
-                subtitle="Assignments, mentions, copied in, work done"
-                onPress={() => router.push("/settings/notification-preferences")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={KeyRound}
-                title="Email and password"
-                subtitle="How you sign in"
-                onPress={() => router.push("/settings/security")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={Palette}
-                title="Appearance"
-                subtitle="Light, dark or match the phone"
-                onPress={() => router.push("/settings/appearance")}
-              />
-            </ListGroup>
+        <Columns minColumn={340} gap={spacing.md} base={spacing.lg}>
+          <View style={{ gap: spacing.md }}>
+            <SectionHeader title="You" />
+            <View style={{ paddingHorizontal: spacing.lg }}>
+              <ListGroup>
+                <ListRow
+                  icon={UserRound}
+                  title="Profile"
+                  subtitle="Name, job title and picture"
+                  onPress={() => router.push("/settings/profile")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={Mail}
+                  title="Email notifications"
+                  subtitle="Assignments, mentions, copied in, work done"
+                  onPress={() => router.push("/settings/notification-preferences")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={KeyRound}
+                  title="Email and password"
+                  subtitle="How you sign in"
+                  onPress={() => router.push("/settings/security")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={Palette}
+                  title="Appearance"
+                  subtitle="Light, dark or match the phone"
+                  onPress={() => router.push("/settings/appearance")}
+                />
+              </ListGroup>
+            </View>
           </View>
-        </View>
-        <View style={{ gap: spacing.md }}>
-          <SectionHeader title="Inbox" />
-          <View style={{ paddingHorizontal: spacing.lg }}>
-            <ListGroup>
-              <ListRow
-                icon={Bell}
-                title="Notifications"
-                subtitle={
-                  unread === 0 ? "Assignments, mentions and completions" : `${unread} unread`
-                }
-                right={unread > 0 ? <CountBadge count={unread} tone="primary" /> : undefined}
-                unread={unread > 0}
-                onPress={() => router.push("/notifications")}
-              />
-            </ListGroup>
+          <View style={{ gap: spacing.md }}>
+            <SectionHeader title="Inbox" />
+            <View style={{ paddingHorizontal: spacing.lg }}>
+              <ListGroup>
+                <ListRow
+                  icon={Bell}
+                  title="Notifications"
+                  subtitle={
+                    unread === 0 ? "Assignments, mentions and completions" : `${unread} unread`
+                  }
+                  right={unread > 0 ? <CountBadge count={unread} tone="primary" /> : undefined}
+                  unread={unread > 0}
+                  onPress={() => router.push("/notifications")}
+                />
+              </ListGroup>
+            </View>
           </View>
-        </View>
-        <View style={{ gap: spacing.md }}>
-          <SectionHeader title="On this phone" />
-          <View style={{ paddingHorizontal: spacing.lg }}>
-            <ListGroup>
-              <ListRow
-                icon={BellRing}
-                iconTone={push.blocked ? "muted" : "primary"}
-                title="Push notifications"
-                /*
+          <View style={{ gap: spacing.md }}>
+            <SectionHeader title="On this phone" />
+            <View style={{ paddingHorizontal: spacing.lg }}>
+              <ListGroup>
+                <ListRow
+                  icon={BellRing}
+                  iconTone={push.blocked ? "muted" : "primary"}
+                  title="Push notifications"
+                  /*
               Named honestly rather than reduced to on/off. "Not available on a
               simulator" and "turned off in your phone settings" send somebody
               to two different places, and collapsing them into "off" sends them
               to the wrong one.
             */
-                subtitle={pushStatusLabel(push.blocked, Boolean(push.token))}
-                right={
-                  push.blocked ? (
-                    <Badge label="Off" tone="neutral" variant="outline" />
-                  ) : push.token ? (
-                    <Badge label="On" tone="success" />
-                  ) : undefined
-                }
-              />
-              <RowDivider />
-              <ListRow
-                icon={CloudUpload}
-                iconTone={queue.failed > 0 ? "destructive" : "primary"}
-                title="Upload queue"
-                subtitle={
-                  pending === 0
-                    ? "Everything is uploaded"
-                    : queue.failed > 0
-                      ? `${queue.failed} need attention`
-                      : `${queue.pending} waiting to send`
-                }
-                right={
-                  <CountBadge count={pending} tone={queue.failed > 0 ? "danger" : "primary"} />
-                }
-                onPress={() => router.push("/queue")}
-              />
-              <RowDivider />
-              {/*
+                  subtitle={pushStatusLabel(push.blocked, Boolean(push.token))}
+                  right={
+                    push.blocked ? (
+                      <Badge label="Off" tone="neutral" variant="outline" />
+                    ) : push.token ? (
+                      <Badge label="On" tone="success" />
+                    ) : undefined
+                  }
+                />
+                <RowDivider />
+                <ListRow
+                  icon={CloudUpload}
+                  iconTone={queue.failed > 0 ? "destructive" : "primary"}
+                  title="Upload queue"
+                  subtitle={
+                    pending === 0
+                      ? "Everything is uploaded"
+                      : queue.failed > 0
+                        ? `${queue.failed} need attention`
+                        : `${queue.pending} waiting to send`
+                  }
+                  right={
+                    <CountBadge count={pending} tone={queue.failed > 0 ? "danger" : "primary"} />
+                  }
+                  onPress={() => router.push("/queue")}
+                />
+                <RowDivider />
+                {/*
             Next to the upload queue, because both answer "where did my work
             go". A job deleted on the web could not be found from the phone at
             all until now, let alone put back.
           */}
-              <ListRow
-                icon={Trash2}
-                title="Trash"
-                subtitle={
-                  trashCounts.data
-                    ? trashCounts.data.projects === 0
-                      ? "Nothing deleted"
-                      : `${trashCounts.data.projects} project${trashCounts.data.projects === 1 ? "" : "s"}, recoverable for 60 days`
-                    : "Deleted projects, recoverable for 60 days"
-                }
-                right={
-                  trashCounts.data?.projects ? (
-                    <CountBadge count={trashCounts.data.projects} tone="neutral" />
-                  ) : undefined
-                }
-                onPress={() => router.push("/trash")}
-              />
-            </ListGroup>
-          </View>
-        </View>
-        {!FIELD_APP ? (
-          <View style={{ gap: spacing.md }}>
-            <SectionHeader title="Workspace" />
-            <View style={{ paddingHorizontal: spacing.lg }}>
-              <ListGroup>
                 <ListRow
-                  icon={Users}
-                  title="Team"
-                  subtitle="Invite people, set roles"
-                  onPress={() => router.push("/team")}
+                  icon={Trash2}
+                  title="Trash"
+                  subtitle={
+                    trashCounts.data
+                      ? trashCounts.data.projects === 0
+                        ? "Nothing deleted"
+                        : `${trashCounts.data.projects} project${trashCounts.data.projects === 1 ? "" : "s"}, recoverable for 60 days`
+                      : "Deleted projects, recoverable for 60 days"
+                  }
+                  right={
+                    trashCounts.data?.projects ? (
+                      <CountBadge count={trashCounts.data.projects} tone="neutral" />
+                    ) : undefined
+                  }
+                  onPress={() => router.push("/trash")}
                 />
-                <RowDivider />
-                <ListRow
-                  icon={UserPlus}
-                  title="Collaborators"
-                  subtitle="Outside firms, scoped to named jobs"
-                  onPress={() => router.push("/collaborators")}
-                />
-                <RowDivider />
-                <ListRow
-                  icon={Palette}
-                  title="Company"
-                  subtitle="Logo, watermark, contact details, storage"
-                  onPress={() => router.push("/settings/company")}
-                />
-                <RowDivider />
-                <ListRow
-                  icon={Building2}
-                  title="Workspace settings"
-                  subtitle="Business profile, labels"
-                  onPress={() => router.push("/workspace")}
-                />
-                <RowDivider />
-                <ListRow
-                  icon={Star}
-                  title="Review links"
-                  subtitle="Ask clients for a review on shared reports"
-                  onPress={() => router.push("/settings/review-links")}
-                />
-                <RowDivider />
-                <ListRow
-                  icon={LayoutTemplate}
-                  title="Templates"
-                  subtitle="The checklists your crews start from"
-                  onPress={() => router.push("/templates")}
-                />
-                {isOwner ? (
-                  <>
-                    <RowDivider />
-                    <ListRow
-                      icon={Sparkles}
-                      title="Portfolio"
-                      subtitle="Your public mini-site of finished work"
-                      onPress={() => router.push("/portfolio")}
-                    />
-                  </>
-                ) : null}
               </ListGroup>
             </View>
           </View>
-        ) : null}
-        {/*
+          {!FIELD_APP ? (
+            <View style={{ gap: spacing.md }}>
+              <SectionHeader title="Workspace" />
+              <View style={{ paddingHorizontal: spacing.lg }}>
+                <ListGroup>
+                  <ListRow
+                    icon={Users}
+                    title="Team"
+                    subtitle="Invite people, set roles"
+                    onPress={() => router.push("/team")}
+                  />
+                  <RowDivider />
+                  <ListRow
+                    icon={UserPlus}
+                    title="Collaborators"
+                    subtitle="Outside firms, scoped to named jobs"
+                    onPress={() => router.push("/collaborators")}
+                  />
+                  <RowDivider />
+                  <ListRow
+                    icon={Palette}
+                    title="Company"
+                    subtitle="Logo, watermark, contact details, storage"
+                    onPress={() => router.push("/settings/company")}
+                  />
+                  <RowDivider />
+                  <ListRow
+                    icon={Building2}
+                    title="Workspace settings"
+                    subtitle="Business profile, labels"
+                    onPress={() => router.push("/workspace")}
+                  />
+                  <RowDivider />
+                  <ListRow
+                    icon={Star}
+                    title="Review links"
+                    subtitle="Ask clients for a review on shared reports"
+                    onPress={() => router.push("/settings/review-links")}
+                  />
+                  <RowDivider />
+                  <ListRow
+                    icon={LayoutTemplate}
+                    title="Templates"
+                    subtitle="The checklists your crews start from"
+                    onPress={() => router.push("/templates")}
+                  />
+                  {isOwner ? (
+                    <>
+                      <RowDivider />
+                      <ListRow
+                        icon={Sparkles}
+                        title="Portfolio"
+                        subtitle="Your public mini-site of finished work"
+                        onPress={() => router.push("/portfolio")}
+                      />
+                    </>
+                  ) : null}
+                </ListGroup>
+              </View>
+            </View>
+          ) : null}
+          {/*
           The owner's, or somebody's with no team yet (they will own the one
           they start). An invited member is never shown what the workspace
           pays for.
         */}
-        {isOwner || (!isMember && !teamLoading) ? (
+          {isOwner || (!isMember && !teamLoading) ? (
+            <View style={{ gap: spacing.md }}>
+              <SectionHeader title="Open on the web" />
+              <View style={{ paddingHorizontal: spacing.lg }}>
+                <ListGroup>
+                  <ListRow
+                    icon={CreditCard}
+                    title="Plan and billing"
+                    right={<ExternalLinkMark />}
+                    disabled={!canOpenWeb}
+                    onPress={() => void openOnWeb("/pricing")}
+                  />
+                </ListGroup>
+              </View>
+            </View>
+          ) : null}
+          {!FIELD_APP ? (
+            <View style={{ gap: spacing.md }}>
+              {isAdmin ? (
+                <>
+                  <SectionHeader title="Everlumen staff" />
+                  <View style={{ paddingHorizontal: spacing.lg }}>
+                    <ListGroup>
+                      <ListRow
+                        icon={Server}
+                        title="Admin console"
+                        subtitle="Users, teams, feedback, health and security"
+                        onPress={() => router.push("/admin")}
+                      />
+                    </ListGroup>
+                  </View>
+                </>
+              ) : null}
+            </View>
+          ) : null}
           <View style={{ gap: spacing.md }}>
-            <SectionHeader title="Open on the web" />
+            <SectionHeader title="Help" />
             <View style={{ paddingHorizontal: spacing.lg }}>
               <ListGroup>
                 <ListRow
-                  icon={CreditCard}
-                  title="Plan and billing"
-                  right={<ExternalLinkMark />}
-                  disabled={!canOpenWeb}
-                  onPress={() => void openOnWeb("/pricing")}
+                  icon={CircleQuestionMark}
+                  title="Knowledge base"
+                  subtitle="Guides, what's new and how to reach us"
+                  onPress={() => router.push("/help")}
+                />
+                <RowDivider />
+                <ListRow
+                  icon={LifeBuoy}
+                  title="Report a problem"
+                  subtitle="Send it from here, with the recent errors attached"
+                  onPress={() => router.push("/report-issue")}
+                />
+                <RowDivider />
+                {/*
+                 * The health probe stays. It is the fastest way to tell "the app is
+                 * broken" apart from "this phone has no route to the API", which is
+                 * the question support actually has to answer first.
+                 */}
+                <ListRow
+                  icon={Server}
+                  title="API status"
+                  subtitle={health ?? "Checking"}
+                  right={
+                    healthy === null ? null : (
+                      <Badge
+                        label={healthy ? "OK" : "Down"}
+                        tone={healthy ? "success" : "danger"}
+                      />
+                    )
+                  }
                 />
               </ListGroup>
             </View>
           </View>
-        ) : null}
-        {!FIELD_APP ? (
           <View style={{ gap: spacing.md }}>
-            {isAdmin ? (
-              <>
-                <SectionHeader title="Everlumen staff" />
-                <View style={{ paddingHorizontal: spacing.lg }}>
-                  <ListGroup>
-                    <ListRow
-                      icon={Server}
-                      title="Admin console"
-                      subtitle="Users, teams, feedback, health and security"
-                      onPress={() => router.push("/admin")}
-                    />
-                  </ListGroup>
-                </View>
-              </>
-            ) : null}
-          </View>
-        ) : null}
-        <View style={{ gap: spacing.md }}>
-          <SectionHeader title="Help" />
-          <View style={{ paddingHorizontal: spacing.lg }}>
-            <ListGroup>
-              <ListRow
-                icon={CircleQuestionMark}
-                title="Knowledge base"
-                subtitle="Guides, what's new and how to reach us"
-                onPress={() => router.push("/help")}
-              />
-              <RowDivider />
-              <ListRow
-                icon={LifeBuoy}
-                title="Report a problem"
-                subtitle="Send it from here, with the recent errors attached"
-                onPress={() => router.push("/report-issue")}
-              />
-              <RowDivider />
-              {/*
-               * The health probe stays. It is the fastest way to tell "the app is
-               * broken" apart from "this phone has no route to the API", which is
-               * the question support actually has to answer first.
-               */}
-              <ListRow
-                icon={Server}
-                title="API status"
-                subtitle={health ?? "Checking"}
-                right={
-                  healthy === null ? null : (
-                    <Badge label={healthy ? "OK" : "Down"} tone={healthy ? "success" : "danger"} />
-                  )
-                }
-              />
-            </ListGroup>
-          </View>
-        </View>
-        <View style={{ gap: spacing.md }}>
-          {/*
+            {/*
         Below sign-out, and visually quieter than it. Google requires this route
         to exist and be reachable; it does not require it to be the first thing
         somebody meets on the account screen.
       */}
-          <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
-            <ListGroup>
-              <ListRow
-                icon={UserX}
-                iconTone="destructive"
-                title="Close my account"
-                subtitle="Deletes your account and the work you made"
-                destructive
-                onPress={() => router.push("/close-account")}
-              />
-            </ListGroup>
-          </View>
+            <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+              <ListGroup>
+                <ListRow
+                  icon={UserX}
+                  iconTone="destructive"
+                  title="Close my account"
+                  subtitle="Deletes your account and the work you made"
+                  destructive
+                  onPress={() => router.push("/close-account")}
+                />
+              </ListGroup>
+            </View>
 
-          <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
-            <Button
-              label="Sign out"
-              variant="destructive"
-              icon={LogOut}
-              fullWidth
-              onPress={() => {
-                void (async () => {
-                  /*
+            <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+              <Button
+                label="Sign out"
+                variant="destructive"
+                icon={LogOut}
+                fullWidth
+                onPress={() => {
+                  void (async () => {
+                    /*
                 Unregister before signing out, not after. After, the session is
                 already gone and the RLS delete would be refused, leaving the
                 phone receiving notifications for somebody who is no longer
                 signed in on it.
               */
-                  await push.unregister();
-                  await signOut();
-                  router.replace("/login");
-                })();
+                    await push.unregister();
+                    await signOut();
+                    router.replace("/login");
+                  })();
+                }}
+              />
+            </View>
+            <View
+              style={{
+                paddingHorizontal: spacing.lg,
+                paddingTop: spacing.lg,
+                paddingBottom: spacing.xl,
               }}
-            />
+            >
+              <Text variant="caption" tone="muted" style={{ textAlign: "center" }}>
+                {buildLabel()}
+              </Text>
+            </View>
           </View>
-          <View
-            style={{
-              paddingHorizontal: spacing.lg,
-              paddingTop: spacing.lg,
-              paddingBottom: spacing.xl,
-            }}
-          >
-            <Text variant="caption" tone="muted" style={{ textAlign: "center" }}>
-              {buildLabel()}
-            </Text>
-          </View>
-        </View>
-      </Columns>
-    </Screen>
+        </Columns>
+      </Screen>
+    </View>
   );
 }
 
