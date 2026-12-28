@@ -33,7 +33,7 @@ import { listGalleryPhotoPage, listProjectCovers, type GalleryPhotoItem } from "
 import { listProjects, type ProjectListItem } from "@/api/projects";
 import { AccountSetupCard } from "@/components/AccountSetup";
 import { ActionRail } from "@/components/ActionRail";
-import { FloatingMenuButton, MENU_ICONS, useAppMenu } from "@/components/AppMenu";
+import { MENU_ICONS, MenuButton, useAppMenu } from "@/components/AppMenu";
 import { BrandMark } from "@/components/BrandMark";
 import { QueueBanner } from "@/components/QueueBanner";
 import { HOME_TOOLS } from "@/lib/app-menu";
@@ -474,31 +474,45 @@ export default function HomeScreen() {
           style={({ pressed }) => ({
             width: 44,
             height: 44,
-            borderRadius: radius.pill,
             alignItems: "center",
             justifyContent: "center",
-            // Inverted rather than tinted: the mockup draws the person as the
-            // one solid dark mark in the bar, in either scheme.
-            backgroundColor: theme.colors.foreground,
             opacity: pressed ? 0.7 : 1,
           })}
         >
-          <Text variant="bodyStrong" style={{ color: theme.colors.background }}>
-            {initialsOf(fullName, user?.email)}
-          </Text>
+          {/*
+            Tinted, not solid: the menu beside it is the one solid dark disc in
+            the bar, as on every other page, and two would look like a pair.
+          */}
+          <View
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: radius.pill,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: theme.colors.secondary,
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+            }}
+          >
+            <Text variant="bodyStrong">{initialsOf(fullName, user?.email)}</Text>
+          </View>
         </Pressable>
+
+        {/* In the same corner as on every other page (Aj, 2026-12-28). */}
+        <MenuButton />
       </View>
 
       {/*
-        Room under the last section for what floats over it: the app menu on a
-        phone, and on the rail the two stacked actions, which stand taller.
+        Room under the last section for what floats over it: on the rail, the
+        two stacked actions. Nothing floats on a phone held upright.
       */}
       <Screen
         scroll
         padded={false}
         refreshing={refreshing}
         onRefresh={refresh}
-        bottomInset={rail ? 176 : 96}
+        bottomInset={rail ? 176 : spacing.lg}
       >
         <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl, gap: spacing.xs }}>
           <Text variant="display">
@@ -720,22 +734,6 @@ export default function HomeScreen() {
           },
         ]}
       />
-
-      {/*
-        The app menu: every screen the web sidebar lists. A floating button on
-        the right edge at the lower third of the page, where the thumb of the
-        hand holding the phone rests (Jon, 2026-09-29: "closer to lower third,
-        good color contrast, bigger"). Nothing else floats on this screen on a
-        phone. A tablet floats its own on the rail, so it is not drawn twice.
-      */}
-      {rail ? null : (
-        <View
-          pointerEvents="box-none"
-          style={{ position: "absolute", right: spacing.lg, bottom: "22%" }}
-        >
-          <FloatingMenuButton />
-        </View>
-      )}
     </View>
   );
 }

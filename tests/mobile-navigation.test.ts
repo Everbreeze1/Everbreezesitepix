@@ -179,9 +179,7 @@ describe("the tabs show Back when they were reached from somewhere", () => {
     expect(readApp("(app)/(tabs)/projects.tsx")).toContain("onBack={tabBack}");
     const account = readApp("(app)/(tabs)/account.tsx");
     expect(account).toContain("const tabBack = useTabBack();");
-    expect(account).toMatch(
-      /tabBack \? \(\s*<IconButton\s+icon=\{ChevronLeft\}\s+accessibilityLabel="Back"/,
-    );
+    expect(account).toMatch(/accessibilityLabel="Back"\s+onPress=\{goBack\}/);
   });
 
   it("leaves Home without one: it is where Back ends", () => {

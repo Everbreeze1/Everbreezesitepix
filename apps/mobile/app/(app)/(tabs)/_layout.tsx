@@ -25,12 +25,10 @@ import { Icon } from "@/ui";
  * `headerShown` is off because the parent stack draws the header. Two
  * navigators both rendering one would stack two title bars on every tab.
  *
- * On a tablet or in landscape there is no bar: `TabBar` floats a menu button
- * on the right edge instead, and these four are rows in the
- * app menu with everything else. `tabBarPosition` is "right" there so the
- * navigator reports no bottom bar height to the screens, and the floating
- * button takes no width from them. Read here, from the same hook the bar uses,
- * so the two can never disagree after a rotation.
+ * On a tablet or in landscape there is no bar: these four are rows in the app
+ * menu with everything else. `tabBarPosition` is "right" there so the
+ * navigator reports no bottom bar height to the screens. Read here, from the
+ * same hook the bar uses, so the two can never disagree after a rotation.
  */
 export default function TabsLayout() {
   const rail = useRightRail();

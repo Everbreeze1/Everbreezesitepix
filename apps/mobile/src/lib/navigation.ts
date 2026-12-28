@@ -18,7 +18,7 @@ export function goBack(fallback: string = "/"): void {
  * tab opened from Home, from another tab or from the app menu has somewhere to
  * return to, and Android's Back already goes there. This gives that same step
  * a visible button in the page header. Home, or a tab with nothing before it,
- * gets `undefined` and shows only the tab bar (or the menu button on a tablet).
+ * gets `undefined`; Account, which has no menu, then sends Back to Home.
  */
 export function useTabBack(): (() => void) | undefined {
   // Re-read on every visit: the history changes only while another tab shows.
