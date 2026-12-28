@@ -60,8 +60,11 @@ describe("the field app", () => {
     ]);
   });
 
-  it("keeps the daily log on the project page", () => {
-    expect(read(`${APP}/project/[id]/index.tsx`)).toMatch(/\{showPhotos \? \(\s*<DailyLogCard/);
+  it("keeps the daily log on the Site logs page, not above the photos", () => {
+    // Aj, 2026-12-28: it should be opened when needed, not take up the page.
+    expect(read(`${APP}/project/[id]/index.tsx`)).not.toContain("<DailyLogCard");
+    expect(read(`${APP}/project/[id]/site-logs.tsx`)).toContain("<DailyLogCard");
+    expect(fieldProjectTabs([{ id: "site-logs" }], true)).toHaveLength(1);
   });
 
   it("is what the menu and the project page draw", () => {

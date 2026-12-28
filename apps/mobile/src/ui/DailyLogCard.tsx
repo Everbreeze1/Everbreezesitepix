@@ -18,7 +18,7 @@ import { Icon } from "./Icon";
 import { Text } from "./Text";
 
 /**
- * The Daily Log, on the project it belongs to.
+ * The Daily Log, at the top of its project's Site logs page.
  *
  * The technician's own record, and the only AI artefact here that nobody asks
  * for: a walkthrough summary and a client report are things you go and
@@ -29,8 +29,8 @@ import { Text } from "./Text";
  *
  * Two things it is careful about:
  *
- * **It never draws an empty state.** A permanent "no daily log yet" box under
- * every photo grid explains a feature instead of being one. The log introduces
+ * **It never draws an empty state.** A permanent "no daily log yet" box on
+ * every project explains a feature instead of being one. The log introduces
  * itself by appearing the first time somebody adds photos.
  *
  * **It says it is internal.** The loudest thing on the card after the title is

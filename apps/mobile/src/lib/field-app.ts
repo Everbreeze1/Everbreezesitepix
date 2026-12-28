@@ -25,8 +25,9 @@ const FIELD_MENU: readonly string[] = ["/", "/projects", "/gallery", "/account",
  *
  * Reports stays: a report is made from selected photos on this same page, and
  * Aj uses it on the phone (2026-12-25), so it has to be findable afterwards.
+ * Site logs stays because it is where the Daily Log is read.
  */
-const FIELD_PROJECT_TABS: readonly string[] = ["photos", "reports", "walkthroughs"];
+const FIELD_PROJECT_TABS: readonly string[] = ["photos", "reports", "site-logs", "walkthroughs"];
 
 export function fieldMenu(groups: AppMenuGroup[], fieldApp = FIELD_APP): AppMenuGroup[] {
   if (!fieldApp) return groups;

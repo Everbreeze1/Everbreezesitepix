@@ -12,11 +12,13 @@ import {
   type SiteLogRow,
 } from "@/api/site-log-notes";
 import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
+import { useQueue } from "@/offline/use-queue";
 import { spacing, useTheme } from "@/theme";
 import { NotebookPen, Plus, Trash2 } from "@/ui/icons";
 import {
   ActionSheet,
   CardGrid,
+  DailyLogCard,
   EmptyState,
   ErrorState,
   ItemCard,
@@ -36,12 +38,19 @@ import {
  * remembered on the walk back to the van rather than at a desk that evening.
  *
  * This screen is the list. Everything about one log lives in `site-log/[logId]`.
+ *
+ * The automatic Daily Log sits at the top. It used to be open above the photo
+ * grid on the project page, where it pushed the photos down; Aj (2026-12-28)
+ * wanted it somewhere you go when you need it.
  */
 export default function ProjectSiteLogsScreen() {
   const theme = useTheme();
   const { inset } = useCardPage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
+  // Photos still in the outbox: the Daily Log for them has not been written
+  // yet, because on a phone a capture session finishes when the queue does.
+  const { outstanding: queued } = useQueue();
   const [failure, setFailure] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<SiteLogRow | null>(null);
 
@@ -125,7 +134,10 @@ export default function ProjectSiteLogsScreen() {
           refreshControl={
             <RefreshControl
               refreshing={query.isRefetching}
-              onRefresh={() => void query.refetch()}
+              onRefresh={() => {
+                void query.refetch();
+                void queryClient.invalidateQueries({ queryKey: ["daily-logs", id] });
+              }}
               tintColor={theme.colors.mutedForeground}
               colors={[theme.colors.primary]}
             />
@@ -136,6 +148,9 @@ export default function ProjectSiteLogsScreen() {
               {failure}
             </Text>
           ) : null}
+
+          {/* Draws nothing until the project has a daily log. */}
+          <DailyLogCard projectId={String(id)} pending={queued > 0} />
 
           {query.isLoading ? (
             <SkeletonList rows={4} />
