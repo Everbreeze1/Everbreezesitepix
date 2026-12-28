@@ -18,7 +18,6 @@ import {
   CircleQuestionMark,
   ClipboardCheck,
   ExternalLink,
-  FileText,
   FolderKanban,
   Folders,
   Images,
@@ -35,18 +34,15 @@ import {
   ShieldCheck,
   UserRound,
   Users,
-  Video,
   X,
 } from "@/ui/icons";
 import { Icon, Text, type LucideIcon } from "@/ui";
 
-/** The glyph for each row. Home draws its tool tiles from the same table. */
-export const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
+/** The glyph for each row. */
+const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
   overview: LayoutDashboard,
   projects: FolderKanban,
   photos: Images,
-  walkthroughs: Video,
-  reports: FileText,
   map: MapPin,
   pipelines: Kanban,
   schedule: CalendarClock,
@@ -70,14 +66,11 @@ const PANEL_WIDTH = 320;
 
 type AppMenuContextValue = {
   open: () => void;
-  /** Opens the menu with its folded All tools group already unfolded. */
-  openAllTools: () => void;
   close: () => void;
 };
 
 const AppMenuContext = createContext<AppMenuContextValue>({
   open: () => {},
-  openAllTools: () => {},
   close: () => {},
 });
 
@@ -100,9 +93,8 @@ export function useAppMenu(): AppMenuContextValue {
  * page stays visible behind it, which keeps the sense of where you are, and a
  * tap anywhere outside the panel is a way out that needs no aiming.
  *
- * Mounted once, around the signed-in stack, so the floating button on a tablet,
- * the Home header on a phone and a pushed screen's header all open the same
- * panel through `useAppMenu`.
+ * Mounted once, around the signed-in stack, so every page's header opens the
+ * same panel through `useAppMenu`.
  */
 export function AppMenuProvider({ children }: { children: ReactNode }) {
   const [visible, setVisible] = useState(false);
@@ -112,12 +104,8 @@ export function AppMenuProvider({ children }: { children: ReactNode }) {
     setUnfolded(false);
     setVisible(true);
   }, []);
-  const openAllTools = useCallback(() => {
-    setUnfolded(true);
-    setVisible(true);
-  }, []);
   const close = useCallback(() => setVisible(false), []);
-  const value = useMemo(() => ({ open, openAllTools, close }), [open, openAllTools, close]);
+  const value = useMemo(() => ({ open, close }), [open, close]);
 
   return (
     <AppMenuContext.Provider value={value}>

@@ -157,7 +157,10 @@ describe("the parent page Back falls back to", () => {
     expect(parentHref("admin/users")).toBe("/admin");
     expect(parentHref("admin/user/[id]", { id: "u" })).toBe("/admin");
     expect(parentHref("report/edit/[reportId]", { reportId: "r" })).toBe("/report/r");
-    expect(parentHref("report/[reportId]", { reportId: "r" })).toBe("/reports");
+    expect(parentHref("report/[reportId]", { reportId: "r" })).toBe("/projects");
+    expect(parentHref("report/[reportId]", { reportId: "r", projectId: "p" })).toBe(
+      "/project/p/reports",
+    );
   });
 
   it("sends everything else Home", () => {

@@ -10,10 +10,13 @@
  * up, Client-facing, All tools, and the small utility rows at the foot.
  *
  * All tools starts folded (Aj, 2026-12-27: "not to confuse or make things
- * crowded for users"). Photos and reports are what the product is for, so they
- * lead; the planning tools a CRM would have (Schedule, Maps, Pipelines) and the
- * app's other browse screens wait behind that one row. Nothing was removed.
- * Tasks have no row at all: they live on their project, beside its photos.
+ * crowded for users"): the planning tools a CRM would have (Schedule, Maps,
+ * Pipelines) and the app's other browse screens wait behind that one row.
+ *
+ * Tasks, Walkthroughs and Reports have no row at all: each is a tab on its
+ * project, beside its photos (Aj, 2026-12-28: "those two should be on project
+ * level"). The `/walkthroughs` and `/reports` screens that listed them across
+ * every job are still in the app, with nothing linking to them.
  *
  * Notifications is not a row either. The bell sits in the header at the top of
  * the page, where it shows the unread count, and a second copy in this list
@@ -32,8 +35,6 @@ export type AppMenuIcon =
   | "overview"
   | "projects"
   | "photos"
-  | "walkthroughs"
-  | "reports"
   | "map"
   | "pipelines"
   | "schedule"
@@ -59,7 +60,7 @@ export type AppMenuItem = {
   /**
    * A tab of the bottom bar rather than a screen pushed on top of it. Reaching
    * one from a pushed screen goes back to the tabs instead of stacking a
-   * second copy of Home on top of Reports.
+   * second copy of Home on top of Maps.
    */
   tab?: boolean;
   /** Opens the website in the in-app browser: the app has no screen for it. */
@@ -88,8 +89,6 @@ export const APP_MENU: AppMenuGroup[] = [
       { label: "Overview", href: "/", icon: "overview", tab: true },
       { label: "Projects", href: "/projects", icon: "projects", tab: true },
       { label: "Photo Library", href: "/gallery", icon: "photos", tab: true },
-      { label: "Walkthroughs", href: "/walkthroughs", icon: "walkthroughs" },
-      { label: "Reports", href: "/reports", icon: "reports" },
     ],
   },
   {
@@ -130,28 +129,6 @@ export const APP_MENU: AppMenuGroup[] = [
     ],
   },
 ];
-
-/**
- * The rows Home repeats as tiles, right under its two big actions.
- *
- * Aj, 2026-12-26: "allow mobile to use templates, documents and checklists on
- * the dashboard as well as other items". Aj, 2026-12-27: photos and reports up
- * front, the planning tools behind All tools. Two rows of three on a phone,
- * with the last place kept for the tile that opens All tools. Projects and the
- * camera are not repeated here: the bottom bar and the big button above the
- * tiles already carry them.
- */
-const HOME_TOOL_HREFS: readonly string[] = [
-  "/walkthroughs",
-  "/reports",
-  "/blueprints",
-  "/checklists",
-  "/document-templates",
-];
-
-export const HOME_TOOLS: AppMenuItem[] = HOME_TOOL_HREFS.flatMap((href) =>
-  APP_MENU.flatMap((group) => group.items.filter((item) => item.href === href)),
-);
 
 /**
  * Whether a row stands for the screen that is showing.
