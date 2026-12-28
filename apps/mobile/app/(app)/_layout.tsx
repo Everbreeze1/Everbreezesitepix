@@ -160,7 +160,7 @@ export default function AppLayout() {
         <Stack.Screen name="reports" options={{ title: "Reports" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
         <Stack.Screen name="map" options={{ title: "Map" }} />
-        <Stack.Screen name="timeline" options={{ title: "Timeline" }} />
+        <Stack.Screen name="timeline" options={{ title: "Daily Pulse" }} />
         <Stack.Screen name="pipelines" options={{ title: "Pipelines" }} />
         <Stack.Screen name="schedule" options={{ title: "Schedule" }} />
         <Stack.Screen name="groups" options={{ title: "Groups" }} />

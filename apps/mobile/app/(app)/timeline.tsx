@@ -34,7 +34,8 @@ import {
 } from "@/ui";
 
 /**
- * The timeline: the pulse of the business, as photos taken per day.
+ * Daily Pulse: the pulse of the business, as photos taken per day. Called
+ * Timeline until 2026-12-28, and still so in the route and the code.
  *
  * One month at a time, a bar for each day, with a tapped day opening below it.
  * A bar chart and not a month grid (Aj, 2026-12-28): the shaded grid looked like
@@ -78,7 +79,7 @@ export default function TimelineScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: "Timeline" }} />
+      <Stack.Screen options={{ title: "Daily Pulse" }} />
 
       <Screen
         scroll
@@ -128,7 +129,7 @@ export default function TimelineScreen() {
             <SkeletonList rows={5} />
           ) : query.error ? (
             <ErrorState
-              title="Could not load the timeline"
+              title="Could not load Daily Pulse"
               message={query.error instanceof Error ? query.error.message : undefined}
               onRetry={() => void query.refetch()}
             />
