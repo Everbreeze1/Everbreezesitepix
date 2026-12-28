@@ -26,6 +26,7 @@ import {
   type TemplateItem,
 } from "@/api/template-edit";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { itemTypeLine, UnitPicker } from "@/components/ChecklistEditor";
 import { spacing } from "@/theme";
 import { Archive, ChevronDown, ChevronUp, Plus, Trash2 } from "@/ui/icons";
@@ -249,7 +250,7 @@ export default function TemplateEditorScreen() {
            * it is a once-per-template decision, not something you reach for
            * while adding checks.
            */
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage ? (
               <IconButton
                 icon={Plus}
@@ -259,6 +260,7 @@ export default function TemplateEditorScreen() {
                 onPress={openNew}
               />
             ) : null,
+          ),
         }}
       />
 

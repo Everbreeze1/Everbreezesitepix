@@ -33,6 +33,7 @@ import {
 } from "@/api/portfolio-view";
 import { listProjects } from "@/api/projects";
 import { openShareSheet, publicUrl } from "@/api/sharing";
+import { withMenu } from "@/components/AppMenu";
 import { ActionRail } from "@/components/ActionRail";
 import { EmbedsPanel } from "@/components/portfolio/EmbedsPanel";
 import { SiteEditor } from "@/components/portfolio/SiteEditor";
@@ -506,7 +507,7 @@ function OwnerPortfolio() {
            * shrink as the list grows: below the rows, the cost of creating one
            * more rises with how many you already have.
            */
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage ? (
               <IconButton
                 icon={Plus}
@@ -516,6 +517,7 @@ function OwnerPortfolio() {
                 onPress={startEmptyPage}
               />
             ) : null,
+          ),
         }}
       />
 

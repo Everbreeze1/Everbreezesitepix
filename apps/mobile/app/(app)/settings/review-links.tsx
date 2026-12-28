@@ -3,6 +3,7 @@ import { Alert, View } from "react-native";
 import { Stack } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { withMenu } from "@/components/AppMenu";
 import { getMyTeam } from "@/api/team";
 import { listReviewLinks, setReviewLinks } from "@/api/review-links";
 import {
@@ -102,7 +103,7 @@ export default function ReviewLinksScreen() {
         title: "Review links",
         headerRight:
           allowed && !linksQuery.isLoading
-            ? () => (
+            ? withMenu(() => (
                 <IconButton
                   icon={Plus}
                   accessibilityLabel="Add a review link"
@@ -111,8 +112,8 @@ export default function ReviewLinksScreen() {
                   disabled={drafts.length >= MAX_REVIEW_LINKS}
                   onPress={() => setDrafts((rows) => [...rows, blankDraft()])}
                 />
-              )
-            : undefined,
+              ))
+            : withMenu(),
       }}
     />
   );

@@ -1,19 +1,12 @@
 import { Redirect, Stack, router } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
-import { AppMenuProvider, MenuButton } from "@/components/AppMenu";
+import { AppMenuProvider, withMenu } from "@/components/AppMenu";
 import { HeaderBackButton, useFirstScreenHardwareBack } from "@/components/HeaderBack";
 import { parentHref } from "@/lib/back-fallback";
 import { goBack } from "@/lib/navigation";
 import { useAuth } from "@/lib/auth";
 import { usePush } from "@/push/use-push";
 import { useTheme } from "@/theme";
-
-/**
- * What the screens the app menu opens share: the menu in the header's right
- * end, so moving on to the next one does not mean backing out first. A screen
- * that draws its own header action replaces it, and Back is still there.
- */
-const MENU_DESTINATION = { headerRight: () => <MenuButton /> };
 
 /**
  * Modal routes keep the platform's own modal transition. The stack-wide
@@ -89,6 +82,13 @@ export default function AppLayout() {
       <Stack
         screenOptions={(args) => ({
           ...fallbackBack(args as unknown as StackOptionsArgs),
+          /*
+           * The menu, at the right end of every page's header (Aj, 2026-12-27:
+           * "pop it open without having to come back to the home page"). A
+           * screen with its own header action wraps it in `withMenu`, which
+           * keeps the menu beside it, always outermost.
+           */
+          headerRight: withMenu(),
           headerStyle: { backgroundColor: theme.colors.background },
           headerTintColor: theme.colors.foreground,
           headerTitleStyle: { fontWeight: "600" },
@@ -117,6 +117,8 @@ export default function AppLayout() {
           options={{
             presentation: "modal",
             title: "New photos",
+            // A question on the way to the camera, with its own Close.
+            headerRight: undefined,
             ...MODAL_ANIMATION,
             ...MODAL_CLOSE,
           }}
@@ -149,29 +151,20 @@ export default function AppLayout() {
         />
         <Stack.Screen name="photo/[id]/location" options={{ title: "Photo location" }} />
         <Stack.Screen name="queue" options={{ title: "Upload queue" }} />
-        <Stack.Screen name="activity" options={{ title: "Team activity", ...MENU_DESTINATION }} />
-        <Stack.Screen
-          name="walkthroughs"
-          options={{ title: "Walkthroughs", ...MENU_DESTINATION }}
-        />
-        <Stack.Screen name="reports" options={{ title: "Reports", ...MENU_DESTINATION }} />
-        <Stack.Screen
-          name="notifications"
-          options={{ title: "Notifications", ...MENU_DESTINATION }}
-        />
-        <Stack.Screen name="map" options={{ title: "Map", ...MENU_DESTINATION }} />
-        <Stack.Screen name="timeline" options={{ title: "Timeline", ...MENU_DESTINATION }} />
-        <Stack.Screen name="pipelines" options={{ title: "Pipelines", ...MENU_DESTINATION }} />
-        <Stack.Screen name="schedule" options={{ title: "Schedule", ...MENU_DESTINATION }} />
-        <Stack.Screen name="groups" options={{ title: "Groups", ...MENU_DESTINATION }} />
-        <Stack.Screen name="portfolio" options={{ title: "Portfolio", ...MENU_DESTINATION }} />
-        <Stack.Screen name="team" options={{ title: "Team", ...MENU_DESTINATION }} />
+        <Stack.Screen name="activity" options={{ title: "Team activity" }} />
+        <Stack.Screen name="walkthroughs" options={{ title: "Walkthroughs" }} />
+        <Stack.Screen name="reports" options={{ title: "Reports" }} />
+        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+        <Stack.Screen name="map" options={{ title: "Map" }} />
+        <Stack.Screen name="timeline" options={{ title: "Timeline" }} />
+        <Stack.Screen name="pipelines" options={{ title: "Pipelines" }} />
+        <Stack.Screen name="schedule" options={{ title: "Schedule" }} />
+        <Stack.Screen name="groups" options={{ title: "Groups" }} />
+        <Stack.Screen name="portfolio" options={{ title: "Portfolio" }} />
+        <Stack.Screen name="team" options={{ title: "Team" }} />
         <Stack.Screen name="collaborators" options={{ title: "Collaborators" }} />
-        <Stack.Screen
-          name="report-issue"
-          options={{ title: "Report a problem", ...MENU_DESTINATION }}
-        />
-        <Stack.Screen name="admin" options={{ title: "Feedback queue", ...MENU_DESTINATION }} />
+        <Stack.Screen name="report-issue" options={{ title: "Report a problem" }} />
+        <Stack.Screen name="admin" options={{ title: "Feedback queue" }} />
         <Stack.Screen name="close-account" options={{ title: "Close account" }} />
         <Stack.Screen name="settings/profile" options={{ title: "Profile" }} />
         <Stack.Screen
@@ -181,14 +174,11 @@ export default function AppLayout() {
         <Stack.Screen name="settings/security" options={{ title: "Email and password" }} />
         <Stack.Screen name="settings/appearance" options={{ title: "Appearance" }} />
         <Stack.Screen name="settings/review-links" options={{ title: "Review links" }} />
-        <Stack.Screen name="help" options={{ title: "Help", ...MENU_DESTINATION }} />
+        <Stack.Screen name="help" options={{ title: "Help" }} />
         <Stack.Screen name="workspace" options={{ title: "Workspace" }} />
         <Stack.Screen name="labels" options={{ title: "Labels" }} />
         <Stack.Screen name="checklists" options={{ title: "Checklists" }} />
-        <Stack.Screen
-          name="templates"
-          options={{ title: "Template library", ...MENU_DESTINATION }}
-        />
+        <Stack.Screen name="templates" options={{ title: "Template library" }} />
         <Stack.Screen
           name="workflow-template/[templateId]"
           options={{ title: "Workflow template" }}

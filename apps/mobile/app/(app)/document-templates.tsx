@@ -7,6 +7,7 @@ import { groupDocTemplates, isExample } from "@/api/document-template-view";
 import { templateNameError } from "@/api/template-edit";
 import { GENERAL_CATEGORY, storedCategory } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { canManageLibrary, errorText, TradeChips } from "@/components/TemplateLibraryParts";
 import { spacing } from "@/theme";
 import { Archive, FileText, Plus } from "@/ui/icons";
@@ -109,7 +110,7 @@ export default function DocumentTemplatesScreen() {
       <Stack.Screen
         options={{
           title: "Document templates",
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage ? (
               <IconButton
                 icon={Plus}
@@ -120,6 +121,7 @@ export default function DocumentTemplatesScreen() {
                 onPress={() => setCreating(true)}
               />
             ) : null,
+          ),
         }}
       />
 

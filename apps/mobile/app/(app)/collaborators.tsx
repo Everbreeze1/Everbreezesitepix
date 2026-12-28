@@ -22,6 +22,7 @@ import {
   type Subcontractor,
 } from "@/api/subcontractor-view";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { spacing } from "@/theme";
 import { CircleCheck, FolderKanban, Send, TriangleAlert, UserPlus, UserX } from "@/ui/icons";
 import {
@@ -187,7 +188,7 @@ export default function CollaboratorsScreen() {
            * shrink as the list grows: below the rows, the cost of creating one
            * more rises with how many you already have.
            */
-          headerRight: () =>
+          headerRight: withMenu(() =>
             blocked === null ? (
               <IconButton
                 icon={UserPlus}
@@ -198,6 +199,7 @@ export default function CollaboratorsScreen() {
                 onPress={openInvite}
               />
             ) : null,
+          ),
         }}
       />
 

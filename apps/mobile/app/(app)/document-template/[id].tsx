@@ -15,6 +15,7 @@ import { copyName, FILING_OPTIONS, isExample } from "@/api/document-template-vie
 import { docHtml, parseDoc, type DocBlock } from "@/api/rich-doc";
 import { storedCategory, tradeOf } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { FormattedTextEditor } from "@/components/FormattedTextEditor";
 import {
   canManageLibrary,
@@ -230,7 +231,7 @@ export default function DocumentTemplateScreen() {
       <Stack.Screen
         options={{
           title: "Document template",
-          headerRight: () =>
+          headerRight: withMenu(() =>
             !canManage ? null : example ? (
               <IconButton
                 icon={Pencil}
@@ -259,6 +260,7 @@ export default function DocumentTemplateScreen() {
                 />
               </View>
             ),
+          ),
         }}
       />
 

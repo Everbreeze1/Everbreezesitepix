@@ -18,6 +18,7 @@ import { BLUEPRINT_STARTERS, type BlueprintStarter } from "@/api/blueprint-start
 import { templateNameError } from "@/api/template-edit";
 import { GENERAL_CATEGORY, storedCategory, tradeOf } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { useLabelCatalog } from "@/components/ProjectLabels";
 import { canManageLibrary, errorText, TradeChips } from "@/components/TemplateLibraryParts";
 import { spacing } from "@/theme";
@@ -167,7 +168,7 @@ export default function BlueprintsScreen() {
       <Stack.Screen
         options={{
           title: "Templates",
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage ? (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <IconButton
@@ -187,6 +188,7 @@ export default function BlueprintsScreen() {
                 />
               </View>
             ) : null,
+          ),
         }}
       />
 

@@ -19,6 +19,7 @@ import {
   unreadCount,
   type NotificationGlyph,
 } from "@/api/notification-target";
+import { withMenu } from "@/components/AppMenu";
 import { spacing } from "@/theme";
 import {
   Bell,
@@ -162,7 +163,7 @@ export default function NotificationsScreen() {
       <Stack.Screen
         options={{
           title: "Notifications",
-          headerRight: () =>
+          headerRight: withMenu(() =>
             unread > 0 ? (
               <Button
                 label="Mark all read"
@@ -173,6 +174,7 @@ export default function NotificationsScreen() {
                 onPress={() => void markAll()}
               />
             ) : null,
+          ),
         }}
       />
 

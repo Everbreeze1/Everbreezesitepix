@@ -12,6 +12,7 @@ import {
   MAX_LABEL_LENGTH,
 } from "@/api/label-rules";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { useAuth } from "@/lib/auth";
 import { radius, spacing } from "@/theme";
 import { Plus, Tag, Trash2 } from "@/ui/icons";
@@ -148,7 +149,7 @@ export default function LabelsScreen() {
            * shrink as the list grows: below the rows, the cost of creating one
            * more rises with how many you already have.
            */
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage ? (
               <IconButton
                 icon={Plus}
@@ -158,6 +159,7 @@ export default function LabelsScreen() {
                 onPress={openNew}
               />
             ) : null,
+          ),
         }}
       />
 

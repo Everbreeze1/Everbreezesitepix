@@ -22,6 +22,7 @@ import {
   toggled,
 } from "@/api/group-view";
 import { listProjects, type ProjectListItem } from "@/api/projects";
+import { withMenu } from "@/components/AppMenu";
 import { radius, spacing, useTheme } from "@/theme";
 import { CircleCheck, FolderKanban, FolderPlus, Plus, Trash2 } from "@/ui/icons";
 import {
@@ -141,7 +142,7 @@ export default function GroupsScreen() {
            * shrink as the list grows: below the rows, the cost of creating one
            * more rises with how many you already have.
            */
-          headerRight: () => (
+          headerRight: withMenu(() => (
             <IconButton
               icon={Plus}
               accessibilityLabel="New group"
@@ -149,7 +150,7 @@ export default function GroupsScreen() {
               tone="primary"
               onPress={startNewGroup}
             />
-          ),
+          )),
         }}
       />
 

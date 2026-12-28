@@ -23,8 +23,10 @@ import { FloatingMenuButton, withAlpha } from "./AppMenu";
  * "Capture photo" action for the nearest or most recent job, drawn by Home
  * itself (in its hero row on a phone, in its `ActionRail` on a tablet).
  *
- * **On a tablet, or any screen in landscape, there is no bar at all.** One
- * round button floats on the right edge instead: the menu. A tablet is held
+ * **On a tablet, or any screen in landscape, there is no bar at all.** On Home
+ * one round button floats on the right edge instead: the menu. Every other
+ * page has it at the right end of its header, off its content (Aj,
+ * 2026-12-27). A tablet is held
  * with a hand on each side, most often by someone right handed, and on a
  * landscape 11 inch screen the bottom centre is the one spot neither thumb can
  * reach without letting go; the right edge is where the tapping thumb already
@@ -120,6 +122,9 @@ export function TabBar({ state, descriptors, navigation, insets }: BottomTabBarP
       </Pressable>
     );
   };
+
+  // The other tabs carry the menu in their own header, like every other page.
+  if (rail && state.routes[state.index].name !== "index") return null;
 
   if (rail) {
     return (

@@ -31,6 +31,7 @@ import {
   errorText,
   TradeChips,
 } from "@/components/TemplateLibraryParts";
+import { withMenu } from "@/components/AppMenu";
 import { spacing } from "@/theme";
 import {
   Archive,
@@ -255,7 +256,7 @@ export default function WalkthroughTemplateScreen() {
       <Stack.Screen
         options={{
           title: "Walkthrough template",
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage ? (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <IconButton
@@ -274,6 +275,7 @@ export default function WalkthroughTemplateScreen() {
                 />
               </View>
             ) : null,
+          ),
         }}
       />
 

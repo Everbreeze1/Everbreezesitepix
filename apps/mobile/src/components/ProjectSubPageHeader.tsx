@@ -3,6 +3,7 @@ import { router, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { projectDisplayName } from "@everlumen/shared";
 import { getProject } from "@/api/projects";
+import { MenuButton } from "@/components/AppMenu";
 import { SubPageHeader } from "@/ui";
 
 /**
@@ -49,7 +50,12 @@ export function ProjectSubPageHeader({
         title={title}
         summary={summary}
         progress={progress}
-        actions={actions}
+        actions={
+          <>
+            {actions}
+            <MenuButton />
+          </>
+        }
         onBack={() => {
           if (router.canGoBack()) router.back();
           else if (projectId) router.replace({ pathname: "/project/[id]", params: { id: projectId } });

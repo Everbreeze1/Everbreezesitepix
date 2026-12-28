@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { exportUsers, listUserDirectory } from "@/api/admin";
 import { formatBytes, PLANS, USER_FILTERS, type Plan } from "@/api/admin-view";
 import { openShareSheet } from "@/api/sharing";
+import { withMenu } from "@/components/AppMenu";
 import { AdminGate, useAdminCan, useSettled } from "@/components/admin/AdminKit";
 import { CreateUserSheet } from "@/components/admin/CreateUserSheet";
 import { spacing } from "@/theme";
@@ -90,7 +91,7 @@ function UsersDirectory() {
     <>
       <Stack.Screen
         options={{
-          headerRight: () => (
+          headerRight: withMenu(() => (
             <View style={{ flexDirection: "row" }}>
               <IconButton
                 icon={Download}
@@ -108,7 +109,7 @@ function UsersDirectory() {
                 />
               )}
             </View>
-          ),
+          )),
         }}
       />
       <Screen

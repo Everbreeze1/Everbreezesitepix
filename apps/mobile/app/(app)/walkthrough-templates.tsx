@@ -14,6 +14,7 @@ import {
 import { templateNameError } from "@/api/template-edit";
 import { GENERAL_CATEGORY, storedCategory, tradeOf } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { canManageLibrary, errorText, TradeChips } from "@/components/TemplateLibraryParts";
 import { spacing } from "@/theme";
 import { Archive, Footprints, Plus } from "@/ui/icons";
@@ -111,7 +112,7 @@ export default function WalkthroughTemplatesScreen() {
       <Stack.Screen
         options={{
           title: "Walkthrough templates",
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage && !unavailable ? (
               <IconButton
                 icon={Plus}
@@ -122,6 +123,7 @@ export default function WalkthroughTemplatesScreen() {
                 onPress={() => setCreating(true)}
               />
             ) : null,
+          ),
         }}
       />
 
