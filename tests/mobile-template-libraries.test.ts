@@ -45,6 +45,7 @@ import {
   sectionGroups,
   sectionRows,
   SINGLETON_KINDS,
+  swapped,
   targetAddress,
   tradesInUse,
   visibleBlueprints,
@@ -294,6 +295,12 @@ describe("the blueprint library", () => {
       /already the default for HVAC/,
     );
     expect(saveErrorMessage("42501", "denied", "HVAC")).toBe("denied");
+  });
+
+  it("swaps neighbours and refuses a move off the end", () => {
+    const list = ["a", "b", "c"];
+    expect(swapped(list, 0, 1)).toEqual(["b", "a", "c"]);
+    expect(swapped(list, 0, -1)).toBe(list);
   });
 
   it("reports a partial starter install in full", () => {

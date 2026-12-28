@@ -259,6 +259,15 @@ export function saveErrorMessage(
   return message || "That did not save.";
 }
 
+/** Swap two neighbours. Returns the same array when the move is off the end. */
+export function swapped<T>(rows: readonly T[], index: number, by: -1 | 1): readonly T[] {
+  const target = index + by;
+  if (target < 0 || target >= rows.length) return rows;
+  const next = [...rows];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
 /** What installing a starter did, for the screen to say. */
 export type InstallResult = {
   blueprintId: string;
