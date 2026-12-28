@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HIT_TARGET, radius, spacing, useTheme } from "@/theme";
+import { HIT_TARGET, radius, spacing, useLayout, useTheme } from "@/theme";
 import { Text } from "@/ui";
 
 /**
@@ -17,6 +17,9 @@ import { Text } from "@/ui";
  */
 
 const HERO_HEIGHT = 240;
+
+/** From this width the top row's buttons have their usual gaps and padding. */
+export const HERO_ROOMY_WIDTH = 430;
 
 export function ProjectHero({
   title,
@@ -35,6 +38,7 @@ export function ProjectHero({
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const gap = useLayout().width >= HERO_ROOMY_WIDTH ? spacing.sm : spacing.xs;
 
   return (
     <View style={{ height: HERO_HEIGHT + insets.top, backgroundColor: theme.colors.chrome }}>
@@ -78,12 +82,12 @@ export function ProjectHero({
           right: spacing.lg,
           flexDirection: "row",
           alignItems: "center",
-          gap: spacing.sm,
+          justifyContent: "space-between",
+          gap,
         }}
       >
-        {left}
-        <View style={{ flex: 1 }} />
-        {right}
+        <View>{left}</View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap }}>{right}</View>
       </View>
 
       <View

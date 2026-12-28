@@ -122,11 +122,14 @@ export function SearchField({
   onChangeText,
   placeholder = "Search",
   accessibilityLabel = "Search",
+  autoFocus = false,
 }: {
   value: string;
   onChangeText: (next: string) => void;
   placeholder?: string;
   accessibilityLabel?: string;
+  /** Opens the keyboard at once, for a page that is only a search. */
+  autoFocus?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -149,6 +152,7 @@ export function SearchField({
           placeholder={placeholder}
           placeholderTextColor={theme.colors.mutedForeground}
           accessibilityLabel={accessibilityLabel}
+          autoFocus={autoFocus}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"

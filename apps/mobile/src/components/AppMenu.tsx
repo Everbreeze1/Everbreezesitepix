@@ -8,6 +8,7 @@ import { webAppLink } from "@/lib/api";
 import { APP_MENU, isMenuItemActive, type AppMenuIcon, type AppMenuItem } from "@/lib/app-menu";
 import { fieldMenu } from "@/lib/field-app";
 import { useAccountOwner, usePlatformAdmin } from "@/lib/use-access";
+import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { radius, spacing, useTheme } from "@/theme";
 import {
   Activity,
@@ -391,14 +392,19 @@ export function MenuButton() {
 }
 
 /**
- * A `headerRight` with the menu at its right end, after the screen's own
- * actions. A screen that sets `headerRight` without this loses the menu.
+ * A `headerRight` with the project search and the menu at its right end, after
+ * the screen's own actions. A screen that sets `headerRight` without this loses
+ * both. Only the search page itself turns `search` off.
  */
-export function withMenu(actions?: () => ReactNode): () => ReactNode {
+export function withMenu(
+  actions?: () => ReactNode,
+  { search = true }: { search?: boolean } = {},
+): () => ReactNode {
   return function HeaderRightWithMenu() {
     return (
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         {actions?.()}
+        {search ? <ProjectSearchButton /> : null}
         <MenuButton />
       </View>
     );

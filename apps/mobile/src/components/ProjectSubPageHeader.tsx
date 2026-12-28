@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { projectDisplayName } from "@everlumen/shared";
 import { getProject } from "@/api/projects";
 import { MenuButton } from "@/components/AppMenu";
+import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { SubPageHeader } from "@/ui";
 
 /**
@@ -53,12 +54,14 @@ export function ProjectSubPageHeader({
         actions={
           <>
             {actions}
+            <ProjectSearchButton />
             <MenuButton />
           </>
         }
         onBack={() => {
           if (router.canGoBack()) router.back();
-          else if (projectId) router.replace({ pathname: "/project/[id]", params: { id: projectId } });
+          else if (projectId)
+            router.replace({ pathname: "/project/[id]", params: { id: projectId } });
           else router.replace("/");
         }}
       >

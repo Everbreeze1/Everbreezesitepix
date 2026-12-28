@@ -30,6 +30,7 @@ import {
 } from "@/api/pipeline-view";
 import { listProjectCardExtras } from "@/api/project-cards";
 import { MenuButton } from "@/components/AppMenu";
+import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { BoardCard, BoardColumn } from "@/components/PipelineBoard";
 import { PipelineEditorSheet } from "@/components/PipelineEditorSheet";
 import { useProjectCrews } from "@/components/ProjectCrewAvatars";
@@ -222,6 +223,7 @@ export default function PipelinesScreen() {
           onPress={() => openEditor("edit")}
         />
       ) : null}
+      <ProjectSearchButton />
       <MenuButton />
     </View>
   );

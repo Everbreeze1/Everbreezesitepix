@@ -7,6 +7,8 @@ import { PROJECT_STATUS_LABELS, projectDisplayName } from "@everlumen/shared";
 import { formatAddress, listProjects } from "@/api/projects";
 import { listProjectBoards } from "@/api/pipelines";
 import type { PipelineStage } from "@/api/pipeline-view";
+import { projectSearchRank } from "@/api/project-search";
+import { listProjectTagNames } from "@/api/project-tags";
 import { listProjectCardExtras } from "@/api/project-cards";
 import { listProjectFilterFacts } from "@/api/project-filters";
 import {
@@ -35,14 +37,7 @@ import {
 } from "@/components/ProjectFilterSheet";
 import { ProjectFilterPills, type ProjectFilterOption } from "@/components/ProjectStatusPill";
 import { HIT_TARGET, spacing, useLayout, useTheme } from "@/theme";
-import {
-  EmptyState,
-  ErrorState,
-  IconButton,
-  PageHeader,
-  SearchField,
-  SkeletonList,
-} from "@/ui";
+import { EmptyState, ErrorState, IconButton, PageHeader, SearchField, SkeletonList } from "@/ui";
 import { useTabBack } from "@/lib/navigation";
 
 /*
@@ -140,6 +135,15 @@ export default function ProjectsScreen() {
     staleTime: 5 * 60 * 1000,
   });
 
+  /* Tag names, read once somebody searches: the same words find the same jobs
+     here as on the search page every other header opens. */
+  const tagNames = useQuery({
+    queryKey: ["project-tag-names"],
+    queryFn: listProjectTagNames,
+    enabled: searchOpen || search.length > 0,
+    staleTime: 60_000,
+  }).data;
+
   /* Everybody who uploaded to or created a job, named from the team roster. */
   const people = useMemo(() => {
     const roster = new Map(
@@ -193,7 +197,6 @@ export default function ProjectsScreen() {
   }, [all]);
 
   const projects = useMemo(() => {
-    const needle = search.trim().toLowerCase();
     const matched = all.filter((project) => {
       if (status === "archived") {
         if (!project.archived) return false;
@@ -204,12 +207,14 @@ export default function ProjectsScreen() {
       if (!matchesProjectFilters(project, facts?.byProject[project.id] ?? null, filters)) {
         return false;
       }
-      if (!needle) return true;
-      const address = formatAddress(project) ?? "";
-      return (
-        projectDisplayName(project).toLowerCase().includes(needle) ||
-        address.toLowerCase().includes(needle)
-      );
+      const searchable = {
+        name: projectDisplayName(project),
+        client: project.client_name,
+        address: formatAddress(project),
+        labels: project.labels,
+        tags: tagNames?.[project.id],
+      };
+      return projectSearchRank(searchable, search) !== null;
     });
 
     /*
@@ -219,7 +224,7 @@ export default function ProjectsScreen() {
      * without scrolling past the ones they are not.
      */
     return [...matched].sort((a, b) => Number(Boolean(b.starred)) - Number(Boolean(a.starred)));
-  }, [all, search, status, filters, facts]);
+  }, [all, search, status, filters, facts, tagNames]);
 
   const statusOptions: ProjectFilterOption<StatusFilter>[] = [
     { id: "all", label: "All", count: counts.all },
@@ -289,7 +294,7 @@ export default function ProjectsScreen() {
             <SearchField
               value={search}
               onChangeText={setSearch}
-              placeholder="Search name or address"
+              placeholder="Name, address, label or tag"
               accessibilityLabel="Search projects"
             />
           ) : null}
