@@ -1,5 +1,11 @@
 import { randomUUID } from "expo-crypto";
-import { backoffFor, isExhausted, MAX_ATTEMPTS } from "./backoff";
+import {
+  backoffFor,
+  CONNECTION_RETRY_MS,
+  isConnectionError,
+  isExhausted,
+  MAX_ATTEMPTS,
+} from "./backoff";
 import { getDb } from "./db";
 import { discardCapture, sweepOrphans } from "./media";
 
@@ -51,6 +57,11 @@ export type OutboxCounts = {
   failed: number;
   /** Everything not yet delivered, which is what a banner should show. */
   outstanding: number;
+  /** What the waiting and sending rows are, for the banner's words. */
+  photos: number;
+  videos: number;
+  /** Walkthroughs whose video is up and whose summary is being written. */
+  summaries: number;
 };
 
 export type EnqueueInput = {
@@ -234,6 +245,25 @@ export async function discardUnsent(id: string): Promise<boolean> {
 export const LARGE_KINDS: readonly OutboxKind[] = ["walkthrough_video", "video_upload"];
 
 /**
+ * The two lines the queue sends in, side by side.
+ *
+ * With one line, a walkthrough held it through its transcription and report,
+ * over a minute of waiting on the server, and the next walk's photos sat
+ * behind that until the person had already put the phone away (Aj,
+ * 2026-12-28). Videos and their summaries now never hold up a photo.
+ */
+export type OutboxLane = "small" | "large";
+
+function laneFilter(lane: OutboxLane | undefined): { sql: string; args: OutboxKind[] } {
+  if (!lane) return { sql: "", args: [] };
+  const marks = LARGE_KINDS.map(() => "?").join(", ");
+  return {
+    sql: `AND kind ${lane === "large" ? "IN" : "NOT IN"} (${marks})`,
+    args: [...LARGE_KINDS],
+  };
+}
+
+/**
  * Claim the next row that is due, one per project.
  *
  * Ordering is per project rather than global on purpose. A single stuck upload
@@ -250,6 +280,7 @@ export const LARGE_KINDS: readonly OutboxKind[] = ["walkthrough_video", "video_u
  */
 export async function claimNext(
   excludeProjectIds: readonly string[] = [],
+  lane?: OutboxLane,
 ): Promise<OutboxRow | null> {
   const db = await getDb();
   const now = Date.now();
@@ -259,14 +290,17 @@ export async function claimNext(
   const placeholders = excluded.map(() => "?").join(", ");
   const exclusion = excluded.length ? `AND COALESCE(project_id, '') NOT IN (${placeholders})` : "";
 
+  const filter = laneFilter(lane);
+
   const candidate = await db.getFirstAsync<OutboxRow>(
     `SELECT * FROM outbox
       WHERE state = 'pending'
         AND next_attempt <= ?
         ${exclusion}
+        ${filter.sql}
       ORDER BY (kind IN (${LARGE_KINDS.map(() => "?").join(", ")})) ASC, created_at ASC
       LIMIT 1`,
-    [now, ...excluded, ...LARGE_KINDS],
+    [now, ...excluded, ...filter.args, ...LARGE_KINDS],
   );
 
   if (!candidate) return null;
@@ -278,7 +312,7 @@ export async function claimNext(
 
   // Lost the race to another pass. The caller loops, so returning null here
   // would end the drain early; report it as a miss and let the caller retry.
-  if (claim.changes === 0) return claimNext(excludeProjectIds);
+  if (claim.changes === 0) return claimNext(excludeProjectIds, lane);
 
   return { ...candidate, state: "sending" };
 }
@@ -308,11 +342,16 @@ export async function markDone(row: OutboxRow): Promise<void> {
  * `permanent` is for errors that will never succeed on a retry, such as a
  * project the user no longer has access to. Those go straight to `failed` so
  * the user is told, instead of retrying hourly forever against a wall.
+ *
+ * A failure of the connection never gives up and never climbs the backoff: it
+ * says nothing about the row. It still leaves `attempts` at one or more, since
+ * a row that has been tried may already be on the server.
  */
 export async function markFailed(row: OutboxRow, error: string, permanent = false): Promise<void> {
   const db = await getDb();
-  const attempts = row.attempts + 1;
-  const exhausted = permanent || isExhausted(attempts);
+  const connection = !permanent && isConnectionError(error);
+  const attempts = connection ? Math.max(1, row.attempts) : row.attempts + 1;
+  const exhausted = permanent || (!connection && isExhausted(attempts));
 
   await db.runAsync(
     `UPDATE outbox
@@ -321,7 +360,7 @@ export async function markFailed(row: OutboxRow, error: string, permanent = fals
     [
       exhausted ? "failed" : "pending",
       attempts,
-      exhausted ? 0 : Date.now() + backoffFor(row.attempts),
+      exhausted ? 0 : Date.now() + (connection ? CONNECTION_RETRY_MS : backoffFor(row.attempts)),
       error.slice(0, 500),
       row.id,
     ],
@@ -367,6 +406,14 @@ export async function deferRow(row: OutboxRow, delayMs: number, reason: string):
 export async function saveRowPayload(id: string, payload: unknown): Promise<void> {
   const db = await getDb();
   await db.runAsync(`UPDATE outbox SET payload = ? WHERE id = ?`, [JSON.stringify(payload), id]);
+  progressListener?.();
+}
+
+let progressListener: (() => void) | null = null;
+
+/** Told each time a row being sent gets past a step, so the banner can say so. */
+export function onRowProgress(listener: () => void): void {
+  progressListener = listener;
 }
 
 /**
@@ -384,16 +431,37 @@ export async function recoverInterrupted(): Promise<number> {
 
 export async function counts(): Promise<OutboxCounts> {
   const db = await getDb();
-  const rows = await db.getAllAsync<{ state: OutboxState; n: number }>(
-    `SELECT state, COUNT(*) AS n FROM outbox GROUP BY state`,
+  const rows = await db.getAllAsync<{
+    state: OutboxState;
+    kind: OutboxKind;
+    uploaded: number;
+    n: number;
+  }>(
+    `SELECT state, kind,
+            (kind = 'walkthrough_video' AND payload LIKE '%"uploaded":true%') AS uploaded,
+            COUNT(*) AS n
+       FROM outbox GROUP BY 1, 2, 3`,
   );
 
-  const by = (state: OutboxState) => rows.find((r) => r.state === state)?.n ?? 0;
+  const total = (match: (row: (typeof rows)[number]) => boolean) =>
+    rows.filter(match).reduce((sum, row) => sum + row.n, 0);
+  const by = (state: OutboxState) => total((row) => row.state === state);
+  const live = (row: (typeof rows)[number]) => row.state === "pending" || row.state === "sending";
   const pending = by("pending");
   const sending = by("sending");
   const failed = by("failed");
 
-  return { pending, sending, failed, outstanding: pending + sending + failed };
+  return {
+    pending,
+    sending,
+    failed,
+    outstanding: pending + sending + failed,
+    photos: total(
+      (row) => live(row) && (row.kind === "photo_upload" || row.kind === "walkthrough_photo"),
+    ),
+    videos: total((row) => live(row) && LARGE_KINDS.includes(row.kind) && !row.uploaded),
+    summaries: total((row) => live(row) && Boolean(row.uploaded)),
+  };
 }
 
 export async function listRows(limit = 100): Promise<OutboxRow[]> {
@@ -444,13 +512,29 @@ export async function retryNow(ids: readonly string[]): Promise<number> {
 }
 
 /**
+ * Make every row that is waiting only because the connection failed due now.
+ *
+ * For the moments the signal may be back. Rows the server refused keep their
+ * backoff, and rows being held (never tried) keep their hold.
+ */
+export async function retryDropped(): Promise<number> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string; last_error: string | null }>(
+    `SELECT id, last_error FROM outbox WHERE state = 'pending' AND attempts > 0`,
+  );
+  return retryNow(rows.filter((r) => isConnectionError(r.last_error ?? "")).map((r) => r.id));
+}
+
+/**
  * When the next waiting row is due (ms since epoch), or null when nothing is
  * waiting. Rows that gave up are not counted: they wait for the person.
  */
-export async function nextDueAt(): Promise<number | null> {
+export async function nextDueAt(lane?: OutboxLane): Promise<number | null> {
   const db = await getDb();
+  const filter = laneFilter(lane);
   const row = await db.getFirstAsync<{ due: number | null }>(
-    `SELECT MIN(next_attempt) AS due FROM outbox WHERE state = 'pending'`,
+    `SELECT MIN(next_attempt) AS due FROM outbox WHERE state = 'pending' ${filter.sql}`,
+    filter.args,
   );
   return row?.due ?? null;
 }

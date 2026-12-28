@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { queueSnapshot, subscribeToQueue } from "./sync";
-import type { OutboxCounts } from "./outbox";
+import { queueSnapshot, subscribeToQueue, type QueueState } from "./sync";
 
 /** Live outbox counts. Re-renders whenever the drain changes something. */
-export function useQueue(): OutboxCounts {
-  const [counts, setCounts] = useState<OutboxCounts>(queueSnapshot);
+export function useQueue(): QueueState {
+  const [counts, setCounts] = useState<QueueState>(queueSnapshot);
 
   useEffect(() => subscribeToQueue(setCounts), []);
 

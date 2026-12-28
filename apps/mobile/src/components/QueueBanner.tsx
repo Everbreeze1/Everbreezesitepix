@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
+import { queueDetail, queueTitle } from "@/offline/queue-words";
 import { useQueue } from "@/offline/use-queue";
 import { radius, spacing, useTheme } from "@/theme";
 import { ChevronRight, CloudUpload, TriangleAlert } from "@/ui/icons";
@@ -18,16 +19,14 @@ import { Icon, Text } from "@/ui";
  * tapped it. A cloud on the left says what it is about and a chevron on the
  * right says it goes somewhere.
  *
- * The wording says "change", not "photo". The outbox began as a photo queue and
- * the copy was written for that, but it now also carries task creates and
- * edits, checklist and workflow answers, and bulk photo edits. Adding a task on
- * site made the banner announce "1 photo waiting to upload", which is a lie
- * about work the person can see they did not do. Nothing in the type system
- * catches copy drifting away from what the code does; this was found by adding
- * a task on a device and reading the banner.
+ * The words come from `queueTitle`, which names what is actually waiting:
+ * photos, videos, or a walkthrough's summary. It used to say "3 changes" for
+ * three photos, which nobody read as their pictures (Aj, 2026-12-28). "Change"
+ * is kept for edits, since the outbox carries those too.
  */
 export function QueueBanner() {
-  const { pending, sending, failed, outstanding } = useQueue();
+  const queue = useQueue();
+  const { pending, sending, failed, outstanding } = queue;
   const theme = useTheme();
 
   if (outstanding === 0) return null;
@@ -47,8 +46,8 @@ export function QueueBanner() {
       accessibilityRole="button"
       accessibilityLabel={
         hasFailures
-          ? `${failed} changes need attention. Opens the upload queue.`
-          : `${waiting} changes waiting to send. Opens the upload queue.`
+          ? `${failed} uploads need attention. Opens the upload queue.`
+          : `${queueTitle(queue)}. Opens the upload queue.`
       }
       onPress={() => router.push("/queue")}
       style={({ pressed }) => [
@@ -65,17 +64,15 @@ export function QueueBanner() {
       <View style={{ flex: 1 }}>
         <Text variant="bodyStrong" style={{ color: ink }}>
           {hasFailures
-            ? `${failed} change${failed === 1 ? "" : "s"} need attention`
-            : `${waiting} change${waiting === 1 ? "" : "s"} ${sending > 0 ? "uploading" : "waiting to send"}`}
+            ? `${failed} upload${failed === 1 ? " needs" : "s need"} attention`
+            : queueTitle(queue)}
         </Text>
         <Text variant="caption" style={{ color: ink, opacity: 0.85 }}>
           {hasFailures && waiting > 0
             ? `${waiting} still queued. Tap to review.`
             : hasFailures
               ? "Tap to retry or discard."
-              : sending > 0
-                ? "Uploading now. Tap to see each one."
-                : "Kept on this phone until they send. Tap to retry now."}
+              : queueDetail(queue)}
         </Text>
       </View>
 

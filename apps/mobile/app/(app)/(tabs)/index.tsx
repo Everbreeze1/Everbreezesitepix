@@ -37,6 +37,7 @@ import { MenuButton } from "@/components/AppMenu";
 import { BrandMark } from "@/components/BrandMark";
 import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { QueueBanner } from "@/components/QueueBanner";
+import { queueTitle } from "@/offline/queue-words";
 import { useAuth } from "@/lib/auth";
 import { FIELD_APP } from "@/lib/field-app";
 import { useQuickCapture } from "@/lib/use-quick-capture";
@@ -323,6 +324,7 @@ export default function HomeScreen() {
     dueToday: urgent.length - overdue,
     unread,
     queued: queue.outstanding,
+    queuedText: queue.failed > 0 ? undefined : queueTitle(queue),
   };
   const calm = !pressing.overdue && !pressing.dueToday && !pressing.unread && !pressing.queued;
 
