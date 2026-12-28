@@ -21,6 +21,7 @@ import {
 import { listCrewCandidates } from "@/api/project-assignees";
 import { crewName } from "@/api/project-assignees-view";
 import { cardColumns } from "@/api/project-cards-view";
+import { MenuButton } from "@/components/AppMenu";
 import { ActionRail } from "@/components/ActionRail";
 import { QueueBanner } from "@/components/QueueBanner";
 import { useLabelCatalog } from "@/components/ProjectLabels";
@@ -241,6 +242,7 @@ export default function ProjectsScreen() {
       >
         <PageHeader
           title="Projects"
+          menu={<MenuButton />}
           onBack={tabBack}
           actions={
             <View style={{ flexDirection: "row", alignItems: "center" }}>

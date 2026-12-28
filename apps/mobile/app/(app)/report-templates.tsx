@@ -8,6 +8,7 @@ import { structureSummary, visibleReportTemplates } from "@/api/report-template-
 import { templateNameError } from "@/api/template-edit";
 import { matchesSearch, tradeOf } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { canManageLibrary, errorText } from "@/components/TemplateLibraryParts";
 import { spacing } from "@/theme";
 import { Archive, Plus, ScrollText } from "@/ui/icons";
@@ -106,7 +107,7 @@ export default function ReportTemplatesScreen() {
       <Stack.Screen
         options={{
           title: "Report templates",
-          headerRight: () =>
+          headerRight: withMenu(() =>
             canManage ? (
               <IconButton
                 icon={Plus}
@@ -117,6 +118,7 @@ export default function ReportTemplatesScreen() {
                 onPress={() => setCreating(true)}
               />
             ) : null,
+          ),
         }}
       />
 

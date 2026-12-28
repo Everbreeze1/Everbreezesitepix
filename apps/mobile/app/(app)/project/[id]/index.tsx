@@ -41,6 +41,7 @@ import {
   Workflow,
   Link2,
   X,
+  Menu,
 } from "@/ui/icons";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { FIELD_APP, fieldProjectTabs } from "@/lib/field-app";
@@ -78,6 +79,7 @@ import {
   isShareLive,
 } from "@/api/sharing";
 import { ActionRail } from "@/components/ActionRail";
+import { useAppMenu } from "@/components/AppMenu";
 import { QueueBanner } from "@/components/QueueBanner";
 import { ProjectHero, ProjectHeroButton } from "@/components/ProjectHero";
 import { ProjectTabs, type ProjectTab } from "@/components/ProjectTabs";
@@ -234,6 +236,7 @@ export default function ProjectDetailScreen() {
    * chunks photos into fixed rows, so the count has to exist before it runs.
    */
   const layout = useLayout();
+  const menu = useAppMenu();
   const screenWidth = layout.width;
   // The photo grid's gutter, plus the notch of a phone on its side (zero upright).
   const gridSide = spacing.lg + layout.safeSide;
@@ -886,7 +889,10 @@ export default function ProjectDetailScreen() {
                               opacity: pressed ? 0.8 : 1,
                             })}
                           >
-                            <Sparkles size={18} strokeWidth={2.25} color="#ffffff" />
+                            {/* The narrowest phones have room for the word only. */}
+                            {layout.width >= 390 ? (
+                              <Sparkles size={18} strokeWidth={2.25} color="#ffffff" />
+                            ) : null}
                             <UIText variant="bodyStrong" style={{ color: "#ffffff" }}>
                               Create
                             </UIText>
@@ -915,6 +921,9 @@ export default function ProjectDetailScreen() {
                           onPress={() => setActionsOpen(true)}
                         >
                           <MoreGlyph color="#ffffff" />
+                        </ProjectHeroButton>
+                        <ProjectHeroButton accessibilityLabel="Open menu" onPress={menu.open}>
+                          <Icon icon={Menu} size="md" color="#ffffff" />
                         </ProjectHeroButton>
                       </>
                     )

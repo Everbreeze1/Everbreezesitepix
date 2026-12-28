@@ -8,6 +8,7 @@ import { exportPagePdf, getPage, savePage, setPageShare } from "@/api/pages";
 import { isShareLive, openShareSheet, publicUrl } from "@/api/sharing";
 import { serialiseBlocks } from "@/api/doc-blocks";
 import { docHtml, parseDoc, type DocBlock } from "@/api/rich-doc";
+import { withMenu } from "@/components/AppMenu";
 import { DocReader } from "@/components/DocReader";
 import { FormattedTextEditor } from "@/components/FormattedTextEditor";
 import { spacing } from "@/theme";
@@ -227,9 +228,9 @@ export default function PageScreen() {
         <Stack.Screen
           options={{
             title: "Daily log",
-            headerRight: () => (
+            headerRight: withMenu(() => (
               <Button label="Edit" variant="ghost" size="sm" onPress={() => setEditing(true)} />
-            ),
+            )),
           }}
         />
         <Screen

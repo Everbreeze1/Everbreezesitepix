@@ -360,12 +360,14 @@ function AppMenuPanel({
 }
 
 /**
- * The button that opens the menu, for a header.
+ * The button that opens the menu, for a header: the last thing at the right
+ * end, on every page but Home, which floats its own bigger one.
  *
- * Tablets have their own floating one in `TabBar`; this is the phone's way in,
- * and a pushed screen's, drawn at the header's own icon size.
+ * The same inverted disc as Home's, a size down. It used to be a bare glyph,
+ * which read as one more page action, or was not noticed at all.
  */
 export function MenuButton() {
+  const theme = useTheme();
   const { open } = useAppMenu();
   return (
     <Pressable
@@ -373,7 +375,7 @@ export function MenuButton() {
       accessibilityLabel="Open menu"
       accessibilityHint="Lists every part of the app"
       onPress={open}
-      hitSlop={8}
+      hitSlop={4}
       style={({ pressed }) => ({
         width: 44,
         height: 44,
@@ -382,9 +384,35 @@ export function MenuButton() {
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Icon icon={Menu} size="lg" />
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: radius.pill,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: theme.colors.foreground,
+        }}
+      >
+        <Icon icon={Menu} size="md" color={theme.colors.background} strokeWidth={2.5} />
+      </View>
     </Pressable>
   );
+}
+
+/**
+ * A `headerRight` with the menu at its right end, after the screen's own
+ * actions. A screen that sets `headerRight` without this loses the menu.
+ */
+export function withMenu(actions?: () => ReactNode): () => ReactNode {
+  return function HeaderRightWithMenu() {
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        {actions?.()}
+        <MenuButton />
+      </View>
+    );
+  };
 }
 
 /** Diameter of the floating menu button: a size a gloved thumb finds blind. */

@@ -8,6 +8,7 @@ import { listProjectReports } from "@/api/reports";
 import { listProjectReportPages, listReportCardExtras } from "@/api/report-index";
 import { builtReportStatus, reportIndexSubtitle } from "@/api/report-index-view";
 import { ambiguousReportIds, reportClockTime, reportSummaryLine } from "@/api/report-view";
+import { withMenu } from "@/components/AppMenu";
 import { GenerateReportSheet } from "@/components/GenerateReportSheet";
 import { useReportActions, type ReportMenuTarget } from "@/components/ReportActionsSheet";
 import { ReportCard } from "@/components/ReportCard";
@@ -180,7 +181,7 @@ export default function ProjectReportsScreen() {
       <Stack.Screen
         options={{
           title: "Reports",
-          headerRight: () => (
+          headerRight: withMenu(() => (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="New report"
@@ -197,7 +198,7 @@ export default function ProjectReportsScreen() {
             >
               <Icon icon={Plus} size="md" tone="primary" />
             </Pressable>
-          ),
+          )),
         }}
       />
 

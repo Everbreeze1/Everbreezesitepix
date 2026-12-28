@@ -151,3 +151,24 @@ export async function addTaskWatchers(taskId: string, userIds: string[]): Promis
 export async function removeTaskWatcher(taskId: string, userId: string): Promise<void> {
   await api.rpc("removeTaskWatcher", { taskId, userId });
 }
+
+/**
+ * Email whatever a task write just owed: the new assignee, the watchers, the
+ * person who handed out work that was finished.
+ *
+ * The database writes the notification, but only the server can send the email,
+ * and nothing sends it until a client asks. The website asks after every task
+ * write; this is the phone's half of that. Repeating it is safe, because the
+ * server stamps what it has sent.
+ *
+ * Never throws: the task is already saved, and a failed email must not put its
+ * queued write back in the queue.
+ */
+export function notifyTaskChanged(taskId: string): void {
+  void api
+    .rpc("dispatchTaskNotifications", {
+      taskId,
+      ...(webAppUrl ? { origin: webAppUrl } : {}),
+    })
+    .catch(() => {});
+}

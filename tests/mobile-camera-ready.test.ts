@@ -112,3 +112,27 @@ describe("the recorder's notice reaches a camera that is listening", () => {
     expect(takeCaptureNotice()).toBe("Later");
   });
 });
+
+describe("measurements and scans go straight back to the camera", () => {
+  const s = read(CAMERA);
+
+  it("does not open the editor after either one", () => {
+    const measure = s.slice(
+      s.indexOf("  async function takeMeasuredShot() {"),
+      s.indexOf("  async function pickFromLibrary"),
+    );
+    expect(measure).toContain("saveShot(");
+    expect(measure).not.toMatch(/setMeasuring|setEditingId/);
+    const scan = s.slice(s.indexOf("  async function openScanner() {"), s.indexOf("noticeTimer"));
+    expect(scan).toMatch(/false,\s*\{ scanPage: \{ document, index \} \},/);
+  });
+
+  it("lines them up along the bottom, and holds a measurement until its lines are drawn", () => {
+    expect(s).toContain("<ShotRow");
+    expect(s).toContain("shot.measured?.lines.length && !shot.drawn");
+  });
+
+  it("has Save at the top of the photo's page", () => {
+    expect(read(EDITOR)).toContain('accessibilityLabel="Save"');
+  });
+});

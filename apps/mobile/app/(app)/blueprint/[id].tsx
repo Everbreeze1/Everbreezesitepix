@@ -35,6 +35,7 @@ import { failureLines, landedLines, OUTCOME, type BlueprintItemKind } from "@/ap
 import { templateNameError } from "@/api/template-edit";
 import { GENERAL_CATEGORY, storedCategory, tradeOf } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
+import { withMenu } from "@/components/AppMenu";
 import { useLabelCatalog } from "@/components/ProjectLabels";
 import {
   canManageLibrary,
@@ -346,7 +347,7 @@ export default function BlueprintScreen() {
       <Stack.Screen
         options={{
           title: "Template",
-          headerRight: () => (
+          headerRight: withMenu(() => (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <IconButton
                 icon={FolderInput}
@@ -374,7 +375,7 @@ export default function BlueprintScreen() {
                 </>
               ) : null}
             </View>
-          ),
+          )),
         }}
       />
 
