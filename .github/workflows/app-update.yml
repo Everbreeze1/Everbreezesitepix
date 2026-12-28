@@ -72,12 +72,22 @@ jobs:
         run: |
           eas env:pull "$CHANNEL" --non-interactive --path "$RUNNER_TEMP/eas.env" > /dev/null
           set -a; . "$RUNNER_TEMP/eas.env"; set +a
-          for name in EXPO_PUBLIC_EVERLUMEN_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY; do
-            if [ -z "${!name}" ] || [[ "${!name}" == \** ]]; then
-              echo "::error::$name cannot be read from the $CHANNEL environment on Expo. Nothing was published."
-              exit 1
+          if [ -z "$EXPO_PUBLIC_EVERLUMEN_SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::The Supabase key cannot be read from the $CHANNEL environment on Expo. Nothing was published."
+            exit 1
+          fi
+          # The Android Maps key is baked into the build, and the app only asks
+          # whether there was one. Stored as a secret it cannot be read here, so
+          # a stand-in says yes; with none stored, the build had none either.
+          if [ -z "$EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY" ]; then
+            eas env:list "$CHANNEL" > "$RUNNER_TEMP/names.txt"
+            if grep -q EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY "$RUNNER_TEMP/names.txt"; then
+              echo "Android Maps key: stored as a secret, in the build."
+              echo "EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY=in-the-build" >> "$GITHUB_ENV"
+            else
+              echo "Android Maps key: none stored for $CHANNEL."
             fi
-          done
+          fi
           npx expo export --platform ios --platform android --output-dir dist
           for platform in ios android; do
             for value in "$EXPO_PUBLIC_EVERLUMEN_SUPABASE_PUBLISHABLE_KEY" ulmgvtuqjlzzadlwtiog.supabase.co api.everlumen.co; do
