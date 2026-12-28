@@ -130,12 +130,10 @@ import {
   type PhotoPatchPayload,
   type ProjectPatchPayload,
 } from "@/offline/handlers";
-import { useQueue } from "@/offline/use-queue";
 import { enqueue } from "@/offline/outbox";
 import { refreshQueue, requestSync } from "@/offline/sync";
 import { HIT_TARGET, radius, spacing, useLayout, useTheme } from "@/theme";
 import {
-  DailyLogCard,
   ProjectBlueprint,
   ProjectCrew,
   ActionSheet,
@@ -179,7 +177,8 @@ type DetailTab = InPlaceTab | LinkedTab;
  *
  * Documents and Site logs draw different glyphs. Both used `FileText` once,
  * which is the same as neither having one; `NotebookPen` is what the Daily
- * Log card already uses for a day written up.
+ * Log card already uses for a day written up. That card lives on the Site logs
+ * page, not above the photos (Aj, 2026-12-28).
  */
 const ALL_TAB_DEFS: ProjectTab<DetailTab>[] = [
   { id: "photos", label: "Photos", icon: Images },
@@ -240,9 +239,6 @@ export default function ProjectDetailScreen() {
   const screenWidth = layout.width;
   // The photo grid's gutter, plus the notch of a phone on its side (zero upright).
   const gridSide = spacing.lg + layout.safeSide;
-  // Photos still in the outbox: the Daily Log for them has not been written
-  // yet, because on a phone a capture session finishes when the queue does.
-  const { outstanding: queued } = useQueue();
   /* The web Filters popover's Photo size. Medium is the grid phones always drew. */
   const [photoSize, setPhotoSize] = useState<PhotoSize>("md");
   const columns = photoGridColumns(screenWidth - gridSide * 2, photoSize);
@@ -1172,16 +1168,6 @@ export default function ProjectDetailScreen() {
                       <View style={{ marginBottom: spacing.md }}>
                         <ProjectVideos videos={videos} />
                       </View>
-                    ) : null}
-
-                    {/*
-                      Directly above the grid it was written from. The log is
-                      the prose version of these photographs, and putting it
-                      anywhere else makes it a report somebody has to go and
-                      find, which is the exact thing it exists not to be.
-                    */}
-                    {showPhotos ? (
-                      <DailyLogCard projectId={String(id)} pending={queued > 0} />
                     ) : null}
                   </View>
                 ) : tab === "calendar" ? (
