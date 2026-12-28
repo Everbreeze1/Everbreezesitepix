@@ -1191,6 +1191,39 @@ export function splitTypedLines(block: TextBlock, runs: Run[], change: TextChang
   return out;
 }
 
+/**
+ * What pressing Enter does, as Notes and the web editor do it.
+ *
+ * - In an empty bullet, number or heading: that style ends and the line becomes
+ *   ordinary text. This is the way out of a list.
+ * - At the very start of some text: an empty line opens above it, and the text
+ *   keeps its style.
+ * - Anywhere else: the text splits there. A selection is replaced by the split.
+ *
+ * `focusId` is the block to type in next, with the caret at its start.
+ */
+export function pressEnter(
+  blocks: readonly DocBlock[],
+  id: string,
+  selection: { start: number; end: number },
+): { blocks: DocBlock[]; focusId: string } {
+  const block = blocks.find((b) => b.id === id);
+  if (!block || !isTextBlock(block)) return { blocks: [...blocks], focusId: id };
+  const length = runsText(block.runs).length;
+  if (length === 0 && block.kind !== "paragraph") {
+    return { blocks: setKind(blocks, id, "paragraph"), focusId: id };
+  }
+  const start = Math.min(selection.start, length);
+  const end = Math.min(Math.max(selection.end, start), length);
+  if (length > 0 && end === 0) {
+    const above = { ...continuation(block), kind: block.kind, level: block.level };
+    return { blocks: replaceBlock(blocks, id, [above, block]), focusId: id };
+  }
+  const next = continuation(block, sliceRuns(block.runs, end, length));
+  const left: TextBlock = { ...block, runs: sliceRuns(block.runs, 0, start) };
+  return { blocks: replaceBlock(blocks, id, [left, next]), focusId: next.id };
+}
+
 /** Replace one block with several. */
 export function replaceBlock(
   blocks: readonly DocBlock[],

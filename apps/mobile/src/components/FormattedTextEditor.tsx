@@ -1,7 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import {
   Alert,
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   Text as RNText,
@@ -21,6 +31,7 @@ import {
   normaliseHref,
   normaliseRuns,
   PAGE_BREAK_HTML,
+  pressEnter,
   rawBlock,
   rawLabel,
   rawPreview,
@@ -42,22 +53,19 @@ import {
   type TextKind,
 } from "@/api/rich-doc";
 import { DocTableCard } from "@/components/DocTableCard";
+import { useFormattingDock } from "@/components/FormattingDock";
 import { parseDocTable } from "@/lib/doc-table";
-import { radius, spacing, typography, useLayout, useTheme } from "@/theme";
+import { radius, spacing, typography, useTheme } from "@/theme";
 import {
   Bold,
   ChevronDown,
   ChevronUp,
-  Heading1,
-  Heading2,
-  Heading3,
+  EllipsisVertical,
   Italic,
   Link,
   List,
   ListOrdered,
   Lock,
-  Pilcrow,
-  Plus,
   SeparatorHorizontal,
   Trash2,
   Unlink,
@@ -72,16 +80,21 @@ import { Button, ButtonRow, Field, Icon, Sheet, Text, type LucideIcon } from "@/
  * draws its bold, italic and links in place, so typing, the caret, selection
  * handles, autocorrect and dictation are all the OS's own.
  *
- * A toolbar sits on the block being edited: the block's kind (paragraph,
- * three heading sizes, bullets, numbers), bold, italic and link for the
- * selected text, and move and remove. Enter starts the next block, as it does
- * on the web; Backspace at the start of a block joins it to the one above.
+ * One bar sits on top of the keyboard while a block is being edited (see
+ * `FormattingDock`), and never in among the words: Aa opens the text sizes,
+ * then lists, bold and italic, and the rest is behind the dots. Enter starts
+ * the next block and Enter on an empty list item leaves the list, as they do on
+ * the web; Backspace at the start of a block joins it to the one above. Tapping
+ * the space under the last block carries on writing.
  *
  * A table is drawn as a table whose boxes can be tapped and filled in (see
  * `DocTableCard`). Anything else the phone cannot edit - a photo, a checklist -
  * is a locked card that keeps its HTML untouched. It can be moved or removed
  * (with a confirmation), never half-edited.
  */
+
+/** Space above and below each line, so a list reads as one list. */
+const LINE_PAD = 3;
 
 type Selection = { start: number; end: number };
 
@@ -97,14 +110,25 @@ type LinkDraft = {
   existing: boolean;
 };
 
+export type FormattedTextEditorHandle = {
+  /** Put the caret in the first piece of text: Return in a document's title. */
+  focusStart: () => void;
+};
+
+/** Which row is open above the bar. */
+type Panel = "style" | "more" | null;
+
 export function FormattedTextEditor({
+  ref,
   blocks,
   onChange,
   onCommit,
   pageBreaks = false,
   placeholder = "Write here",
   editable = true,
+  writingSpace = 48,
 }: {
+  ref?: Ref<FormattedTextEditorHandle>;
   blocks: DocBlock[];
   onChange: (next: DocBlock[]) => void;
   /** A block lost focus: the moment to save, as every long field in the app does. */
@@ -113,8 +137,13 @@ export function FormattedTextEditor({
   pageBreaks?: boolean;
   placeholder?: string;
   editable?: boolean;
+  /** Height of the blank space under the text that carries on writing when tapped. */
+  writingSpace?: number;
 }) {
   const theme = useTheme();
+  const dock = useFormattingDock();
+  const barId = useId();
+  const [panel, setPanel] = useState<Panel>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });
   const [pending, setPending] = useState<Pending | null>(null);
@@ -122,6 +151,15 @@ export function FormattedTextEditor({
   const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null);
   const selections = useRef(new Map<string, Selection>());
   const inputs = useRef(new Map<string, TextInput>());
+  /*
+   * A native text field keeps a line break it was given even when the text it
+   * is handed back has not changed. A pasted or dictated line break splits the
+   * block, so the field it landed in is rebuilt, or it would stay a line too
+   * tall and split again at the next letter.
+   */
+  const [rebuilt, setRebuilt] = useState<Record<string, number>>({});
+  /** Where to put the caret once the blocks have rendered. */
+  const [caretAt, setCaretAt] = useState<{ id: string; at: number } | null>(null);
 
   /*
    * An empty document still offers somewhere to type. The seed is not part of
@@ -130,6 +168,16 @@ export function FormattedTextEditor({
    */
   const seed = useRef<TextBlock>(textBlock("paragraph"));
   const shown = useMemo(() => (blocks.length ? blocks : [seed.current]), [blocks]);
+
+  useEffect(() => {
+    if (!caretAt) return;
+    setCaretAt(null);
+    const input = inputs.current.get(caretAt.id);
+    if (!input) return;
+    selections.current.set(caretAt.id, { start: caretAt.at, end: caretAt.at });
+    input.focus();
+    input.setSelection(caretAt.at, caretAt.at);
+  }, [caretAt]);
 
   const numbers = useMemo(() => listNumbers(shown), [shown]);
 
@@ -166,12 +214,25 @@ export function FormattedTextEditor({
       if (usePending) setPending(null);
       if (parts.length > 1) {
         const last = parts[parts.length - 1];
-        selections.current.set(last.id, { start: 0, end: 0 });
-        setFocusId(last.id);
+        const at = change.inserted.length - change.inserted.lastIndexOf("\n") - 1;
+        setRebuilt((now) => ({ ...now, [block.id]: (now[block.id] ?? 0) + 1 }));
         setActiveId(last.id);
+        setCaretAt({ id: last.id, at });
       }
     },
     [onChange, pending, selectionOf, shown],
+  );
+
+  const handleEnter = useCallback(
+    (block: TextBlock) => {
+      const result = pressEnter(shown, block.id, selectionOf(block.id));
+      onChange(result.blocks);
+      setPending(null);
+      if (result.focusId === block.id) return;
+      setActiveId(result.focusId);
+      setCaretAt({ id: result.focusId, at: 0 });
+    },
+    [onChange, selectionOf, shown],
   );
 
   /** Backspace at the very start: lift a list item, or join the block to the one above. */
@@ -187,9 +248,8 @@ export function FormattedTextEditor({
       const joinAt = runsText(prev.runs).length;
       const merged: TextBlock = { ...prev, runs: normaliseRuns([...prev.runs, ...block.runs]) };
       onChange(removeDocBlock(replaceBlock(shown, prev.id, [merged]), block.id));
-      selections.current.set(prev.id, { start: joinAt, end: joinAt });
       setActiveId(prev.id);
-      inputs.current.get(prev.id)?.focus();
+      setCaretAt({ id: prev.id, at: joinAt });
     },
     [onChange, shown],
   );
@@ -266,7 +326,12 @@ export function FormattedTextEditor({
   const setActiveKind = (kind: TextKind, level?: number) => {
     if (!activeText) return;
     onChange(setKind(shown, activeText.id, kind, level));
+    setPanel(null);
   };
+
+  /** Bullets and numbers are switches: a second tap goes back to plain text. */
+  const toggleList = (kind: "bullet" | "number") =>
+    setActiveKind(activeText?.kind === kind ? "paragraph" : kind);
 
   const removeActive = () => {
     if (!active) return;
@@ -293,6 +358,24 @@ export function FormattedTextEditor({
     );
   };
 
+  /** Carry on at the end: in the last text, or a new line after a table or photo. */
+  const writeAtEnd = () => {
+    const last = shown[shown.length - 1];
+    if (last && isTextBlock(last)) {
+      setCaretAt({ id: last.id, at: runsText(last.runs).length });
+      return;
+    }
+    addText();
+  };
+
+  useImperativeHandle(ref, () => ({
+    focusStart: () => {
+      const first = shown.find(isTextBlock);
+      if (first) setCaretAt({ id: first.id, at: 0 });
+      else addText();
+    },
+  }));
+
   const addText = () => {
     const last = shown[shown.length - 1] ?? null;
     const block = textBlock("paragraph");
@@ -315,91 +398,144 @@ export function FormattedTextEditor({
     const text = isTextBlock(block) ? block : null;
     const kindIs = (kind: TextKind, level?: number) =>
       text !== null && text.kind === kind && (level === undefined || text.level === level);
+    const arrange = (
+      <>
+        <Choice
+          label="Move up"
+          icon={ChevronUp}
+          disabled={index <= 0}
+          onPress={() => onChange(moveDocBlock(shown, block.id, -1))}
+        />
+        <Choice
+          label="Move down"
+          icon={ChevronDown}
+          disabled={index >= shown.length - 1}
+          onPress={() => onChange(moveDocBlock(shown, block.id, 1))}
+        />
+        <Choice label="Remove" icon={Trash2} tone="destructive" onPress={removeActive} />
+      </>
+    );
+    const done = (
+      <Button
+        label="Done"
+        variant="ghost"
+        size="sm"
+        onPress={() => {
+          setActiveId(null);
+          Keyboard.dismiss();
+        }}
+      />
+    );
+    if (!text) {
+      return (
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <ChoiceRow>{arrange}</ChoiceRow>
+          {done}
+        </View>
+      );
+    }
     return (
-      <Toolbar>
-        {text ? (
-          <>
-            <Tool
-              icon={Pilcrow}
-              label="Paragraph"
+      <View>
+        {panel === "style" ? (
+          <ChoiceRow>
+            <Choice
+              label="Text"
               on={kindIs("paragraph")}
               onPress={() => setActiveKind("paragraph")}
             />
-            <Tool
-              icon={Heading1}
-              label="Large heading"
+            <Choice
+              label="Title"
               on={kindIs("heading", 1)}
               onPress={() => setActiveKind("heading", 1)}
             />
-            <Tool
-              icon={Heading2}
+            <Choice
               label="Heading"
               on={kindIs("heading", 2)}
               onPress={() => setActiveKind("heading", 2)}
             />
-            <Tool
-              icon={Heading3}
+            <Choice
               label="Small heading"
               on={kindIs("heading", 3)}
               onPress={() => setActiveKind("heading", 3)}
             />
-            <Tool
-              icon={List}
-              label="Bulleted list"
-              on={kindIs("bullet")}
-              onPress={() => setActiveKind("bullet")}
-            />
-            <Tool
-              icon={ListOrdered}
-              label="Numbered list"
-              on={kindIs("number")}
-              onPress={() => setActiveKind("number")}
-            />
-            <ToolDivider />
-            <Tool icon={Bold} label="Bold" on={isOn("bold")} onPress={() => toggle("bold")} />
-            <Tool
-              icon={Italic}
-              label="Italic"
-              on={isOn("italic")}
-              onPress={() => toggle("italic")}
-            />
-            <Tool
-              icon={Link}
+          </ChoiceRow>
+        ) : panel === "more" ? (
+          <ChoiceRow>
+            <Choice
               label="Link"
+              icon={Link}
               on={Boolean(linkAt(text.runs, selection.start, selection.end))}
               onPress={openLink}
             />
             {pageBreaks ? (
-              <Tool icon={SeparatorHorizontal} label="Insert a page break" onPress={addPageBreak} />
+              <Choice label="Page break" icon={SeparatorHorizontal} onPress={addPageBreak} />
             ) : null}
-            <ToolDivider />
-          </>
+            {arrange}
+          </ChoiceRow>
         ) : null}
-        <Tool
-          icon={ChevronUp}
-          label="Move up"
-          disabled={index <= 0}
-          onPress={() => onChange(moveDocBlock(shown, block.id, -1))}
-        />
-        <Tool
-          icon={ChevronDown}
-          label="Move down"
-          disabled={index >= shown.length - 1}
-          onPress={() => onChange(moveDocBlock(shown, block.id, 1))}
-        />
-        <Tool icon={Trash2} label="Remove" tone="destructive" onPress={removeActive} />
-      </Toolbar>
+        <View style={{ flexDirection: "row", alignItems: "center", minHeight: 48 }}>
+          <Tool
+            words="Aa"
+            label="Text size"
+            on={panel === "style" || text.kind === "heading"}
+            onPress={() => setPanel(panel === "style" ? null : "style")}
+          />
+          <Tool
+            icon={List}
+            label="Bulleted list"
+            on={kindIs("bullet")}
+            onPress={() => toggleList("bullet")}
+          />
+          <Tool
+            icon={ListOrdered}
+            label="Numbered list"
+            on={kindIs("number")}
+            onPress={() => toggleList("number")}
+          />
+          <Tool icon={Bold} label="Bold" on={isOn("bold")} onPress={() => toggle("bold")} />
+          <Tool icon={Italic} label="Italic" on={isOn("italic")} onPress={() => toggle("italic")} />
+          <Tool
+            icon={EllipsisVertical}
+            label="More choices"
+            on={panel === "more"}
+            onPress={() => setPanel(panel === "more" ? null : "more")}
+          />
+          <View style={{ flex: 1 }} />
+          {done}
+        </View>
+      </View>
     );
   };
 
+  /*
+   * Handed to the dock after every render, because the pressed states and what
+   * each button acts on both move with the caret. The dock's context value never
+   * changes, so this cannot render the editor again.
+   */
+  const bar = editable && active ? toolbar(active) : null;
+  const setBar = dock?.setBar;
+  useEffect(() => {
+    setBar?.(barId, bar);
+  });
+  useEffect(() => () => setBar?.(barId, null), [barId, setBar]);
+  const inlineBar = dock ? null : bar;
+
+  /** Keep the line being typed above the keyboard. */
+  const revealBlock = (block: TextBlock) => {
+    const input = inputs.current.get(block.id);
+    if (!dock || !input?.isFocused()) return;
+    const length = runsText(block.runs).length;
+    dock.reveal(input, length ? selectionOf(block.id).start / length : 1);
+  };
+
   return (
-    <View style={{ gap: spacing.sm }}>
+    <View>
       {shown.map((block, index) => {
         const isActive = editable && block.id === activeId;
         if (!isTextBlock(block) && parseDocTable(block.html)) {
           return (
-            <View key={block.id} style={{ gap: spacing.xs }}>
-              {isActive ? toolbar(block) : null}
+            <View key={block.id} style={{ gap: spacing.xs, paddingVertical: spacing.sm }}>
+              {isActive ? inlineBar : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Table. Tap for move and remove"
@@ -426,8 +562,8 @@ export function FormattedTextEditor({
         }
         if (!isTextBlock(block)) {
           return (
-            <View key={block.id} style={{ gap: spacing.xs }}>
-              {isActive ? toolbar(block) : null}
+            <View key={block.id} style={{ gap: spacing.xs, paddingVertical: spacing.sm }}>
+              {isActive ? inlineBar : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${rawLabel(block.html)}, made on the web, read-only here`}
@@ -471,22 +607,27 @@ export function FormattedTextEditor({
               ? `${numbers.get(block.id) ?? 1}.`
               : null;
         return (
-          <View key={block.id} style={{ gap: spacing.xs }}>
-            {isActive ? toolbar(block) : null}
+          <View key={block.id}>
+            {isActive ? inlineBar : null}
             <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
               {marker ? (
-                <Text variant="body" tone="muted" style={{ minWidth: 22, paddingTop: 1 }}>
+                <Text variant="body" style={{ minWidth: 20, paddingTop: LINE_PAD }}>
                   {marker}
                 </Text>
               ) : null}
               <TextInput
-                ref={(ref) => {
-                  if (ref) inputs.current.set(block.id, ref);
+                key={rebuilt[block.id] ?? 0}
+                ref={(input) => {
+                  if (input) inputs.current.set(block.id, input);
                   else inputs.current.delete(block.id);
                 }}
                 accessibilityLabel={blockLabel(block)}
                 multiline
                 scrollEnabled={false}
+                // Enter is handled here, so no line break ever reaches the field.
+                submitBehavior="submit"
+                returnKeyType={Platform.OS === "android" ? "next" : "default"}
+                onSubmitEditing={() => handleEnter(block)}
                 editable={editable}
                 autoFocus={block.id === focusId}
                 placeholder={index === 0 && shown.length === 1 ? placeholder : undefined}
@@ -494,13 +635,29 @@ export function FormattedTextEditor({
                 onFocus={() => {
                   setActiveId(block.id);
                   setSelection(selectionOf(block.id));
+                  if (block.id !== activeId) setPanel(null);
+                  // The caret's own position arrives just after the focus does.
+                  dock?.reveal(null, 0);
+                  setTimeout(() => revealBlock(block), 60);
                 }}
-                onBlur={() => onCommit?.()}
+                onContentSizeChange={() => revealBlock(block)}
+                onBlur={() => {
+                  onCommit?.();
+                  // Not at once: moving to the next line blurs this one first, and
+                  // the bar would blink at every Enter.
+                  setTimeout(() => {
+                    setActiveId((now) =>
+                      now === block.id && !inputs.current.get(block.id)?.isFocused() ? null : now,
+                    );
+                  }, 120);
+                }}
                 onChangeText={(next) => handleText(block, next)}
                 onSelectionChange={(event) => {
                   const sel = event.nativeEvent.selection;
                   selections.current.set(block.id, sel);
                   if (block.id === activeId) setSelection(sel);
+                  // Not while words are being selected: the page would move under the finger.
+                  if (sel.start === sel.end) revealBlock(block);
                 }}
                 onKeyPress={(event) => {
                   if (event.nativeEvent.key !== "Backspace") return;
@@ -512,10 +669,9 @@ export function FormattedTextEditor({
                   {
                     flex: 1,
                     color: theme.colors.foreground,
-                    paddingVertical: spacing.xs,
+                    paddingTop: block.kind === "heading" && index > 0 ? spacing.md : LINE_PAD,
+                    paddingBottom: LINE_PAD,
                     paddingHorizontal: 0,
-                    borderBottomWidth: isActive ? 1 : 0,
-                    borderBottomColor: theme.colors.ring,
                     textAlignVertical: "top",
                   },
                 ]}
@@ -532,18 +688,19 @@ export function FormattedTextEditor({
       })}
 
       {editable ? (
-        <ButtonRow>
-          <Button label="Add text" icon={Plus} variant="secondary" size="sm" onPress={addText} />
-          {pageBreaks ? (
-            <Button
-              label="Page break"
-              icon={SeparatorHorizontal}
-              variant="secondary"
-              size="sm"
-              onPress={addPageBreak}
-            />
-          ) : null}
-        </ButtonRow>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Write at the end"
+          onPress={writeAtEnd}
+          style={{ minHeight: writingSpace, justifyContent: "flex-start" }}
+        >
+          {isTextBlock(shown[shown.length - 1]) ? null : (
+            // Under a table or a photo there is no line to tap, so say so.
+            <Text variant="body" tone="muted" style={{ paddingVertical: spacing.sm }}>
+              Tap to write here
+            </Text>
+          )}
+        </Pressable>
       ) : null}
 
       <LinkSheet draft={linkDraft} onClose={() => setLinkDraft(null)} onApply={applyLink} />
@@ -616,68 +773,46 @@ function markStyle(marks: readonly Mark[], linkColor: string): StyleProp<TextSty
   return style;
 }
 
-/** The toolbar row. Scrolls sideways on a narrow phone rather than wrapping. */
-function Toolbar({ children }: { children: React.ReactNode }) {
-  const theme = useTheme();
-  const layout = useLayout();
+/** A row of named choices. Scrolls sideways when a narrow phone cannot fit it. */
+function ChoiceRow({ children }: { children: React.ReactNode }) {
   return (
-    <View
-      style={{
-        borderRadius: radius.md,
-        backgroundColor: theme.colors.secondary,
-        // A tablet has the room to keep the block actions at the right edge.
-        alignSelf: layout.tablet ? "stretch" : undefined,
+    <ScrollView
+      horizontal
+      style={{ flexGrow: 0, flexShrink: 1 }}
+      // Taps on a choice must not dismiss the keyboard or move focus away from
+      // the text, or the selection they act on is gone before they run.
+      keyboardShouldPersistTaps="always"
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{
+        alignItems: "center",
+        gap: spacing.xs,
+        paddingHorizontal: spacing.xs,
+        paddingVertical: spacing.xs,
       }}
     >
-      <ScrollView
-        horizontal
-        // Taps on a tool must not dismiss the keyboard or move focus away from
-        // the text, or the selection they act on is gone before they run.
-        keyboardShouldPersistTaps="always"
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          flexGrow: 1,
-          alignItems: "center",
-          paddingHorizontal: spacing.xs,
-          gap: 2,
-        }}
-      >
-        {children}
-      </ScrollView>
-    </View>
+      {children}
+    </ScrollView>
   );
 }
 
-function ToolDivider() {
-  const theme = useTheme();
-  return (
-    <View
-      style={{
-        width: 1,
-        height: 24,
-        marginHorizontal: spacing.xs,
-        backgroundColor: theme.colors.border,
-      }}
-    />
-  );
-}
-
-function Tool({
-  icon,
+/** One choice in words, with an icon where it has one. */
+function Choice({
   label,
+  icon,
   on = false,
   disabled = false,
   tone,
   onPress,
 }: {
-  icon: LucideIcon;
   label: string;
+  icon?: LucideIcon;
   on?: boolean;
   disabled?: boolean;
   tone?: "destructive";
   onPress: () => void;
 }) {
   const theme = useTheme();
+  const colour = tone ?? (on ? "primary" : "default");
   return (
     <Pressable
       accessibilityRole="button"
@@ -686,16 +821,63 @@ function Tool({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.xs,
+        height: 44,
+        paddingHorizontal: spacing.md,
+        borderRadius: radius.md,
+        backgroundColor: on ? theme.colors.accent : theme.colors.secondary,
+        opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
+      })}
+    >
+      {icon ? <Icon icon={icon} size="sm" tone={colour} /> : null}
+      <Text variant="body" tone={colour}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** One button on the bar. */
+function Tool({
+  icon,
+  words,
+  label,
+  on = false,
+  onPress,
+}: {
+  icon?: LucideIcon;
+  /** Drawn instead of an icon: the "Aa" every phone uses for text size. */
+  words?: string;
+  label: string;
+  on?: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const tone = on ? "primary" : "default";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={({ pressed }) => ({
         width: 44,
         height: 44,
         borderRadius: radius.sm,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: on ? theme.colors.accent : "transparent",
-        opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
+        opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Icon icon={icon} size="md" tone={tone ?? (on ? "primary" : "default")} />
+      {icon ? <Icon icon={icon} size="md" tone={tone} /> : null}
+      {words ? (
+        <Text variant="bodyStrong" tone={tone}>
+          {words}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -726,6 +908,7 @@ function LinkSheet({
       onClose={onClose}
       title={draft?.existing ? "Edit link" : "Add a link"}
       subtitle="A web address, an email or a phone number."
+      avoidKeyboard
     >
       <View style={{ gap: spacing.lg }}>
         {draft?.needsText ? (

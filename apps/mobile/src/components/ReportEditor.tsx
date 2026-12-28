@@ -30,6 +30,7 @@ import {
 import { deleteReport, draftReportSummary } from "@/api/reports";
 import { docHtml, parseDoc, type DocBlock } from "@/api/rich-doc";
 import { FormattedTextEditor } from "@/components/FormattedTextEditor";
+import { useDockScroll } from "@/components/FormattingDock";
 import {
   isReportEmpty,
   isReportShared,
@@ -85,10 +86,7 @@ import { ReportPhotoPickerSheet, useReportPhotos } from "./ReportPhotoPickerShee
 import { ReportTaskPickerSheet } from "./ReportTaskPickerSheet";
 
 type PickerTarget =
-  | { kind: "cover" }
-  | { kind: "section"; sectionId: string }
-  | { kind: "loose" }
-  | null;
+  { kind: "cover" } | { kind: "section"; sectionId: string } | { kind: "loose" } | null;
 
 /**
  * One hand-built report, edited the way the web's report builder edits it.
@@ -118,6 +116,7 @@ export function ReportEditor({
   const theme = useTheme();
   // The side safe area: the notch of a phone on its side, zero upright.
   const { safeSide } = useLayout();
+  const dockScroll = useDockScroll();
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();
   const queryKey = useMemo(() => ["report", reportId], [reportId]);
@@ -358,6 +357,7 @@ export function ReportEditor({
   return (
     <>
       <ScrollView
+        {...dockScroll}
         style={{ flex: 1, backgroundColor: theme.colors.background }}
         contentContainerStyle={{
           padding: spacing.lg,
@@ -369,7 +369,6 @@ export function ReportEditor({
           alignSelf: "center",
         }}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
       >
         {/*
           The web editor's top bar, and nothing else above the title: whether

@@ -36,6 +36,7 @@ import { openShareSheet, publicUrl } from "@/api/sharing";
 import { withMenu } from "@/components/AppMenu";
 import { ActionRail } from "@/components/ActionRail";
 import { EmbedsPanel } from "@/components/portfolio/EmbedsPanel";
+import { FormattingDock } from "@/components/FormattingDock";
 import { SiteEditor } from "@/components/portfolio/SiteEditor";
 import { SwitchRow } from "@/components/portfolio/SwitchRow";
 import { webAppLink } from "@/lib/api";
@@ -522,204 +523,207 @@ function OwnerPortfolio() {
       />
 
       <View style={{ flex: 1 }}>
-        <Screen
-          scroll
-          padded={false}
-          refreshing={portfolioQuery.isRefetching || siteQuery.isRefetching}
-          onRefresh={() => {
-            void portfolioQuery.refetch();
-            void siteQuery.refetch();
-          }}
-          // Room under the last row for the floating Build from a job button.
-          bottomInset={showRail && pages.length > 0 ? spacing.xxl * 3 : spacing.xxl}
-        >
-          <View style={{ paddingHorizontal: inset, paddingTop: spacing.lg, gap: spacing.md }}>
-            {siteQuery.isLoading ? (
-              <SkeletonList rows={1} />
-            ) : siteQuery.error ? (
-              <ErrorState
-                title="Could not load your portfolio site"
-                message={siteQuery.error instanceof Error ? siteQuery.error.message : undefined}
-                onRetry={() => void siteQuery.refetch()}
-              />
-            ) : site ? (
-              /*
+        <FormattingDock>
+          <Screen
+            scroll
+            padded={false}
+            refreshing={portfolioQuery.isRefetching || siteQuery.isRefetching}
+            onRefresh={() => {
+              void portfolioQuery.refetch();
+              void siteQuery.refetch();
+            }}
+            // Room under the last row for the floating Build from a job button.
+            bottomInset={showRail && pages.length > 0 ? spacing.xxl * 3 : spacing.xxl}
+          >
+            <View style={{ paddingHorizontal: inset, paddingTop: spacing.lg, gap: spacing.md }}>
+              {siteQuery.isLoading ? (
+                <SkeletonList rows={1} />
+              ) : siteQuery.error ? (
+                <ErrorState
+                  title="Could not load your portfolio site"
+                  message={siteQuery.error instanceof Error ? siteQuery.error.message : undefined}
+                  onRetry={() => void siteQuery.refetch()}
+                />
+              ) : site ? (
+                /*
                 The publish band, above the tabs as on the web: "is my site
                 live, and what is the link?" is the question people open this
                 to answer. Live shows the link and what to do with it; a draft
                 shows only the switch that makes it live.
               */
-              <Card>
-                <View
-                  style={{
-                    flexDirection: rail ? "row" : "column",
-                    alignItems: rail ? "center" : "stretch",
-                    gap: spacing.md,
-                  }}
-                >
+                <Card>
                   <View
                     style={{
-                      flex: rail ? 1 : undefined,
-                      minWidth: 0,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: spacing.sm,
+                      flexDirection: rail ? "row" : "column",
+                      alignItems: rail ? "center" : "stretch",
+                      gap: spacing.md,
                     }}
                   >
-                    <Badge
-                      label={site.published ? "Live" : "Draft"}
-                      tone={site.published ? "success" : "neutral"}
-                      variant={site.published ? "soft" : "outline"}
-                    />
-                    <Text
-                      variant={site.published ? "bodyStrong" : "caption"}
-                      tone={site.published ? "default" : "muted"}
-                      style={{ flex: 1 }}
-                      numberOfLines={site.published ? 1 : 2}
+                    <View
+                      style={{
+                        flex: rail ? 1 : undefined,
+                        minWidth: 0,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: spacing.sm,
+                      }}
                     >
-                      {site.published
-                        ? (siteUrl ?? `/p/${site.slug}`)
-                        : "Not public yet. Publish to get a shareable link and turn on embeds."}
-                    </Text>
-                  </View>
-                  {site.published ? (
-                    <View style={{ flexDirection: "row", gap: spacing.sm }}>
-                      <Button
-                        label="View website"
-                        icon={ExternalLink}
-                        size="sm"
-                        variant="secondary"
-                        disabled={!siteUrl}
-                        onPress={() => void openSite(siteUrl)}
+                      <Badge
+                        label={site.published ? "Live" : "Draft"}
+                        tone={site.published ? "success" : "neutral"}
+                        variant={site.published ? "soft" : "outline"}
                       />
-                      <Button
-                        label="Share link"
-                        icon={Share2}
-                        size="sm"
-                        variant="secondary"
-                        disabled={!siteUrl}
-                        onPress={() =>
-                          siteUrl
-                            ? void openShareSheet(siteUrl, site.business_name ?? "Our work")
-                            : undefined
-                        }
+                      <Text
+                        variant={site.published ? "bodyStrong" : "caption"}
+                        tone={site.published ? "default" : "muted"}
+                        style={{ flex: 1 }}
+                        numberOfLines={site.published ? 1 : 2}
+                      >
+                        {site.published
+                          ? (siteUrl ?? `/p/${site.slug}`)
+                          : "Not public yet. Publish to get a shareable link and turn on embeds."}
+                      </Text>
+                    </View>
+                    {site.published ? (
+                      <View style={{ flexDirection: "row", gap: spacing.sm }}>
+                        <Button
+                          label="View website"
+                          icon={ExternalLink}
+                          size="sm"
+                          variant="secondary"
+                          disabled={!siteUrl}
+                          onPress={() => void openSite(siteUrl)}
+                        />
+                        <Button
+                          label="Share link"
+                          icon={Share2}
+                          size="sm"
+                          variant="secondary"
+                          disabled={!siteUrl}
+                          onPress={() =>
+                            siteUrl
+                              ? void openShareSheet(siteUrl, site.business_name ?? "Our work")
+                              : undefined
+                          }
+                        />
+                      </View>
+                    ) : null}
+                    <View style={rail ? { width: 180 } : undefined}>
+                      <SwitchRow
+                        label="Publish site"
+                        value={site.published}
+                        disabled={publishing || !canManage}
+                        onChange={(next) => void togglePublished(next)}
                       />
                     </View>
-                  ) : null}
-                  <View style={rail ? { width: 180 } : undefined}>
-                    <SwitchRow
-                      label="Publish site"
-                      value={site.published}
-                      disabled={publishing || !canManage}
-                      onChange={(next) => void togglePublished(next)}
-                    />
                   </View>
-                </View>
-              </Card>
-            ) : null}
+                </Card>
+              ) : null}
 
-            {failure ? (
-              <Text variant="caption" tone="destructive">
-                {failure}
-              </Text>
-            ) : null}
-          </View>
-
-          {/* The web's three tabs, in its order: the site, the projects that fill it, the embeds. */}
-          <View style={{ paddingTop: spacing.md, paddingHorizontal: inset - spacing.lg }}>
-            <ChipGroup
-              label="Portfolio sections"
-              options={TABS.map((t) =>
-                t.id === "projects" && pages.length > 0 ? { ...t, count: pages.length } : t,
-              )}
-              value={tab}
-              onChange={setTab}
-            />
-          </View>
-
-          <View style={{ paddingHorizontal: inset, paddingTop: spacing.lg, gap: spacing.md }}>
-            {tab === "site" ? (
-              site ? (
-                <SiteEditor
-                  site={site}
-                  onSaved={refreshSite}
-                  siteUrl={siteUrl}
-                  listedProjects={
-                    (siteQuery.data?.showcases ?? []).filter((c) => c.on_site && !c.is_draft).length
-                  }
-                  onPublish={togglePublished}
-                  onGoToProjects={() => setTab("projects")}
-                />
-              ) : siteQuery.isLoading ? null : (
-                <EmptyState icon={Globe} title="No portfolio site yet" />
-              )
-            ) : tab === "embeds" ? (
-              site ? (
-                <EmbedsPanel site={site} webBase={webBase} onKeyRotated={refreshSite} />
-              ) : null
-            ) : portfolioQuery.isLoading ? (
-              <SkeletonList rows={4} />
-            ) : portfolioQuery.error ? (
-              <ErrorState
-                title="Could not load your portfolio"
-                message={
-                  portfolioQuery.error instanceof Error ? portfolioQuery.error.message : undefined
-                }
-                onRetry={() => void portfolioQuery.refetch()}
-              />
-            ) : pages.length === 0 ? (
-              <EmptyState
-                icon={Sparkles}
-                title="Nothing in your portfolio yet"
-                body="Pick a finished job and the before, progress and after photos become a page you can send to anyone. That tagging is already the story."
-                action={
-                  canManage
-                    ? {
-                        label: "Build from a job",
-                        onPress: () => setPicking(true),
-                        icon: FolderKanban,
-                      }
-                    : undefined
-                }
-              />
-            ) : (
-              <>
-                <Text variant="caption" tone="muted">
-                  {live} of {pages.length} live. The order here is the order visitors see. Tap a
-                  project to publish, feature or move it.
+              {failure ? (
+                <Text variant="caption" tone="destructive">
+                  {failure}
                 </Text>
-                {projectColumns > 1 ? (
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md }}>
-                    {pages.map((project) => (
-                      <View key={project.id} style={{ width: projectCell }}>
-                        <ListGroup>{projectRow(project)}</ListGroup>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <ListGroup>
-                    {pages.map((project, index) => (
-                      <View key={project.id}>
-                        {index > 0 ? <RowDivider /> : null}
-                        {projectRow(project)}
-                      </View>
-                    ))}
-                  </ListGroup>
+              ) : null}
+            </View>
+
+            {/* The web's three tabs, in its order: the site, the projects that fill it, the embeds. */}
+            <View style={{ paddingTop: spacing.md, paddingHorizontal: inset - spacing.lg }}>
+              <ChipGroup
+                label="Portfolio sections"
+                options={TABS.map((t) =>
+                  t.id === "projects" && pages.length > 0 ? { ...t, count: pages.length } : t,
                 )}
-                <Text variant="caption" tone="muted">
-                  The pencil opens a page&apos;s builder: its cover, photos, sections, words and
-                  design.
-                </Text>
-              </>
-            )}
+                value={tab}
+                onChange={setTab}
+              />
+            </View>
 
-            {tab === "projects" && !canManage ? (
-              <Text variant="caption" tone="muted">
-                Only an owner or admin can change the portfolio.
-              </Text>
-            ) : null}
-          </View>
-        </Screen>
+            <View style={{ paddingHorizontal: inset, paddingTop: spacing.lg, gap: spacing.md }}>
+              {tab === "site" ? (
+                site ? (
+                  <SiteEditor
+                    site={site}
+                    onSaved={refreshSite}
+                    siteUrl={siteUrl}
+                    listedProjects={
+                      (siteQuery.data?.showcases ?? []).filter((c) => c.on_site && !c.is_draft)
+                        .length
+                    }
+                    onPublish={togglePublished}
+                    onGoToProjects={() => setTab("projects")}
+                  />
+                ) : siteQuery.isLoading ? null : (
+                  <EmptyState icon={Globe} title="No portfolio site yet" />
+                )
+              ) : tab === "embeds" ? (
+                site ? (
+                  <EmbedsPanel site={site} webBase={webBase} onKeyRotated={refreshSite} />
+                ) : null
+              ) : portfolioQuery.isLoading ? (
+                <SkeletonList rows={4} />
+              ) : portfolioQuery.error ? (
+                <ErrorState
+                  title="Could not load your portfolio"
+                  message={
+                    portfolioQuery.error instanceof Error ? portfolioQuery.error.message : undefined
+                  }
+                  onRetry={() => void portfolioQuery.refetch()}
+                />
+              ) : pages.length === 0 ? (
+                <EmptyState
+                  icon={Sparkles}
+                  title="Nothing in your portfolio yet"
+                  body="Pick a finished job and the before, progress and after photos become a page you can send to anyone. That tagging is already the story."
+                  action={
+                    canManage
+                      ? {
+                          label: "Build from a job",
+                          onPress: () => setPicking(true),
+                          icon: FolderKanban,
+                        }
+                      : undefined
+                  }
+                />
+              ) : (
+                <>
+                  <Text variant="caption" tone="muted">
+                    {live} of {pages.length} live. The order here is the order visitors see. Tap a
+                    project to publish, feature or move it.
+                  </Text>
+                  {projectColumns > 1 ? (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md }}>
+                      {pages.map((project) => (
+                        <View key={project.id} style={{ width: projectCell }}>
+                          <ListGroup>{projectRow(project)}</ListGroup>
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <ListGroup>
+                      {pages.map((project, index) => (
+                        <View key={project.id}>
+                          {index > 0 ? <RowDivider /> : null}
+                          {projectRow(project)}
+                        </View>
+                      ))}
+                    </ListGroup>
+                  )}
+                  <Text variant="caption" tone="muted">
+                    The pencil opens a page&apos;s builder: its cover, photos, sections, words and
+                    design.
+                  </Text>
+                </>
+              )}
+
+              {tab === "projects" && !canManage ? (
+                <Text variant="caption" tone="muted">
+                  Only an owner or admin can change the portfolio.
+                </Text>
+              ) : null}
+            </View>
+          </Screen>
+        </FormattingDock>
 
         {/*
           Building a page from a finished job is this tab's main act, so it

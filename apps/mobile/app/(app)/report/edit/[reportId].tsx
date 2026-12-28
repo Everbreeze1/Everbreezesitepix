@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Pressable } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { FormattingDock } from "@/components/FormattingDock";
 import { ReportEditor } from "@/components/ReportEditor";
 import { HIT_TARGET, spacing } from "@/theme";
 import { Text } from "@/ui";
@@ -62,17 +63,19 @@ export default function EditReportScreen() {
         }}
       />
       {reportId ? (
-        <ReportEditor
-          reportId={reportId}
-          projectId={projectId ?? null}
-          onDeleted={() => {
-            /*
-             * Deleted from inside the editor. One step back: the reader under
-             * this screen reads the row again, finds it gone and closes itself.
-             */
-            if (router.canGoBack()) router.back();
-          }}
-        />
+        <FormattingDock>
+          <ReportEditor
+            reportId={reportId}
+            projectId={projectId ?? null}
+            onDeleted={() => {
+              /*
+               * Deleted from inside the editor. One step back: the reader under
+               * this screen reads the row again, finds it gone and closes itself.
+               */
+              if (router.canGoBack()) router.back();
+            }}
+          />
+        </FormattingDock>
       ) : null}
     </>
   );

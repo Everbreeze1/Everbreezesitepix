@@ -96,6 +96,7 @@ import {
   type LucideIcon,
 } from "@/ui";
 import { AddressNotice } from "./AddressNotice";
+import { FormattingDock } from "@/components/FormattingDock";
 import { RichHtmlField } from "./RichHtmlField";
 import { ShowcasePhotoPicker } from "./ShowcasePhotoPicker";
 import { SwitchRow } from "./SwitchRow";
@@ -136,7 +137,10 @@ export function ShowcaseBuilder({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
-  const detailQuery = useQuery({ queryKey: ["portfolio-page", id], queryFn: () => getShowcase(id) });
+  const detailQuery = useQuery({
+    queryKey: ["portfolio-page", id],
+    queryFn: () => getShowcase(id),
+  });
   const siteQuery = useQuery({ queryKey: ["my-portfolio"], queryFn: getMyPortfolio });
   const companyQuery = useQuery({
     queryKey: ["portfolio-company", user?.id],
@@ -1187,21 +1191,23 @@ export function ShowcaseBuilder({ id }: { id: string }) {
           ),
         }}
       />
-      <Screen scroll padded={false} bottomInset={spacing.xxl}>
-        <View style={{ paddingHorizontal: inset, paddingTop: spacing.lg, gap: spacing.md }}>
-          {statusCard}
-          {split ? (
-            <SplitPane list={partsList} detail={partView} />
-          ) : part ? (
-            partView
-          ) : (
-            <>
-              <PhotoThumb uri={cover ?? undefined} aspectRatio={21 / 9} rounded={radius.md} />
-              {partsList}
-            </>
-          )}
-        </View>
-      </Screen>
+      <FormattingDock>
+        <Screen scroll padded={false} bottomInset={spacing.xxl}>
+          <View style={{ paddingHorizontal: inset, paddingTop: spacing.lg, gap: spacing.md }}>
+            {statusCard}
+            {split ? (
+              <SplitPane list={partsList} detail={partView} />
+            ) : part ? (
+              partView
+            ) : (
+              <>
+                <PhotoThumb uri={cover ?? undefined} aspectRatio={21 / 9} rounded={radius.md} />
+                {partsList}
+              </>
+            )}
+          </View>
+        </Screen>
+      </FormattingDock>
 
       <ShowcasePhotoPicker
         visible={picker !== null}

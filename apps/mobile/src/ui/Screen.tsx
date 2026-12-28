@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { RefreshControl, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useDockScroll } from "@/components/FormattingDock";
 import { spacing, useLayout, useTheme } from "@/theme";
 
 /**
@@ -46,6 +47,8 @@ export function Screen({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const layout = useLayout();
+  // Inside a `FormattingDock`, the page scrolls to keep the caret in view.
+  const dockScroll = useDockScroll();
 
   /*
    * On a tablet the content is centred in a column rather than stretched.
@@ -95,6 +98,7 @@ export function Screen({
 
   return (
     <ScrollView
+      {...dockScroll}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={[{ gap: spacing.md }, padding, contentStyle]}
       refreshControl={refreshControl}
