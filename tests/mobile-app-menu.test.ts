@@ -32,20 +32,20 @@ describe("the menu's destinations", () => {
     ]);
   });
 
-  it("leads with photos and reports, and folds the planning tools away", () => {
+  it("leads with projects and photos, and folds the planning tools away", () => {
     // Aj, 2026-12-27: "not to confuse or make things crowded for users".
     const front = APP_MENU.filter((group) => !group.folded).flatMap((group) => group.items);
     const folded = APP_MENU.filter((group) => group.folded).flatMap((group) => group.items);
-    expect(front.map((item) => item.label).slice(0, 5)).toEqual([
+    expect(front.map((item) => item.label).slice(0, 3)).toEqual([
       "Overview",
       "Projects",
       "Photo Library",
-      "Walkthroughs",
-      "Reports",
     ]);
     expect(folded.map((item) => item.label).slice(0, 3)).toEqual(["Schedule", "Maps", "Pipelines"]);
-    // Tasks stay on their project.
-    expect(labels).not.toContain("Tasks");
+    // These stay on their project.
+    for (const label of ["Tasks", "Walkthroughs", "Reports"]) {
+      expect(labels, label).not.toContain(label);
+    }
   });
 
   it("folds the same tools on the website, and keeps Reports off its sidebar", () => {
@@ -69,7 +69,6 @@ describe("the menu's destinations", () => {
       "Overview",
       "Projects",
       "Photo Library",
-      "Reports",
       "Maps",
       "Templates",
       "Checklists",
@@ -84,8 +83,8 @@ describe("the menu's destinations", () => {
     }
   });
 
-  it("keeps everything the old Browse grid on Home reached", () => {
-    for (const href of ["/reports", "/map", "/pipelines", "/timeline", "/groups", "/activity"]) {
+  it("keeps what the old Browse grid on Home reached", () => {
+    for (const href of ["/map", "/pipelines", "/timeline", "/groups", "/activity"]) {
       expect(hrefs, href).toContain(href);
     }
   });
@@ -144,7 +143,7 @@ describe("isMenuItemActive", () => {
   it("lights a row for the screens beneath it, not for a lookalike", () => {
     expect(isMenuItemActive(find("/map"), "/map")).toBe(true);
     expect(isMenuItemActive(find("/team"), "/team/invite")).toBe(true);
-    expect(isMenuItemActive(find("/reports"), "/report-issue")).toBe(false);
+    expect(isMenuItemActive(find("/team"), "/teams-help")).toBe(false);
   });
 
   it("never lights a link to the website", () => {

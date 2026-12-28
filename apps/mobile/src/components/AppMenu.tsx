@@ -18,7 +18,6 @@ import {
   CircleQuestionMark,
   ClipboardCheck,
   ExternalLink,
-  FileText,
   FolderKanban,
   Folders,
   Images,
@@ -35,18 +34,15 @@ import {
   ShieldCheck,
   UserRound,
   Users,
-  Video,
   X,
 } from "@/ui/icons";
 import { Icon, Text, type LucideIcon } from "@/ui";
 
-/** The glyph for each row. Home draws its tool tiles from the same table. */
-export const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
+/** The glyph for each row. */
+const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
   overview: LayoutDashboard,
   projects: FolderKanban,
   photos: Images,
-  walkthroughs: Video,
-  reports: FileText,
   map: MapPin,
   pipelines: Kanban,
   schedule: CalendarClock,

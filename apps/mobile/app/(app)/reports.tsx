@@ -31,7 +31,8 @@ import {
 import { TemplatePickerSheet } from "@/ui/TemplatePickerSheet";
 
 /**
- * Every report in the workspace, across every job.
+ * Every report in the workspace, across every job. Nothing links here since Aj
+ * (2026-12-28) moved reports to the project level; each job's own tab is the way in.
  *
  * The web has had `/reports` for as long as it has had reports; on the phone the
  * only way to one was Projects, the right project, then Reports. That is the

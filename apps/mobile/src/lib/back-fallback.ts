@@ -41,10 +41,14 @@ export function parentHref(routeName: string, params?: Params): string {
 
   if (name === "report/edit/[reportId]") {
     const id = param(params, "reportId");
-    return id ? `/report/${id}` : "/reports";
+    return id ? `/report/${id}` : "/projects";
   }
-  if (name === "report/[reportId]") return "/reports";
-  if (name === "summary/[summaryId]") return "/reports";
+  // A report is listed on its job's Reports tab, and nowhere else.
+  if (name === "report/[reportId]") {
+    const projectId = param(params, "projectId");
+    return projectId ? `/project/${projectId}/reports` : "/projects";
+  }
+  if (name === "summary/[summaryId]") return "/projects";
 
   if (name === "group/[id]") return "/groups";
   if (name === "template/[id]" || name === "workflow-template/[templateId]") return "/templates";

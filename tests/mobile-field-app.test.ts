@@ -22,17 +22,14 @@ describe("Home has no tools of its own", () => {
     expect(home.indexOf('text="Capture photo"')).toBeLessThan(home.indexOf('title="Recent jobs"'));
   });
 
-  it("leaves every one of them in the menu", () => {
+  it("leaves the template pages in the menu, and only those", () => {
     const hrefs = APP_MENU.flatMap((group) => group.items.map((item) => item.href));
-    for (const href of [
-      "/walkthroughs",
-      "/reports",
-      "/blueprints",
-      "/checklists",
-      "/document-templates",
-    ]) {
+    for (const href of ["/blueprints", "/checklists", "/document-templates"]) {
       expect(hrefs, href).toContain(href);
     }
+    // "I think those two should be on project level."
+    expect(hrefs).not.toContain("/walkthroughs");
+    expect(hrefs).not.toContain("/reports");
   });
 
   it("gives each project its own", () => {

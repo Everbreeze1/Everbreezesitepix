@@ -155,7 +155,7 @@ export default function SummaryScreen() {
     mutationFn: () => deleteSummary(String(summaryId)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["project-summaries"] });
-      goBack("/reports");
+      goBack("/projects");
     },
     onError: (error: unknown) =>
       Alert.alert("Could not delete", error instanceof Error ? error.message : "Please try again."),
