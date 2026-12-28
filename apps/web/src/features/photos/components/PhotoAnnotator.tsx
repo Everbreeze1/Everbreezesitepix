@@ -20,6 +20,15 @@ import {
   Ruler,
 } from "lucide-react";
 
+import {
+  PHOTO_TEXT_LINE,
+  fitPhotoText,
+  photoTextHeight,
+  photoTextLines,
+  photoTextSize,
+  photoTextWidth,
+  unwrapPhotoText,
+} from "@everlumen/shared/photo-text";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -346,9 +355,11 @@ export function PhotoAnnotator({
     for (const s of all) {
       if (s.kind === "text") {
         ctx.save();
-        ctx.font = `600 ${s.size}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
-        const m = ctx.measureText(s.text || " ");
-        textWidthRef.current.set(s.id, Math.max(40, m.width));
+        ctx.font = textFont(s.size);
+        textWidthRef.current.set(
+          s.id,
+          photoTextWidth(s.text, s.size, (line) => ctx.measureText(line).width),
+        );
         ctx.restore();
       }
     }
@@ -397,7 +408,7 @@ export function PhotoAnnotator({
 
   const getTextWidth = (s: Shape): number => {
     if (s.kind !== "text") return 0;
-    return textWidthRef.current.get(s.id) ?? Math.max(40, s.text.length * s.size * 0.55);
+    return textWidthRef.current.get(s.id) ?? photoTextWidth(s.text, s.size);
   };
 
   const hitTest = (p: Point): { shape: Shape; handle: HandleHit } | null => {
@@ -495,7 +506,7 @@ export function PhotoAnnotator({
         const s = shapes[i];
         if (s.kind === "text" && shapeContains(s, p, 12, textWidthRef.current.get(s.id))) {
           setSelectedId(s.id);
-          setTextPrompt({ pos: s.pos, value: s.text, editingId: s.id });
+          setTextPrompt({ pos: s.pos, value: unwrapPhotoText(s.text), editingId: s.id });
           return;
         }
       }
@@ -736,23 +747,41 @@ export function PhotoAnnotator({
       setTextPrompt(null);
       return;
     }
-    const size = Math.max(20, Math.round((canvasSize.h / 28) * (width / 4)));
+    const ctx = canvasRef.current?.getContext("2d");
+    const measure = ctx
+      ? (line: string, size: number) => {
+          ctx.save();
+          ctx.font = textFont(size);
+          const w = ctx.measureText(line).width;
+          ctx.restore();
+          return w;
+        }
+      : undefined;
     if (textPrompt.editingId) {
       const id = textPrompt.editingId;
       const target = shapes.find((sh) => sh.id === id);
-      if (target && target.kind === "text" && target.text === value) {
+      if (target && target.kind === "text" && unwrapPhotoText(target.text) === value) {
         setTextPrompt(null);
         setTool("select");
         return;
       }
       pushHistory(shapes);
       setShapes((s) =>
-        s.map((sh) => (sh.id === id && sh.kind === "text" ? { ...sh, text: value } : sh)),
+        s.map((sh) =>
+          sh.id === id && sh.kind === "text"
+            ? { ...sh, ...fitPhotoText({ ...sh, text: value }, canvasSize, measure) }
+            : sh,
+        ),
       );
     } else {
       pushHistory(shapes);
       const id = nextId();
-      setShapes((s) => [...s, { id, kind: "text", color, size, pos: textPrompt.pos, text: value }]);
+      const fitted = fitPhotoText(
+        { text: value, size: photoTextSize(canvasSize), pos: textPrompt.pos },
+        canvasSize,
+        measure,
+      );
+      setShapes((s) => [...s, { id, kind: "text", color, ...fitted }]);
       setSelectedId(id);
     }
     setTextPrompt(null);
@@ -1022,7 +1051,7 @@ export function PhotoAnnotator({
 
   const startEditText = (s: Shape) => {
     if (s.kind !== "text") return;
-    setTextPrompt({ pos: s.pos, value: s.text, editingId: s.id });
+    setTextPrompt({ pos: s.pos, value: unwrapPhotoText(s.text), editingId: s.id });
   };
 
   const onCanvasDoubleClick = () => {
@@ -2029,6 +2058,9 @@ function dist(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+const textFont = (size: number) =>
+  `600 ${size}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
+
 function getBoundingBox(
   s: Shape,
   textWidth?: number,
@@ -2041,8 +2073,8 @@ function getBoundingBox(
     return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
   }
   if (s.kind === "text") {
-    const w = textWidth ?? Math.max(40, s.text.length * s.size * 0.55);
-    return { x: s.pos.x, y: s.pos.y, w, h: s.size * 1.2 };
+    const w = textWidth ?? photoTextWidth(s.text, s.size);
+    return { x: s.pos.x, y: s.pos.y, w, h: photoTextHeight(s.text, s.size) };
   }
   if (s.kind === "sticker") {
     return { x: s.pos.x, y: s.pos.y, w: s.size, h: s.size };
@@ -2137,7 +2169,10 @@ function transformShape(
   }
   if (orig.kind === "text" && handle.kind === "br") {
     const newH = Math.max(12, pointer.y - orig.pos.y);
-    return { ...orig, size: Math.round(newH / 1.2) };
+    return {
+      ...orig,
+      size: Math.round(newH / (PHOTO_TEXT_LINE * photoTextLines(orig.text).length)),
+    };
   }
   if (orig.kind === "sticker" && handle.kind === "br") {
     const newSize = Math.max(16, Math.max(pointer.x - orig.pos.x, pointer.y - orig.pos.y));
@@ -2235,13 +2270,15 @@ function drawShape(
     drawMeasure(ctx, s.from, s.to, s.width, s.color, pxPerInch, canvasSize);
   } else if (s.kind === "text") {
     ctx.shadowBlur = 4;
-    ctx.font = `600 ${s.size}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.font = textFont(s.size);
     ctx.textBaseline = "top";
     ctx.fillStyle = s.color;
     ctx.lineWidth = Math.max(2, s.size / 14);
     ctx.strokeStyle = readableOutline(s.color);
-    ctx.strokeText(s.text, s.pos.x, s.pos.y);
-    ctx.fillText(s.text, s.pos.x, s.pos.y);
+    const lines = photoTextLines(s.text);
+    const lineY = (i: number) => s.pos.y + i * s.size * PHOTO_TEXT_LINE;
+    lines.forEach((line, i) => ctx.strokeText(line, s.pos.x, lineY(i)));
+    lines.forEach((line, i) => ctx.fillText(line, s.pos.x, lineY(i)));
   } else if (s.kind === "sticker") {
     ctx.shadowBlur = 6;
     ctx.shadowColor = "rgba(0,0,0,0.45)";

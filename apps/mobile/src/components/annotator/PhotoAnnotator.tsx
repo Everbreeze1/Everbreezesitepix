@@ -25,6 +25,7 @@ import type Svg from "react-native-svg";
 import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { fitPhotoText, unwrapPhotoText } from "@everlumen/shared/photo-text";
 import { AnnotationCanvas } from "@/components/AnnotationCanvas";
 import { measuredShapes, remeasure, type MeasuredPhoto } from "./depth";
 import { ToolIcon, type IconName } from "./icons";
@@ -445,7 +446,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
         const s = cur.shapes[i];
         if (s.kind === "text" && shapeContains(s, p, tol)) {
           setSelectedId(s.id);
-          setTextPrompt({ pos: s.pos, value: s.text, editingId: s.id });
+          setTextPrompt({ pos: s.pos, value: unwrapPhotoText(s.text), editingId: s.id });
           return;
         }
       }
@@ -735,15 +736,22 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
     if (prompt.editingId) {
       const id = prompt.editingId;
       const target = shapes.find((s) => s.id === id);
-      if (!(target && target.kind === "text" && target.text === value)) {
+      if (!(target && target.kind === "text" && unwrapPhotoText(target.text) === value)) {
         changeShapes((s) =>
-          s.map((sh) => (sh.id === id && sh.kind === "text" ? { ...sh, text: value } : sh)),
+          s.map((sh) =>
+            sh.id === id && sh.kind === "text"
+              ? { ...sh, ...fitPhotoText({ ...sh, text: value }, image) }
+              : sh,
+          ),
         );
       }
     } else {
       const id = nextId();
-      const size = textSizeFor(image, strokeWidth);
-      changeShapes((s) => [...s, { id, kind: "text", color, size, pos: prompt.pos, text: value }]);
+      const fitted = fitPhotoText(
+        { text: value, size: textSizeFor(image), pos: prompt.pos },
+        image,
+      );
+      changeShapes((s) => [...s, { id, kind: "text", color, ...fitted }]);
       if (!prompt.isLabel) setSelectedId(id);
     }
     // A segment label keeps the line going; any other text returns to Select, as on web.
@@ -1355,7 +1363,11 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
             icon="text"
             label="Edit"
             onPress={() =>
-              setTextPrompt({ pos: selected.pos, value: selected.text, editingId: selected.id })
+              setTextPrompt({
+                pos: selected.pos,
+                value: unwrapPhotoText(selected.text),
+                editingId: selected.id,
+              })
             }
           />
         ) : selected.kind !== "sticker" ? (

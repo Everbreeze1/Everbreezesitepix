@@ -2,17 +2,25 @@
  * The photo annotator's document and rules, ported from the web annotator
  * (`apps/web/src/features/photos/components/PhotoAnnotator.tsx`).
  *
- * Import-free on purpose: every rule here is arithmetic, and arithmetic is the
- * thing that goes wrong in an annotator. Keeping it pure means the tests import
- * it directly, and it means the phone and the web can be compared number for
- * number.
+ * Free of React Native on purpose: every rule here is arithmetic, and arithmetic
+ * is the thing that goes wrong in an annotator. Keeping it pure means the tests
+ * import it directly, and it means the phone and the web can be compared number
+ * for number. The text rules are shared with web outright.
  *
  * Points are in the working image's own pixels, exactly as on web, where the
  * canvas is the photo's natural size. That is what makes the web's defaults
- * (an 8px stroke, text at a 28th of the height, a sticker at a tenth) mean the
+ * (an 8px stroke, text at a 20th of the short side, a sticker at a tenth) mean the
  * same thing here: a mark placed on the phone lands on the saved file the same
  * size it would have if it had been placed in a browser.
  */
+
+import {
+  PHOTO_TEXT_LINE,
+  photoTextHeight,
+  photoTextLines,
+  photoTextSize,
+  photoTextWidth,
+} from "@everlumen/shared/photo-text";
 
 export type Point = { x: number; y: number };
 export type Size = { w: number; h: number };
@@ -98,9 +106,9 @@ export const nextId = () => `s_${Date.now().toString(36)}_${(seq++).toString(36)
 // Sizes, as web computes them
 // ---------------------------------------------------------------------------
 
-/** Typed text: a 28th of the height, scaled by the stroke width (web's rule). */
-export function textSizeFor(canvas: Size, width: number): number {
-  return Math.max(20, Math.round((canvas.h / 28) * (width / 4)));
+/** Typed text: set by the photo alone, never by the arrow thickness. */
+export function textSizeFor(canvas: Size): number {
+  return photoTextSize(canvas);
 }
 
 export function timestampSizeFor(canvas: Size): number {
@@ -116,9 +124,9 @@ export function measureWidth(width: number): number {
   return Math.max(width, 8);
 }
 
-/** Width of a line of text, estimated as web does when it has not measured one. */
+/** Width of the longest line, estimated: the phone cannot measure SVG text. */
 export function textWidth(s: Extract<Shape, { kind: "text" }>): number {
-  return Math.max(40, s.text.length * s.size * 0.55);
+  return photoTextWidth(s.text, s.size);
 }
 
 // ---------------------------------------------------------------------------
@@ -149,7 +157,8 @@ export function getBoundingBox(s: Shape): Rect {
     const y = Math.min(...ys);
     return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
   }
-  if (s.kind === "text") return { x: s.pos.x, y: s.pos.y, w: textWidth(s), h: s.size * 1.2 };
+  if (s.kind === "text")
+    return { x: s.pos.x, y: s.pos.y, w: textWidth(s), h: photoTextHeight(s.text, s.size) };
   if (s.kind === "sticker") return { x: s.pos.x, y: s.pos.y, w: s.size, h: s.size };
   const x = Math.min(s.from.x, s.to.x);
   const y = Math.min(s.from.y, s.to.y);
@@ -252,7 +261,10 @@ export function transformShape(
   }
   if (orig.kind === "text" && handle.kind === "br") {
     const newH = Math.max(12, pointer.y - orig.pos.y);
-    return { ...orig, size: Math.round(newH / 1.2) };
+    return {
+      ...orig,
+      size: Math.round(newH / (PHOTO_TEXT_LINE * photoTextLines(orig.text).length)),
+    };
   }
   if (orig.kind === "sticker" && handle.kind === "br") {
     const newSize = Math.max(16, Math.max(pointer.x - orig.pos.x, pointer.y - orig.pos.y));
