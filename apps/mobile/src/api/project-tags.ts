@@ -60,8 +60,8 @@ async function readPhotoTags(): Promise<TagOnProject[]> {
       .from("photos")
       .select("project_id, tags")
       .is("deleted_at", null)
-      // Drops the untagged ones, null included: `null <> '{}'` is not true.
-      .neq("tags", "{}")
+      // Drops the untagged ones, null included: `not (null = '{}')` is not true.
+      .not("tags", "eq", "{}")
       .order("created_at", { ascending: false })
       .order("id", { ascending: true })
       .range(page * PAGE, (page + 1) * PAGE - 1);
