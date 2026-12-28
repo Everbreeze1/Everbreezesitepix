@@ -145,6 +145,62 @@ export function sectionRows(
   });
 }
 
+/** The order the kinds are listed in. The web's `KIND_ORDER`. */
+export const KIND_ORDER: readonly BlueprintItemKind[] = [
+  "checklist",
+  "workflow",
+  "walkthrough",
+  "document",
+  "report",
+  "label_set",
+];
+
+export type SectionGroup = {
+  kind: BlueprintItemKind;
+  /** "Checklists", "Report" when there is one. */
+  title: string;
+  /** Where these turn up once the template is used on a project. */
+  where: string;
+  rows: SectionRow[];
+};
+
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * A blueprint's contents by kind, empty kinds left out.
+ *
+ * Each kind lands in its own place on the project, so the order between kinds
+ * changes nothing there. The order within a kind does, and is kept.
+ */
+export function sectionGroups(sections: readonly SectionRow[]): SectionGroup[] {
+  return KIND_ORDER.map((kind) => {
+    const rows = sections.filter((s) => s.kind === kind);
+    const { one, many, where } = OUTCOME[kind];
+    return { kind, title: capitalised(rows.length === 1 ? one : many), where, rows };
+  }).filter((group) => group.rows.length > 0);
+}
+
+/**
+ * Move a section past its neighbour of the same kind, within the whole order.
+ * The row beside it in that order may be in another group, and swapping with it
+ * would change nothing on screen. Every other row, hidden ones included, keeps
+ * its place. Null when there is nothing to move past.
+ */
+export function movedWithinKind(
+  all: readonly SectionRow[],
+  section: SectionRow,
+  by: -1 | 1,
+): SectionRow[] | null {
+  const peers = all.filter((s) => s.kind === section.kind);
+  const at = peers.findIndex((s) => s.id === section.id);
+  const other = at < 0 ? undefined : peers[at + by];
+  if (!other) return null;
+  const next = [...all];
+  next[all.indexOf(peers[at])] = other;
+  next[all.indexOf(other)] = peers[at];
+  return next;
+}
+
 /** Why a kind cannot be added right now, or null when it can. */
 export function addRefusal(
   kind: BlueprintItemKind,

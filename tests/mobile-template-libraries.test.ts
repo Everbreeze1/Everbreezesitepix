@@ -8,7 +8,10 @@ import { BLUEPRINT_STARTERS as WEB_BLUEPRINT_STARTERS } from "../apps/web/src/fe
 import { STARTER_TEMPLATES as WEB_CHECKLIST_STARTERS } from "../apps/web/src/features/settings/components/checklist-starters";
 import { STARTER_WORKFLOWS as WEB_WORKFLOW_STARTERS } from "../apps/web/src/features/settings/components/workflow-starters";
 import { WALKTHROUGH_STARTERS as WEB_WALKTHROUGH_STARTERS } from "../apps/web/src/features/settings/components/walkthrough-starters";
-import { SINGLETON_KINDS as WEB_SINGLETON_KINDS } from "../apps/web/src/features/settings/components/blueprint-outcomes";
+import {
+  KIND_ORDER as WEB_KIND_ORDER,
+  SINGLETON_KINDS as WEB_SINGLETON_KINDS,
+} from "../apps/web/src/features/settings/components/blueprint-outcomes";
 import {
   CATEGORY_ORDER,
   categoryRank,
@@ -34,9 +37,12 @@ import {
   contentsSummary,
   filterTargets,
   installSummary,
+  KIND_ORDER,
+  movedWithinKind,
   multiApplyHeadline,
   nextSectionPosition,
   saveErrorMessage,
+  sectionGroups,
   sectionRows,
   SINGLETON_KINDS,
   swapped,
@@ -243,6 +249,37 @@ describe("the blueprint library", () => {
     expect(addableEntries("checklist", libraries, rows).map((e) => e.id)).toEqual(["c2"]);
     expect(nextSectionPosition(rows)).toBe(4);
     expect([...SINGLETON_KINDS]).toEqual([...WEB_SINGLETON_KINDS]);
+  });
+
+  it("groups the contents by kind, in the web's order", () => {
+    const extra: SectionLink[] = [
+      { id: "i3", blueprintId: "b", kind: "report", refId: "r1", position: 4, legacy: false },
+      { id: "i4", blueprintId: "b", kind: "checklist", refId: "c2", position: 5, legacy: false },
+    ];
+    const groups = sectionGroups(sectionRows("b", [...links, ...extra], libraries));
+    expect(groups.map((g) => [g.title, g.rows.map((r) => r.id)])).toEqual([
+      ["Checklists", ["l1", "i4"]],
+      ["Workflow", ["i1"]],
+      ["Document", ["i2"]],
+      ["Report", ["i3"]],
+    ]);
+    expect(groups[3].where).toBe("Reports");
+    expect(sectionGroups([])).toEqual([]);
+    expect(KIND_ORDER).toEqual(WEB_KIND_ORDER);
+  });
+
+  it("moves a section past its own kind and leaves the rest in place", () => {
+    const mixed: SectionLink[] = [
+      { id: "a", blueprintId: "b", kind: "checklist", refId: "c1", position: 0, legacy: false },
+      { id: "w", blueprintId: "b", kind: "workflow", refId: "w1", position: 1, legacy: false },
+      { id: "d", blueprintId: "b", kind: "document", refId: "d1", position: 2, legacy: false },
+      { id: "z", blueprintId: "b", kind: "checklist", refId: "c2", position: 3, legacy: false },
+    ];
+    const rows = sectionRows("b", mixed, libraries);
+    expect(movedWithinKind(rows, rows[0], 1)?.map((r) => r.id)).toEqual(["z", "w", "d", "a"]);
+    expect(movedWithinKind(rows, rows[3], -1)?.map((r) => r.id)).toEqual(["z", "w", "d", "a"]);
+    expect(movedWithinKind(rows, rows[0], -1)).toBeNull();
+    expect(movedWithinKind(rows, rows[2], 1)).toBeNull();
   });
 
   it("offers only the kinds the web's Add section menu offers", () => {

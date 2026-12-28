@@ -26,6 +26,8 @@ export type ListRowProps = {
   icon?: LucideIcon;
   iconTone?: "primary" | "muted" | "safety" | "success" | "destructive";
   title: string;
+  /** Lines the title may wrap to. More than two only where the name is the row. */
+  titleLines?: number;
   subtitle?: string;
   /** Right-hand text, for a count or a status word. */
   value?: string;
@@ -62,6 +64,7 @@ export function ListRow({
   icon,
   iconTone = "primary",
   title,
+  titleLines = 2,
   subtitle,
   value,
   right,
@@ -104,7 +107,11 @@ export function ListRow({
           chevron came out as "Team and collabo..." on a 6 inch screen, which is
           the row failing at the one job it has.
         */}
-        <Text variant="bodyStrong" tone={destructive ? "destructive" : "default"} numberOfLines={2}>
+        <Text
+          variant="bodyStrong"
+          tone={destructive ? "destructive" : "default"}
+          numberOfLines={titleLines}
+        >
           {title}
         </Text>
         {subtitle ? (
