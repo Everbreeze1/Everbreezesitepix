@@ -8,13 +8,14 @@ import {
   type PhotoAnnotatorHandle,
 } from "@/components/annotator/PhotoAnnotator";
 import type { MeasuredPhoto } from "@/components/annotator/depth";
+import { supportsLiveMeasure } from "@/lib/live-measure";
 import { deviceSupportsMeasure } from "@/lib/measure-support";
 
 export type ShotAnnotatorTool = AnnotationTool | "measure";
 
 /**
  * Mark up a shot before it is saved: the camera's version of web's Annotate
- * step, with Measure for Pro and Team on an iPhone 15 Pro or later.
+ * step, with Measure for Pro and Team on a phone that can measure.
  *
  * The same full editor as a saved photo's Annotate (`PhotoAnnotator`), in a
  * modal. The difference is the result: it replaces the shot in the batch
@@ -51,8 +52,8 @@ export function ShotAnnotator({
   onDone: (result: { uri: string; width: number; height: number }) => void;
 }) {
   const editor = useRef<PhotoAnnotatorHandle>(null);
-  // The plan allows it AND the phone does: iPhone 15 Pro and later, never Android.
-  const measureOk = canMeasure && deviceSupportsMeasure();
+  // The plan allows it AND the phone does: iPhone 15 Pro and later, or a live ruler.
+  const measureOk = canMeasure && (deviceSupportsMeasure() || supportsLiveMeasure());
 
   async function save(out: AnnotatorSaveOutput) {
     if (!out.dirty) {

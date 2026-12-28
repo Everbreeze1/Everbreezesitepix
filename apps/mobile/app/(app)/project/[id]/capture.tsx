@@ -56,7 +56,7 @@ import {
   LiveMeasureView,
   readMeasuredShot,
   START_STATE,
-  supportsLiveMeasure,
+  useLiveMeasure,
   type LiveMeasureHandle,
   type LiveMeasureState,
 } from "@/lib/live-measure";
@@ -425,18 +425,19 @@ export default function CaptureScreen() {
   });
   /*
    * And only on a phone that can measure: iPhone 15 Pro and later Pro models
-   * (Jon, 2026-09-27). Android never offers it, so the mode chip and the
-   * preview's Measure button are both gone there.
+   * (Jon, 2026-09-27), and Android phones ARCore can work out depth on, where
+   * every size is marked as an estimate (Aj, 2026-12-27).
    */
+  const canMeasureLive = useLiveMeasure();
   const canMeasure =
-    deviceSupportsMeasure() &&
+    (deviceSupportsMeasure() || canMeasureLive) &&
     Boolean(team?.isActive && (team.plan === "pro" || team.plan === "team"));
   /*
    * Measuring happens on the live picture, with the phone's depth sensor. An
    * app installed before that existed keeps the older way: take the photo,
    * draw the line, type its size.
    */
-  const liveMeasure = mode === "measure" && canMeasure && supportsLiveMeasure();
+  const liveMeasure = mode === "measure" && canMeasure && canMeasureLive;
 
   /*
    * The depth camera is a different camera from the ordinary one and the two

@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Optional: the app still installs on phones that cannot measure. -->
+    <meta-data android:name="com.google.ar.core" android:value="optional" />
+  </application>
+</manifest>

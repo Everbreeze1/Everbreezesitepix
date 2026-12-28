@@ -8,6 +8,7 @@ import {
   dragCrop,
   EMPTY_HISTORY,
   fitSize,
+  formatEstimate,
   formatInches,
   formatStamp,
   getHandles,
@@ -116,6 +117,13 @@ describe("measurement", () => {
     expect(formatInches(23.7)).toBe(`2' 0.0"  ·  60.2 cm`);
   });
 
+  it("marks an estimate and never claims less than an inch", () => {
+    expect(formatEstimate(37.2)).toBe(`≈ 3' 1"  ·  94 cm`);
+    expect(formatEstimate(23.7)).toBe(`≈ 2' 0"  ·  60 cm`);
+    expect(formatEstimate(5.4)).toBe(`≈ 5"  ·  14 cm`);
+    expect(formatEstimate(40)).toBe(`≈ 3' 4"  ·  1.02 m`);
+  });
+
   it("shows no number until the length is known, and a line's own length first", () => {
     const line = {
       id: "m",
@@ -128,6 +136,7 @@ describe("measurement", () => {
     expect(measureLabel(line, null)).toBeNull();
     expect(measureLabel(line, 20)).toBe(formatInches(30));
     expect(measureLabel({ ...line, inches: 41 }, 20)).toBe(formatInches(41));
+    expect(measureLabel({ ...line, inches: 41, estimate: true }, 20)).toBe(formatEstimate(41));
   });
 
   it("calibrates from a known length in any unit", () => {
@@ -279,7 +288,7 @@ describe("the ruler", () => {
       /canMeasure =\s*deviceSupportsMeasure\(\) &&/,
     );
     expect(read("apps/mobile/src/components/ShotAnnotator.tsx")).toContain(
-      "const measureOk = canMeasure && deviceSupportsMeasure();",
+      "const measureOk = canMeasure && (deviceSupportsMeasure() || supportsLiveMeasure());",
     );
   });
 });
