@@ -32,7 +32,7 @@ export interface TaskForReport {
 
 export interface TaskPhotoStateForReport {
   photo_id: string;
-  status: "open" | "done";
+  status: "open" | "in_progress" | "done";
   note?: string | null;
 }
 
