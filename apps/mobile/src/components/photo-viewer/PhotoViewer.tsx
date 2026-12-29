@@ -465,7 +465,6 @@ function ViewerBody({
   const header = (
     <PanelHeader
       projectName={project?.name ?? (photo as ViewerPhoto | null)?.project_name ?? "Project"}
-      address={address}
       dateLabel={dateLabel}
       hasGps={gps}
       onOpenLocation={openLocation}
