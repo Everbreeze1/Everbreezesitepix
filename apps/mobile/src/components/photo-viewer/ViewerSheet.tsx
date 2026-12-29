@@ -12,13 +12,11 @@ export type SheetSnap = "peek" | "half" | "full";
  * The phone's details panel: a sheet over the bottom of the photo that drags
  * up. Web's mobile layout puts the same panel in a bottom drawer.
  *
- * Three rests. Peek shows the project line and the tabs, so the photo gets the
- * screen and the panel is one drag away. Half is enough for the tags and the
- * description. Full is for typing a comment or reading a long thread, and stops
+ * Three rests. Peek shows only the tabs, so the photo gets the screen and the
+ * panel is one tap or drag away. Half is enough for the tags and the description. Full is for typing a comment or reading a long thread, and stops
  * under the top bar so Close is always reachable.
  *
- * Only the handle (grab bar, project header and tabs) drags the sheet. The tab
- * contents scroll on their own, so reading a thread never yanks the panel.
+ * Only the handle (grab bar and tabs) drags the sheet. The tab contents scroll on their own, so reading a thread never yanks the panel.
  * Animated on the UI thread with Reanimated; no sheet library was added.
  * Settles on a critically damped spring that carries the fling's velocity,
  * so a flick glides into place instead of snapping on a fixed timer.
@@ -51,7 +49,7 @@ export function ViewerSheet({
   onHandleHeight?: (height: number) => void;
   children: ReactNode;
 }) {
-  const [handleHeight, setHandleHeight] = useState(150);
+  const [handleHeight, setHandleHeight] = useState(64);
   useEffect(() => {
     onHandleHeight?.(handleHeight);
   }, [handleHeight, onHandleHeight]);

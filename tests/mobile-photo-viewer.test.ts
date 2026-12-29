@@ -164,6 +164,18 @@ describe("icon-led like the web viewer", () => {
     expect(s).toContain('label="Exit full screen"');
   });
 
+  it("keeps the phone's lowered sheet to the tabs, with the job in Details", () => {
+    const panel = read(`${dir}/PhotoPanel.tsx`);
+    expect(panel).toContain("{grabber ? null : (");
+    const viewer = read(`${dir}/PhotoViewer.tsx`);
+    expect(viewer).toContain("projectName={tablet ? null : projectName}");
+    expect(viewer).toContain('tab={!tablet && snap === "peek" ? null : tab}');
+    const details = read(`${dir}/PhotoDetailsTab.tsx`);
+    expect(details).toContain('label="Project"');
+    expect(details).toContain('label="Open project"');
+    expect(details).toContain('label="Show on map"');
+  });
+
   it("puts an icon on every tab and on the composer's actions", () => {
     const panel = read(`${dir}/PhotoPanel.tsx`);
     expect(panel.match(/<TabButton\s+icon=\{/g)?.length).toBe(3);

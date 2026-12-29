@@ -462,14 +462,16 @@ function ViewerBody({
   /* A long caption scrolls in its box rather than covering the photo. */
   const captionMax = Math.max(44, Math.round(windowHeight * (tablet ? 0.16 : 0.2)));
 
+  const projectName = project?.name ?? (photo as ViewerPhoto | null)?.project_name ?? "Project";
+
   const header = (
     <PanelHeader
-      projectName={project?.name ?? (photo as ViewerPhoto | null)?.project_name ?? "Project"}
+      projectName={projectName}
       dateLabel={dateLabel}
       hasGps={gps}
       onOpenLocation={openLocation}
       onOpenProject={openProject}
-      tab={tab}
+      tab={!tablet && snap === "peek" ? null : tab}
       onTab={chooseTab}
       taskCount={tasksQuery.data?.tasks.length ?? null}
       commentCount={commentsQuery.data?.length ?? null}
@@ -498,6 +500,8 @@ function ViewerBody({
               longitude: photo.longitude ?? null,
             }}
             takenBy={takenBy}
+            projectName={tablet ? null : projectName}
+            onOpenProject={openProject}
             onSaveDescription={(next) =>
               void edit(photo.id, projectId, "caption", { caption: next })
             }
