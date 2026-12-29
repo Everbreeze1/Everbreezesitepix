@@ -21,11 +21,12 @@ export type PanelTab = "details" | "tasks" | "comments";
  * strip. Web's `PhotoDetailsPanel` header and nav.
  *
  * On a phone this is also the bottom sheet's drag handle, so it is kept short:
- * one line of project, one of address, one of date and GPS, then the tabs.
+ * one line of project, one of date and GPS, then the tabs. The job's address is
+ * left off on purpose: it crowded the photo (Aj, 2026-12-29). The map button
+ * still goes there.
  */
 export function PanelHeader({
   projectName,
-  address,
   dateLabel,
   hasGps,
   onOpenLocation,
@@ -38,7 +39,6 @@ export function PanelHeader({
   onGrabber,
 }: {
   projectName: string;
-  address: string | null;
   dateLabel: string | null;
   hasGps: boolean;
   /**
@@ -101,14 +101,6 @@ export function PanelHeader({
           <Text style={[typography.bodyStrong, { color: c.foreground }]} numberOfLines={1}>
             {projectName}
           </Text>
-          {address ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <MapPin size={12} color={c.muted} />
-              <Text style={[typography.caption, { color: c.muted, flex: 1 }]} numberOfLines={1}>
-                {address}
-              </Text>
-            </View>
-          ) : null}
           <View
             style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: 2 }}
           >

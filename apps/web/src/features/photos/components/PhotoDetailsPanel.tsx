@@ -295,7 +295,7 @@ export function PhotoDetailsPanel({
   return (
     <PhotoPanelContext.Provider value={ctx}>
       <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-        {/* Project header */}
+        {/* Project header. No address line: it crowded the photo. The map button still goes there. */}
         <header className="shrink-0 border-b border-sidebar-border px-5 py-4">
           <div className="flex items-start gap-3">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/20 ring-1 ring-sidebar-border">
@@ -305,12 +305,6 @@ export function PhotoDetailsPanel({
               <h3 className="truncate text-[15px] font-semibold text-sidebar-foreground">
                 {project.name}
               </h3>
-              {project.address && (
-                <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-sidebar-foreground/60">
-                  <MapPin className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{project.address}</span>
-                </p>
-              )}
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-sidebar-foreground/45">
                 {takenLabel && (
                   <span className="inline-flex items-center gap-1">
