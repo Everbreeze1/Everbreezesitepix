@@ -17,13 +17,13 @@ import { viewerColors as c } from "./viewer-theme";
 export type PanelTab = "details" | "tasks" | "comments";
 
 /**
- * The top of the details panel: which job this photo belongs to, then the tab
- * strip. Web's `PhotoDetailsPanel` header and nav.
+ * The top of the details panel. Beside the photo on a tablet it says which job
+ * the photo belongs to, then the tab strip: web's `PhotoDetailsPanel` header.
  *
- * On a phone this is also the bottom sheet's drag handle, so it is kept short:
- * one line of project, one of date and GPS, then the tabs. The job's address is
- * left off on purpose: it crowded the photo (Aj, 2026-12-29). The map button
- * still goes there.
+ * On a phone this is the bottom sheet's drag handle and it sits over the photo,
+ * so it is only the grab bar and the tabs (Aj, 2026-12-29: the bottom was "too
+ * crowded"). The job and its map button are in the Details tab there. The job's
+ * address is left off both for the same reason.
  */
 export function PanelHeader({
   projectName,
@@ -50,11 +50,12 @@ export function PanelHeader({
   onOpenLocation?: () => void;
   /** Absent when the viewer was opened from this project's own screen. */
   onOpenProject?: () => void;
-  tab: PanelTab;
+  /** Null while the phone's sheet is lowered: no tab is open, so none is lit. */
+  tab: PanelTab | null;
   onTab: (tab: PanelTab) => void;
   taskCount: number | null;
   commentCount: number | null;
-  /** Draws the sheet's grab bar (phone). */
+  /** The phone's sheet: draws the grab bar and leaves the job out. */
   grabber?: boolean;
   /** Tapping the grab bar raises or lowers the sheet, for anyone who will not drag. */
   onGrabber?: () => void;
@@ -73,82 +74,86 @@ export function PanelHeader({
           <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.faint }} />
         </Pressable>
       ) : null}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "flex-start",
-          gap: spacing.md,
-          paddingHorizontal: spacing.lg,
-          paddingTop: grabber ? spacing.sm : spacing.lg,
-          paddingBottom: spacing.md,
-        }}
-      >
+      {grabber ? null : (
         <View
           style={{
-            width: 40,
-            height: 40,
-            borderRadius: radius.md,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "rgba(220, 135, 72, 0.2)",
-            borderWidth: 1,
-            borderColor: c.border,
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: spacing.md,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.lg,
+            paddingBottom: spacing.md,
           }}
         >
-          <Building2 size={20} color={c.primary} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[typography.bodyStrong, { color: c.foreground }]} numberOfLines={1}>
-            {projectName}
-          </Text>
           <View
-            style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: 2 }}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: radius.md,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "rgba(220, 135, 72, 0.2)",
+              borderWidth: 1,
+              borderColor: c.border,
+            }}
           >
-            {dateLabel ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Calendar size={12} color={c.faint} />
-                <Text style={[typography.caption, { color: c.faint }]}>{dateLabel}</Text>
-              </View>
-            ) : null}
-            {hasGps ? (
-              /* Web's GPS badge, which links to the map. */
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel="This photo has GPS. Show it on the map"
-                disabled={!onOpenLocation}
+            <Building2 size={20} color={c.primary} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[typography.bodyStrong, { color: c.foreground }]} numberOfLines={1}>
+              {projectName}
+            </Text>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: 2 }}
+            >
+              {dateLabel ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Calendar size={12} color={c.faint} />
+                  <Text style={[typography.caption, { color: c.faint }]}>{dateLabel}</Text>
+                </View>
+              ) : null}
+              {hasGps ? (
+                /* Web's GPS badge, which links to the map. */
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel="This photo has GPS. Show it on the map"
+                  disabled={!onOpenLocation}
+                  onPress={onOpenLocation}
+                  hitSlop={8}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    paddingHorizontal: 6,
+                    paddingVertical: 1,
+                    borderRadius: radius.pill,
+                    backgroundColor: "rgba(80, 180, 110, 0.14)",
+                  }}
+                >
+                  <MapPin size={12} color={c.success} />
+                  <Text style={[typography.caption, { color: c.success, fontWeight: "700" }]}>
+                    GPS
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+          <View style={{ flexDirection: "row", gap: spacing.xs }}>
+            {onOpenLocation ? (
+              <RoundButton
+                icon={Navigation}
+                label={
+                  hasGps ? "Show photo location on the map" : "Show project location on the map"
+                }
                 onPress={onOpenLocation}
-                hitSlop={8}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 4,
-                  paddingHorizontal: 6,
-                  paddingVertical: 1,
-                  borderRadius: radius.pill,
-                  backgroundColor: "rgba(80, 180, 110, 0.14)",
-                }}
-              >
-                <MapPin size={12} color={c.success} />
-                <Text style={[typography.caption, { color: c.success, fontWeight: "700" }]}>
-                  GPS
-                </Text>
-              </Pressable>
+              />
+            ) : null}
+            {onOpenProject ? (
+              <RoundButton icon={ExternalLink} label="Open project" onPress={onOpenProject} />
             ) : null}
           </View>
         </View>
-        <View style={{ flexDirection: "row", gap: spacing.xs }}>
-          {onOpenLocation ? (
-            <RoundButton
-              icon={Navigation}
-              label={hasGps ? "Show photo location on the map" : "Show project location on the map"}
-              onPress={onOpenLocation}
-            />
-          ) : null}
-          {onOpenProject ? (
-            <RoundButton icon={ExternalLink} label="Open project" onPress={onOpenProject} />
-          ) : null}
-        </View>
-      </View>
+      )}
 
       {/*
         Plain toggle buttons rather than a tab role, the same call web makes:
@@ -158,7 +163,7 @@ export function PanelHeader({
         style={{
           flexDirection: "row",
           borderBottomWidth: 1,
-          borderBottomColor: c.border,
+          borderBottomColor: tab ? c.border : "transparent",
           paddingHorizontal: spacing.sm,
         }}
       >

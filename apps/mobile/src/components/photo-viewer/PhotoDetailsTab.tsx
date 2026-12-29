@@ -4,8 +4,10 @@ import { cleanCaption } from "@everlumen/shared";
 import { formatCoords, hasCoords } from "@/api/photo-viewer-view";
 import { radius, spacing, typography } from "@/theme";
 import {
+  Building2,
   Calendar,
   Check,
+  ExternalLink,
   MapPin,
   Navigation,
   PenLine,
@@ -151,6 +153,8 @@ export function SmallButton({
 export function PhotoDetailsTab({
   photo,
   takenBy,
+  projectName,
+  onOpenProject,
   onSaveDescription,
   onRemoveTag,
   onOpenTags,
@@ -160,6 +164,10 @@ export function PhotoDetailsTab({
 }: {
   photo: DetailsPhoto;
   takenBy: string | null;
+  /** Phone only: a tablet's panel names the job above the tabs. */
+  projectName: string | null;
+  /** Absent when the viewer was opened from this project's own screen. */
+  onOpenProject?: () => void;
   onSaveDescription: (next: string | null) => void;
   onRemoveTag: (name: string) => void;
   onOpenTags: () => void;
@@ -186,6 +194,17 @@ export function PhotoDetailsTab({
       : null;
   const gps = hasCoords(photo.latitude, photo.longitude);
   const changed = draft.trim() !== (description ?? "").trim();
+
+  const mapButton = (open: () => void) => (
+    <SmallButton
+      label="Show on map"
+      icon={Navigation}
+      accessibilityLabel={
+        gps ? "Show photo location on the map" : "Show project location on the map"
+      }
+      onPress={open}
+    />
+  );
 
   return (
     <ScrollView
@@ -295,6 +314,28 @@ export function PhotoDetailsTab({
         )}
       </Section>
 
+      {projectName ? (
+        <Section>
+          <SectionHeader icon={Building2} label="Project" />
+          <Text style={[typography.bodyStrong, { color: c.foreground }]}>{projectName}</Text>
+          {onOpenLocation || onOpenProject ? (
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: spacing.sm,
+                marginTop: spacing.sm,
+              }}
+            >
+              {onOpenLocation ? mapButton(onOpenLocation) : null}
+              {onOpenProject ? (
+                <SmallButton label="Open project" icon={ExternalLink} onPress={onOpenProject} />
+              ) : null}
+            </View>
+          ) : null}
+        </Section>
+      ) : null}
+
       <Section>
         <SectionHeader icon={Calendar} label="Capture" />
         <View style={{ gap: spacing.sm }}>
@@ -311,16 +352,7 @@ export function PhotoDetailsTab({
             }
             tint={gps ? c.success : undefined}
           />
-          {onOpenLocation ? (
-            <SmallButton
-              label="Show on map"
-              icon={Navigation}
-              accessibilityLabel={
-                gps ? "Show photo location on the map" : "Show project location on the map"
-              }
-              onPress={onOpenLocation}
-            />
-          ) : null}
+          {onOpenLocation && !projectName ? mapButton(onOpenLocation) : null}
         </View>
       </Section>
     </ScrollView>
