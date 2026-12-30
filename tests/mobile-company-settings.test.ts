@@ -106,18 +106,29 @@ describe("the same writes as the web", () => {
   });
 
   it("writes the profile columns the web writes", () => {
-    for (const column of [
-      "watermark_enabled",
-      "report_photos_per_page",
-      "company_phone",
-      "company_address",
-    ]) {
+    for (const column of ["watermark_enabled", "company_phone", "company_address"]) {
       expect(api).toContain(column);
     }
     expect(api).toContain('{ onConflict: "id" }');
     // The web's storage query, not a new one.
     expect(api).toContain('.select("size_bytes.sum()")');
     expect(api).toContain('.eq("uploaded_by", userId)');
+  });
+
+  it("leaves the report layout to report templates, on both surfaces", () => {
+    for (const path of [
+      "apps/mobile/src/api/company.ts",
+      "apps/mobile/app/(app)/settings/company.tsx",
+      "apps/web/src/features/settings/pages/SettingsPage.tsx",
+    ]) {
+      expect(read(path)).not.toMatch(/report_photos_per_page|PhotosPerPagePicker/);
+    }
+    for (const path of [
+      "apps/mobile/app/(app)/report-template/[id].tsx",
+      "apps/web/src/features/settings/components/ReportTemplatesManager.tsx",
+    ]) {
+      expect(read(path)).toContain("<PhotosPerPagePicker");
+    }
   });
 
   it("keeps the website under the web's own key, since it has no column", () => {

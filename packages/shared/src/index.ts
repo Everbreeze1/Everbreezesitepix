@@ -72,8 +72,10 @@ export {
   type WorkflowItemKind,
 } from "./field-records";
 export {
+  DEFAULT_TEMPLATE_PHOTOS_PER_PAGE,
   parseReportTemplateStructure,
   type ReportCoverStyle,
+  type ReportPhotosPerPage,
   type ReportSectionLayout,
   type ReportTemplateSection,
   type ReportTemplateStructure,

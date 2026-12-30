@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  DEFAULT_TEMPLATE_PHOTOS_PER_PAGE,
   parseReportTemplateStructure,
   type ReportSectionLayout,
   type ReportTemplateSection,
@@ -31,6 +32,7 @@ import {
   errorText,
   TradeChips,
 } from "@/components/TemplateLibraryParts";
+import { PhotosPerPagePicker } from "@/components/ReportControls";
 import { withMenu } from "@/components/AppMenu";
 import { spacing } from "@/theme";
 import {
@@ -63,9 +65,9 @@ import {
 } from "@/ui";
 
 /**
- * One report template: name, subtitle, trade, cover, placeholders and the
- * ordered sections. The web's report template editor, one control at a time
- * rather than a three-step wizard.
+ * One report template: name, subtitle, trade, cover, photos per page,
+ * placeholders and the ordered sections. The web's report template editor, one
+ * control at a time rather than a three-step wizard.
  *
  * `sections` is one jsonb column, so every structural change writes the whole
  * structure back, in today's shape, the moment it is made. Section bodies are
@@ -272,6 +274,16 @@ export default function ReportTemplateScreen() {
           <Text variant="caption" tone="muted">
             {COVER_STYLES.find((c) => c.id === structure.coverStyle)?.hint}
           </Text>
+        </View>
+
+        <SectionHeader title="Report layout" />
+        <View pointerEvents={canManage ? "auto" : "none"} style={{ paddingHorizontal: spacing.lg }}>
+          <PhotosPerPagePicker
+            value={structure.photosPerPage ?? DEFAULT_TEMPLATE_PHOTOS_PER_PAGE}
+            onChange={(n) => {
+              if (n !== structure.photosPerPage) write({ ...structure, photosPerPage: n });
+            }}
+          />
         </View>
 
         <SectionHeader title={`Sections (${items.length})`} />

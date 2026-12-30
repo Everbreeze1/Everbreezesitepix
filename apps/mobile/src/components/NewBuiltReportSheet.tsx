@@ -239,6 +239,7 @@ export function NewBuiltReportSheet({
                     }
                     onPress={() => {
                       setStart({ kind: "saved", template });
+                      if (template.photosPerPage) setPerPage(template.photosPerPage);
                       if (template.subtitle && !subtitle) setSubtitle(template.subtitle);
                     }}
                   />

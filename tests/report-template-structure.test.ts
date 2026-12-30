@@ -43,6 +43,18 @@ describe("parseReportTemplateStructure - both live shapes of report_templates.se
     expect(s.placeholders).toEqual([]);
   });
 
+  it("keeps a chosen photos per page, and leaves an unchosen or invalid one unset", () => {
+    for (const n of [1, 2, 3, 4]) {
+      expect(parseReportTemplateStructure({ items: [], photosPerPage: n }).photosPerPage).toBe(n);
+    }
+    for (const n of [undefined, null, 0, 5, 2.5, "3"]) {
+      expect(parseReportTemplateStructure({ items: [], photosPerPage: n })).not.toHaveProperty(
+        "photosPerPage",
+      );
+    }
+    expect(parseReportTemplateStructure([])).not.toHaveProperty("photosPerPage");
+  });
+
   it("always returns a mappable items array - never throws", () => {
     for (const raw of [
       null,

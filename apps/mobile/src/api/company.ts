@@ -2,14 +2,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { supabase } from "@/lib/supabase";
-import { clampPhotosPerPage, type PhotosPerPage } from "./report-builder-view";
 import { companyPatch, logoPath, readStorageSum, type CompanyFields } from "./company-view";
 
 /**
  * Company details and branding: the web Settings page's Company section.
  *
- * The same calls the web makes. The details, the logo URL, the watermark
- * switch and the report layout are columns on the signed-in person's own
+ * The same calls the web makes. The details, the logo URL and the watermark
+ * switch are columns on the signed-in person's own
  * `profiles` row (RLS lets a person write only their own), and the logo goes to
  * the public `company-logos` bucket under `<uid>/logo-<ts>`, the web's path.
  * Reports read these columns, so a change here shows in the next report from
@@ -22,15 +21,12 @@ export type CompanyProfile = {
   company_address: string | null;
   company_logo_url: string | null;
   watermark_enabled: boolean | null;
-  report_photos_per_page: PhotosPerPage;
 };
 
 export async function getCompanyProfile(userId: string): Promise<CompanyProfile> {
   const { data, error } = await supabase
     .from("profiles")
-    .select(
-      "company, company_phone, company_address, company_logo_url, watermark_enabled, report_photos_per_page",
-    )
+    .select("company, company_phone, company_address, company_logo_url, watermark_enabled")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -42,7 +38,6 @@ export async function getCompanyProfile(userId: string): Promise<CompanyProfile>
     company_address: str(row.company_address),
     company_logo_url: str(row.company_logo_url),
     watermark_enabled: typeof row.watermark_enabled === "boolean" ? row.watermark_enabled : null,
-    report_photos_per_page: clampPhotosPerPage(row.report_photos_per_page),
   };
 }
 
@@ -103,15 +98,6 @@ export async function setWatermarkEnabled(userId: string, enabled: boolean): Pro
   const { error } = await supabase
     .from("profiles")
     .update({ watermark_enabled: enabled })
-    .eq("id", userId);
-  if (error) throw new Error(error.message);
-}
-
-/** The default for every new report, including the one built when a walkthrough ends. */
-export async function setReportPhotosPerPage(userId: string, n: PhotosPerPage): Promise<void> {
-  const { error } = await supabase
-    .from("profiles")
-    .update({ report_photos_per_page: n })
     .eq("id", userId);
   if (error) throw new Error(error.message);
 }

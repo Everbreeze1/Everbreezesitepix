@@ -218,7 +218,7 @@ export default function WorkspaceScreen() {
             <ListRow
               icon={Building2}
               title="Company details and branding"
-              subtitle="Logo, watermark, contact details, report layout"
+              subtitle="Logo, watermark, contact details"
               onPress={() => router.push("/settings/company")}
             />
             <RowDivider />

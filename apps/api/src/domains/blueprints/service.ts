@@ -354,6 +354,8 @@ export async function applyProjectBlueprintService(
           created_by: ctx.userId,
           title: (r as any).name,
           subtitle: (r as any).subtitle ?? null,
+          // Unset on older templates, where the column's own default applies.
+          ...(structure.photosPerPage ? { photos_per_page: structure.photosPerPage } : {}),
         };
         let { data: createdReport, error: reportErr } = await supabaseAdmin
           .from("project_reports" as any)
