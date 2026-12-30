@@ -49,6 +49,8 @@ interface SavedTemplate {
   subtitle: string | null;
   headings: string[];
   bodies: string[];
+  /** Null when the template has not chosen one. */
+  photosPerPage: 1 | 2 | 3 | 4 | null;
 }
 
 /** A photo the caller wants filed into the report it is about to create. */
@@ -173,6 +175,7 @@ export function NewReportDialog({
             subtitle: (r.subtitle as string | null) ?? null,
             headings: parsed.items.map((i) => i.heading),
             bodies: parsed.items.map((i) => i.body),
+            photosPerPage: parsed.photosPerPage ?? null,
           };
         })
         .filter((t) => t.headings.length > 0);
@@ -365,11 +368,12 @@ export function NewReportDialog({
                           title={t.name}
                           description={t.subtitle || t.headings.join(" · ")}
                           icon={<Sparkles className="h-4 w-4" />}
-                          meta={`${t.headings.length} sections`}
+                          meta={`${t.headings.length} sections${t.photosPerPage ? ` · ${t.photosPerPage} per page` : ""}`}
                           active={choice.kind === "saved" && choice.id === t.id}
                           onClick={() => {
                             setChoice({ kind: "saved", id: t.id });
                             if (t.subtitle) setSubtitle(t.subtitle);
+                            if (t.photosPerPage) setPhotosPerPage(t.photosPerPage);
                           }}
                         />
                       ))}

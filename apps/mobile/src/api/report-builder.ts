@@ -320,6 +320,8 @@ export type SavedReportTemplate = {
   subtitle: string | null;
   headings: string[];
   bodies: string[];
+  /** Null when the template has not chosen one. */
+  photosPerPage: PhotosPerPage | null;
 };
 
 /** The team's own report templates, as NewReportDialog lists them. */
@@ -346,6 +348,7 @@ export async function listSavedReportTemplates(): Promise<SavedReportTemplate[]>
         subtitle: row.subtitle ?? null,
         headings: parsed.items.map((item) => item.heading),
         bodies: parsed.items.map((item) => item.body),
+        photosPerPage: parsed.photosPerPage ?? null,
       };
     })
     .filter((template) => template.headings.length > 0);

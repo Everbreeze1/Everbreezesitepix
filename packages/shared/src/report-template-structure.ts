@@ -5,7 +5,8 @@
 //   legacy   [{ heading, body }]                       - the column's DEFAULT
 //                                                        '[]' and its comment in
 //                                                        20260717145402_template_kinds.sql
-//   current  { coverStyle, placeholders, items: [...] } - what the report template
+//   current  { coverStyle, placeholders, items: [...],
+//              photosPerPage? }                      - what the report template
 //                                                        editor has written since
 //                                                        cover styles and layouts
 //                                                        were added
@@ -26,6 +27,8 @@
 export type ReportCoverStyle = "minimal" | "centered" | "hero" | "photo";
 export type ReportSectionLayout = "text" | "text-photos" | "photo-grid" | "checklist";
 
+export type ReportPhotosPerPage = 1 | 2 | 3 | 4;
+
 export interface ReportTemplateSection {
   id: string;
   heading: string;
@@ -37,7 +40,16 @@ export interface ReportTemplateStructure {
   coverStyle: ReportCoverStyle;
   placeholders: string[];
   items: ReportTemplateSection[];
+  /**
+   * Photos per page for reports made from this template. Absent on a template
+   * saved before the choice existed, and absent means "not chosen": the report
+   * keeps whatever density it would have had anyway.
+   */
+  photosPerPage?: ReportPhotosPerPage;
 }
+
+/** What an editor shows for a template that has not chosen a density. */
+export const DEFAULT_TEMPLATE_PHOTOS_PER_PAGE: ReportPhotosPerPage = 2;
 
 const COVER_STYLES: ReportCoverStyle[] = ["minimal", "centered", "hero", "photo"];
 const SECTION_LAYOUTS: ReportSectionLayout[] = ["text", "text-photos", "photo-grid", "checklist"];
@@ -55,6 +67,10 @@ function sectionId(raw: unknown, idx: number): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   if (typeof c?.randomUUID === "function") return c.randomUUID();
   return `section-${idx}`;
+}
+
+function toPhotosPerPage(raw: unknown): ReportPhotosPerPage | undefined {
+  return raw === 1 || raw === 2 || raw === 3 || raw === 4 ? raw : undefined;
 }
 
 function toSection(raw: unknown, idx: number): ReportTemplateSection {
@@ -97,11 +113,13 @@ export function parseReportTemplateStructure(raw: unknown): ReportTemplateStruct
 
   const obj = (raw ?? {}) as Record<string, unknown>;
   const coverStyle = obj.coverStyle as ReportCoverStyle;
+  const photosPerPage = toPhotosPerPage(obj.photosPerPage);
   return {
     coverStyle: COVER_STYLES.includes(coverStyle) ? coverStyle : "centered",
     placeholders: Array.isArray(obj.placeholders)
       ? obj.placeholders.filter((p): p is string => typeof p === "string")
       : [],
     items: Array.isArray(obj.items) ? obj.items.map(toSection) : [],
+    ...(photosPerPage ? { photosPerPage } : {}),
   };
 }

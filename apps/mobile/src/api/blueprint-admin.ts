@@ -519,6 +519,7 @@ async function resolveReport(
   // Today's `report_templates.sections` shape, matching what the editor writes.
   const structure = {
     coverStyle: starter.cover.enabled ? "centered" : "minimal",
+    photosPerPage: starter.photosPerPage,
     placeholders: [] as string[],
     items: starter.sections.map((heading, idx) => ({
       id: `starter-${starter.id}-${idx}`,

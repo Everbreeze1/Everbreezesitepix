@@ -9,7 +9,6 @@ import {
   getStorageUsed,
   getWebsite,
   saveCompanyDetails,
-  setReportPhotosPerPage,
   setWatermarkEnabled,
   uploadCompanyLogo,
 } from "@/api/company";
@@ -20,9 +19,7 @@ import {
   watermarkNote,
   watermarkOn,
 } from "@/api/company-view";
-import type { PhotosPerPage } from "@/api/report-builder-view";
 import { getMyTeam } from "@/api/team";
-import { PhotosPerPagePicker } from "@/components/ReportControls";
 import { SwitchRow } from "@/components/portfolio/SwitchRow";
 import { useAuth } from "@/lib/auth";
 import { radius, spacing, useLayout, useTheme } from "@/theme";
@@ -150,16 +147,6 @@ export default function CompanySettingsScreen() {
     onMutate: () => setFailure(null),
     onSuccess: async (_, on) => {
       setNotice(on ? "Watermark on" : "Watermark off");
-      await refresh();
-    },
-    onError,
-  });
-
-  const perPage = useMutation({
-    mutationFn: (n: PhotosPerPage) => setReportPhotosPerPage(userId!, n),
-    onMutate: () => setFailure(null),
-    onSuccess: async (_, n) => {
-      setNotice(`New reports will use ${n} photo${n > 1 ? "s" : ""} per page`);
       await refresh();
     },
     onError,
@@ -329,22 +316,6 @@ export default function CompanySettingsScreen() {
               onPress={() => details.mutate()}
             />
           </View>
-        </View>
-
-        <SectionHeader title="Report layout" />
-        <View style={{ gap: spacing.sm }}>
-          <Text variant="caption" tone="muted">
-            How densely photos sit in a report. The default for every new report, including the one
-            built for you when a walkthrough ends. Any single report can still be changed
-            afterwards.
-          </Text>
-          <PhotosPerPagePicker
-            value={row.report_photos_per_page}
-            hint={false}
-            onChange={(n) => {
-              if (n !== row.report_photos_per_page) perPage.mutate(n);
-            }}
-          />
         </View>
 
         <SectionHeader title="Photo storage" />

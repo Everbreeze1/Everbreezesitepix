@@ -224,6 +224,7 @@ async function resolveReport(
   // but a row written today should be written in today's shape.
   const structure = {
     coverStyle: starter.cover.enabled ? "centered" : "minimal",
+    photosPerPage: starter.photosPerPage,
     placeholders: [] as string[],
     items: starter.sections.map((heading, idx) => ({
       id: `starter-${starter.id}-${idx}`,

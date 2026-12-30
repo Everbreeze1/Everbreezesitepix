@@ -52,14 +52,17 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  DEFAULT_TEMPLATE_PHOTOS_PER_PAGE,
   parseReportTemplateStructure,
   tradeCategoryFor,
   type ReportCoverStyle,
+  type ReportPhotosPerPage,
   type ReportSectionLayout,
   type ReportTemplateSection,
   type ReportTemplateStructure,
 } from "@everlumen/shared";
 import { GENERAL_CATEGORY, makeCategoryRank } from "@/lib/template-categories";
+import { PhotosPerPagePicker } from "@/features/projects/components/PhotosPerPagePicker";
 import { TradeSelect } from "@/components/builder/TradeSelect";
 import { useCompanySetup } from "@/hooks/use-company-setup";
 
@@ -591,6 +594,13 @@ function TemplatePreview({
 
         <section>
           <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Photos per page
+          </div>
+          <p className="text-sm">{s.photosPerPage ?? DEFAULT_TEMPLATE_PHOTOS_PER_PAGE}</p>
+        </section>
+
+        <section>
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Sections · {s.items.length}
           </div>
           {s.items.length === 0 ? (
@@ -663,6 +673,9 @@ export function TemplateWizard({
   const [name, setName] = useState(initial?.name ?? "");
   const [subtitle, setSubtitle] = useState(initial?.subtitle ?? "");
   const [coverStyle, setCoverStyle] = useState<CoverStyle>(initStruct?.coverStyle ?? "centered");
+  const [photosPerPage, setPhotosPerPage] = useState<ReportPhotosPerPage>(
+    initStruct?.photosPerPage ?? DEFAULT_TEMPLATE_PHOTOS_PER_PAGE,
+  );
   const [items, setItems] = useState<Section[]>(
     initStruct?.items ?? STARTER_SECTIONS.map((s) => ({ ...s, id: crypto.randomUUID() })),
   );
@@ -714,7 +727,7 @@ export function TemplateWizard({
     const ok = await onSave({
       name: name.trim(),
       subtitle: subtitle.trim() || null,
-      structure: { coverStyle, placeholders, items },
+      structure: { coverStyle, placeholders, items, photosPerPage },
     });
     setSaving(false);
     if (ok) onOpenChange(false);
@@ -803,6 +816,7 @@ export function TemplateWizard({
                   })}
                 </div>
               </div>
+              <PhotosPerPagePicker value={photosPerPage} onChange={setPhotosPerPage} />
             </div>
           )}
 
