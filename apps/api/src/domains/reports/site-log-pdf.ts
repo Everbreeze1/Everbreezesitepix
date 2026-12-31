@@ -9,6 +9,7 @@ import {
 } from "pdf-lib";
 import { sanitizeCaption } from "@everlumen/shared";
 import type { ServiceContext } from "../../lib/user-context";
+import { withTeamCompanyDetails } from "../../lib/company-details";
 
 const todoSchema = z.object({ text: z.string().max(500), done: z.boolean() });
 const itemSchema = z.object({
@@ -30,7 +31,7 @@ export async function generateSiteLogPdfService(
   const { supabase, userId } = ctx;
 
   const ids = data.items.map((i) => i.photoId);
-  const [{ data: photoRows }, { data: profile }] = await Promise.all([
+  const [{ data: photoRows }, { data: ownProfile }] = await Promise.all([
     supabase.from("photos").select("id, storage_path, caption, taken_at, project_id").in("id", ids),
     supabase
       .from("profiles")
@@ -38,6 +39,8 @@ export async function generateSiteLogPdfService(
       .eq("id", userId)
       .maybeSingle(),
   ]);
+
+  const profile = await withTeamCompanyDetails(ownProfile, userId);
 
   const photoMap = new Map<string, any>();
   for (const p of (photoRows as any[]) ?? []) photoMap.set(p.id, p);

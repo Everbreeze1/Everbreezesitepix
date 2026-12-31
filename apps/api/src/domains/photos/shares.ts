@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ServiceContext } from "../../lib/user-context";
+import { withTeamCompanyDetails } from "../../lib/company-details";
 import { getSupabaseAdmin } from "../../lib/supabase";
 
 export const createPhotoShareInputSchema = z.object({
@@ -167,11 +168,12 @@ export async function getPublicPhotoShareService(
   // Trashing the whole project has to revoke its photos' links too.
   if (project?.deleted_at) return empty("revoked");
 
-  const { data: profile } = await supabaseAdmin
+  const { data: ownProfile } = await supabaseAdmin
     .from("profiles")
     .select("company, company_logo_url, watermark_enabled")
     .eq("id", share.created_by)
     .maybeSingle();
+  const profile = await withTeamCompanyDetails(ownProfile, share.created_by);
 
   return {
     status: "ok",

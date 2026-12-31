@@ -7,7 +7,7 @@ import { canSeeGatedItem } from "@/lib/access";
 import { webAppLink } from "@/lib/api";
 import { APP_MENU, isMenuItemActive, type AppMenuIcon, type AppMenuItem } from "@/lib/app-menu";
 import { fieldMenu } from "@/lib/field-app";
-import { useAccountOwner, usePlatformAdmin } from "@/lib/use-access";
+import { useAccountOwner, usePlatformAdmin, useWorkspaceAccess } from "@/lib/use-access";
 import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { radius, spacing, useTheme } from "@/theme";
 import {
@@ -136,6 +136,7 @@ function AppMenuPanel({
   // The same server answers the web sidebar reads: staff for Admin, owner for Portfolio.
   const { isAdmin } = usePlatformAdmin(visible);
   const { isOwner } = useAccountOwner(visible);
+  const { canManageTemplates } = useWorkspaceAccess(visible);
   const canOpenWeb = webAppLink("/") !== null;
 
   const go = (item: AppMenuItem) => {
@@ -163,7 +164,11 @@ function AppMenuPanel({
       ...group,
       items: group.items.filter(
         (item) =>
-          canSeeGatedItem(item, { isPlatformAdmin: isAdmin, isAccountOwner: isOwner }) &&
+          canSeeGatedItem(item, {
+            isPlatformAdmin: isAdmin,
+            isAccountOwner: isOwner,
+            canManageTemplates,
+          }) &&
           (!item.web || canOpenWeb),
       ),
     }))

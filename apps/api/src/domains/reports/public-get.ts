@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sanitizeCaption } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
+import { withTeamCompanyDetails } from "../../lib/company-details";
 import { selectIn } from "../../lib/chunked-in";
 
 export const publicProjectReportInputSchema = z.object({ token: z.string().uuid() });
@@ -95,7 +96,7 @@ export async function getPublicProjectReportService(
   if (!report) return empty("not_found");
   if (report.revoked_at) return empty("revoked");
 
-  const [{ data: project }, { data: profile }, { data: sectionRows }, { data: teamMembership }] =
+  const [{ data: project }, { data: ownProfile }, { data: sectionRows }, { data: teamMembership }] =
     await Promise.all([
       // `as any`: packages/db/src/database.ts is stale and does not know about
       // `projects.deleted_at`, though the column is live (the trash flow writes
@@ -131,10 +132,11 @@ export async function getPublicProjectReportService(
    */
   if ((project as { deleted_at?: string | null } | null)?.deleted_at) return empty("revoked");
 
+  const profile = await withTeamCompanyDetails(ownProfile, report.created_by);
+
   let reviewLinks: PublicProjectReport["reviewLinks"] = [];
   const team = (teamMembership as any)?.team as
-    | { id: string; plan: string; is_internal: boolean }
-    | undefined;
+    { id: string; plan: string; is_internal: boolean } | undefined;
   if (team && (team.plan === "team" || team.is_internal)) {
     const { data: linkRows } = await (supabaseAdmin as any)
       .from("team_review_links")

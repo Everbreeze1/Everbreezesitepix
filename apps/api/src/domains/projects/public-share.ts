@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { thumbPathFor } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
+import { withTeamCompanyDetails } from "../../lib/company-details";
 import type { AuthedContext } from "../../lib/user-context";
 
 /**
@@ -257,7 +258,7 @@ export async function getPublicProjectShareService(
   // outlives the project it describes - indefinitely.
   if (project.deleted_at) return empty("revoked");
 
-  const [{ data: photoRows, count }, { data: profile }] = await Promise.all([
+  const [{ data: photoRows, count }, { data: ownProfile }] = await Promise.all([
     (admin as any)
       .from("photos")
       .select("id, storage_path, thumb_path, image_url, caption, phase, taken_at, created_at", {
@@ -326,7 +327,7 @@ export async function getPublicProjectShareService(
 
   const times = photos.map((p) => new Date(p.takenAt).getTime()).filter((t) => !Number.isNaN(t));
 
-  const prof = profile as {
+  const prof = (await withTeamCompanyDetails(ownProfile, project.created_by)) as {
     company: string | null;
     company_logo_url: string | null;
     company_phone: string | null;

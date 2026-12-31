@@ -14,6 +14,12 @@ import {
   normaliseRole,
   roleAllowedOnTier,
 } from "@everlumen/shared/team-permissions";
+import {
+  COMPANY_DETAIL_COLUMNS,
+  pickCompanyDetails,
+  usesOwnCompanyDetails,
+  type CompanyDetails,
+} from "@everlumen/shared";
 
 type SupabaseAdmin = ReturnType<typeof getSupabaseAdmin>;
 
@@ -334,7 +340,13 @@ export async function getMyTeamService(ctx: AuthedContext) {
     .maybeSingle();
 
   if (!membership) {
-    return { team: null, members: [], invites: [], myRole: null as string | null };
+    return {
+      team: null,
+      members: [],
+      invites: [],
+      companyDetails: null as CompanyDetails | null,
+      myRole: null as string | null,
+    };
   }
 
   const teamId = (membership as any).team_id as string;
@@ -371,7 +383,7 @@ export async function getMyTeamService(ctx: AuthedContext) {
     userIds.length
       ? supabaseAdmin
           .from("profiles" as any)
-          .select("id, email, full_name, avatar_url")
+          .select(`id, email, full_name, avatar_url, ${COMPANY_DETAIL_COLUMNS}`)
           .in("id", userIds)
       : Promise.resolve({ data: [] as any[] }),
     loadEmailConfirmed(supabaseAdmin, userIds),
@@ -380,7 +392,24 @@ export async function getMyTeamService(ctx: AuthedContext) {
   const profiles: Record<
     string,
     { email: string | null; full_name: string | null; avatar_url: string | null }
-  > = Object.fromEntries(((profilesResult.data as any[]) ?? []).map((p: any) => [p.id, p]));
+  > = Object.fromEntries(
+    // Named fields only: everybody's company details came back with the row, and
+    // only the owner's may leave here.
+    ((profilesResult.data as any[]) ?? []).map((p: any) => [
+      p.id,
+      { id: p.id, email: p.email, full_name: p.full_name, avatar_url: p.avatar_url },
+    ]),
+  );
+
+  /*
+   * The letterhead for anybody who does not brand from their own profile, so
+   * their previews and exports show what the client will see. Null for an owner
+   * or admin, who uses their own.
+   */
+  const ownerId = (membersRes.data ?? []).find((m: any) => m.role === "owner")?.user_id;
+  const companyDetails: CompanyDetails | null = usesOwnCompanyDetails((membership as any).role)
+    ? null
+    : pickCompanyDetails(((profilesResult.data as any[]) ?? []).find((p) => p.id === ownerId));
 
   const members = (membersRes.data ?? []).map((m: any) => ({
     ...m,
@@ -397,6 +426,7 @@ export async function getMyTeamService(ctx: AuthedContext) {
     team,
     members,
     invites: invitesRes.data ?? [],
+    companyDetails,
     myRole: (membership as any).role as string,
     plan,
     memberLimit,

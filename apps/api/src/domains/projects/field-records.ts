@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { formatChecklistAnswer, isStepDone, photoObjectPaths } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
+import { withTeamCompanyDetails } from "../../lib/company-details";
 import { sanitizePageHtml } from "./sanitize-page-html";
 
 /**
@@ -124,7 +125,7 @@ const empty = (status: PublicFieldRecord["status"]): PublicFieldRecord => ({
  */
 async function loadEnvelope(projectId: string, createdBy: string) {
   const admin = getSupabaseAdmin();
-  const [{ data: project }, { data: profile }] = await Promise.all([
+  const [{ data: project }, { data: ownProfile }] = await Promise.all([
     // `as any`: packages/db's generated types don't know about
     // `projects.deleted_at`, though the trash flow writes it. Same escape hatch
     // the other public read paths use for that gap.
@@ -141,7 +142,7 @@ async function loadEnvelope(projectId: string, createdBy: string) {
   ]);
   if (!project || (project as { deleted_at?: string | null }).deleted_at) return null;
 
-  const prof = profile as {
+  const prof = (await withTeamCompanyDetails(ownProfile, createdBy)) as {
     full_name: string | null;
     company: string | null;
     company_logo_url: string | null;

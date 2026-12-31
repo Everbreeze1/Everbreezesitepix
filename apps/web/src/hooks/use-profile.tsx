@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { withCompanyDetails } from "@everlumen/shared";
 import { supabase } from "@/integrations/everlumen/client";
+import { getMyTeam } from "@/lib/teams.functions";
 import { useAuth } from "@/hooks/use-auth";
 
 export interface CompanyProfile {
@@ -196,10 +199,27 @@ export function useProfile() {
   const loading = mine ? snapshot.loading : userId !== null;
   const stored = mine ? snapshot.profile : null;
 
+  /*
+   * Company name, logo and contact details are the owner's for anybody who does
+   * not run the company, as they are on the pages a client opens. The API sends
+   * null here to an owner or admin, who brands from their own row. Same query
+   * the sidebar mounts, so it costs no request of its own.
+   */
+  const { data: team } = useQuery({
+    queryKey: ["my-team"],
+    queryFn: () => getMyTeam(),
+    enabled: !!userId,
+    staleTime: 30_000,
+  });
+  const companyDetails = team?.companyDetails;
+
+  // The snapshot stands in only while the row is still on its way. Once the
+  // fetch has answered, a missing profile reads as missing.
+  const own = stored ?? (loading ? seed : null);
+  const profile = useMemo(() => withCompanyDetails(own, companyDetails), [own, companyDetails]);
+
   return {
-    // The snapshot stands in only while the row is still on its way. Once the
-    // fetch has answered, a missing profile reads as missing.
-    profile: stored ?? (loading ? seed : null),
+    profile,
     loading,
     reload,
     setProfile,
