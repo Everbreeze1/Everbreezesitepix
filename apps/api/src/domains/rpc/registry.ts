@@ -290,6 +290,8 @@ import {
   listProjectDocumentTreeService,
   listReportPagesInputSchema,
   listReportPagesService,
+  moveDocumentFolderInputSchema,
+  moveDocumentFolderService,
   moveDocumentInputSchema,
   moveDocumentService,
   publicProjectPageInputSchema,
@@ -1503,6 +1505,10 @@ export const rpcRegistry: Record<string, RpcEntry> = {
   deleteDocumentFolder: authed(
     (d) => deleteDocumentFolderInputSchema.parse(d),
     deleteDocumentFolderService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  moveDocumentFolder: authed(
+    (d) => moveDocumentFolderInputSchema.parse(d),
+    moveDocumentFolderService as (ctx: ServiceContext, data: never) => Promise<unknown>,
   ),
   moveDocument: authed(
     (d) => moveDocumentInputSchema.parse(d),

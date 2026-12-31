@@ -1563,6 +1563,7 @@ export type Database = {
           created_by: string;
           id: string;
           name: string;
+          parent_id: string | null;
           project_id: string;
         };
         Insert: {
@@ -1570,6 +1571,7 @@ export type Database = {
           created_by?: string;
           id?: string;
           name: string;
+          parent_id?: string | null;
           project_id: string;
         };
         Update: {
@@ -1577,9 +1579,17 @@ export type Database = {
           created_by?: string;
           id?: string;
           name?: string;
+          parent_id?: string | null;
           project_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "project_document_folders_parent_id_fkey";
+            columns: ["parent_id"];
+            isOneToOne: false;
+            referencedRelation: "project_document_folders";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "project_document_folders_project_id_fkey";
             columns: ["project_id"];

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import {
   FileText,
   Upload,
@@ -7,6 +7,8 @@ import {
   Download,
   Trash2,
   Loader2,
+  ArrowLeft,
+  ArrowRight,
   Folder,
   FolderPlus,
   FilePlus2,
@@ -59,6 +61,8 @@ import {
   listProjectDocumentTree,
   createDocumentFolder,
   deleteDocumentFolder,
+  moveDocumentFolder,
+  renameDocumentFolder,
   updateProjectPage,
   deleteProjectPage,
   duplicateProjectPage,
@@ -69,6 +73,14 @@ import {
   type DocumentTree,
   type DocumentTreeFolder,
 } from "@/lib/project-pages.functions";
+import {
+  childFolders,
+  folderPath,
+  folderSummary,
+  folderTargets,
+  folderTrail,
+  type FolderTarget,
+} from "@/lib/document-folders";
 import { GenerateDocumentMenu } from "@/features/projects/components/GenerateDocumentMenu";
 
 /**
@@ -153,32 +165,25 @@ function fileTypeLabel(mime: string | null, fileName: string) {
 }
 
 function MoveToFolderSubmenu({
-  folders,
-  currentFolderId,
+  targets,
   onMove,
 }: {
-  folders: DocumentTreeFolder[];
-  currentFolderId: string | null;
+  targets: FolderTarget[];
   onMove: (folderId: string | null) => void;
 }) {
-  if (folders.length === 0) return null;
+  if (targets.length === 0) return null;
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
         <Move className="mr-2 h-4 w-4" /> Move to…
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
-        <DropdownMenuSubContent>
-          {currentFolderId && (
-            <DropdownMenuItem onClick={() => onMove(null)}>Top level</DropdownMenuItem>
-          )}
-          {folders
-            .filter((f) => f.id !== currentFolderId)
-            .map((f) => (
-              <DropdownMenuItem key={f.id} onClick={() => onMove(f.id)}>
-                {f.name}
-              </DropdownMenuItem>
-            ))}
+        <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+          {targets.map((t) => (
+            <DropdownMenuItem key={t.id ?? "top"} onClick={() => onMove(t.id)}>
+              {t.label}
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuSubContent>
       </DropdownMenuPortal>
     </DropdownMenuSub>
@@ -208,7 +213,6 @@ export function ProjectDocuments({
     percent: number;
   } | null>(null);
   const [creating, setCreating] = useState(false);
-  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [sortKey, setSortKey] = useState<SortKey>("updated");
@@ -223,6 +227,51 @@ export function ProjectDocuments({
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
   const [bulkExporting, setBulkExporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  /*
+   * The open folder lives in the URL (?folder=), so the browser's back button,
+   * a trackpad swipe and the buttons on this page all walk the same history.
+   *
+   * A folder that is not in the list - deleted since, or an old link - reads as
+   * the top level. Until the list has loaded the id is taken at its word.
+   */
+  const router = useRouter();
+  const { folder: folderParam } = useSearch({ from: "/_app/projects/$projectId" });
+  const allFolders = useMemo(() => tree?.folders ?? [], [tree]);
+  const subfolders = tree?.subfolders === true;
+  const currentFolderId =
+    folderParam && (!tree || allFolders.some((f) => f.id === folderParam)) ? folderParam : null;
+  const trail = folderTrail(allFolders, currentFolderId);
+
+  /*
+   * How far back and forward can go without leaving the Documents tab. The
+   * router numbers its history entries, so this only has to remember the first
+   * and last number reached from here.
+   */
+  const historyIndex = useLocation({ select: (l) => l.state.__TSR_index ?? 0 });
+  const [visited, setVisited] = useState({ first: historyIndex, last: historyIndex });
+  const canGoBack = historyIndex > visited.first;
+  const canGoForward = historyIndex < visited.last;
+
+  function openFolder(next: string | null) {
+    setSearch("");
+    if (next === currentFolderId) return;
+    // Opening a folder drops whatever was ahead, exactly as a browser does.
+    setVisited((v) => ({ first: v.first, last: historyIndex + 1 }));
+    void navigate({
+      to: "/projects/$projectId",
+      params: { projectId },
+      search: (prev) => ({ ...prev, panel: "documents" as const, folder: next ?? undefined }),
+      resetScroll: false,
+    });
+  }
+
+  /** The previous folder, or up one level when this tab was opened part-way in. */
+  function goBack() {
+    setSearch("");
+    if (canGoBack) router.history.back();
+    else openFolder(trail.at(-2)?.id ?? null);
+  }
 
   async function load() {
     setLoading(true);
@@ -403,10 +452,16 @@ export function ProjectDocuments({
   }
 
   async function handleCreateFolder() {
-    const name = await prompt({ title: "New folder", label: "Folder name" });
+    const parent = trail.at(-1);
+    const name = await prompt({
+      title: parent ? `New folder in ${parent.name}` : "New folder",
+      label: "Folder name",
+    });
     if (!name?.trim()) return;
     try {
-      await createDocumentFolder({ data: { projectId, name: name.trim() } });
+      await createDocumentFolder({
+        data: { projectId, name: name.trim(), parentId: currentFolderId },
+      });
       toast.success("Folder created");
       await load();
     } catch (e: any) {
@@ -447,6 +502,28 @@ export function ProjectDocuments({
     }
   }
 
+  async function handleRenameFolder(folder: DocumentTreeFolder) {
+    const name = await prompt({ title: "Rename folder", defaultValue: folder.name });
+    if (!name?.trim() || name.trim() === folder.name) return;
+    try {
+      await renameDocumentFolder({ data: { folderId: folder.id, name: name.trim() } });
+      toast.success("Folder renamed");
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not rename folder");
+    }
+  }
+
+  async function handleMoveFolder(folderId: string, parentId: string | null) {
+    try {
+      await moveDocumentFolder({ data: { folderId, parentId } });
+      toast.success("Folder moved");
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not move folder");
+    }
+  }
+
   async function handleDeleteFolder(folderId: string) {
     if (
       !(await confirm({
@@ -457,7 +534,6 @@ export function ProjectDocuments({
       return;
     try {
       await deleteDocumentFolder({ data: { folderId } });
-      if (currentFolderId === folderId) setCurrentFolderId(null);
       toast.success("Folder deleted");
       await load();
     } catch (e: any) {
@@ -669,19 +745,22 @@ export function ProjectDocuments({
     }
   }
 
-  const folders = (tree?.folders ?? []).filter(() => currentFolderId === null); // folders are flat, shown only at top level
+  // A search looks through the whole project: someone typing a name into "Find a
+  // document" does not know which folder it is in, which is why they are typing.
   const q = search.trim().toLowerCase();
+  const folders = q
+    ? allFolders.filter((f) => f.name.toLowerCase().includes(q))
+    : childFolders(allFolders, currentFolderId);
 
   const pagesInView = useMemo(() => {
-    let list = (tree?.pages ?? []).filter((p) => p.folderId === currentFolderId);
-    if (q) list = list.filter((p) => p.title.toLowerCase().includes(q));
-    return list;
+    const pages = tree?.pages ?? [];
+    if (q) return pages.filter((p) => p.title.toLowerCase().includes(q));
+    return pages.filter((p) => p.folderId === currentFolderId);
   }, [tree, currentFolderId, q]);
 
   const filesInView = useMemo(() => {
-    let list = documents.filter((d) => d.folder_id === currentFolderId);
-    if (q) list = list.filter((d) => d.file_name.toLowerCase().includes(q));
-    return list;
+    if (q) return documents.filter((d) => d.file_name.toLowerCase().includes(q));
+    return documents.filter((d) => d.folder_id === currentFolderId);
   }, [documents, currentFolderId, q]);
 
   const sortedPages = useMemo(() => {
@@ -712,7 +791,6 @@ export function ProjectDocuments({
   const showFiles = typeFilter !== "pages";
   const visiblePages = showPages ? sortedPages : [];
   const visibleFiles = showFiles ? sortedFiles : [];
-  const currentFolder = tree?.folders.find((f) => f.id === currentFolderId) ?? null;
   const isEmpty = folders.length === 0 && visiblePages.length === 0 && visibleFiles.length === 0;
 
   const selectedCount = selectedPageIds.size + selectedFileIds.size;
@@ -807,14 +885,16 @@ export function ProjectDocuments({
               Add standard folders
             </Button>
           )}
-          <Button
-            variant="outline"
-            onClick={handleCreateFolder}
-            className="h-8 gap-2 rounded-lg px-4 text-xs font-bold"
-          >
-            <FolderPlus className="h-4 w-4" />
-            New folder
-          </Button>
+          {(currentFolderId === null || subfolders) && (
+            <Button
+              variant="outline"
+              onClick={handleCreateFolder}
+              className="h-8 gap-2 rounded-lg px-4 text-xs font-bold"
+            >
+              <FolderPlus className="h-4 w-4" />
+              New folder
+            </Button>
+          )}
           {/* Scoped to what this tab holds. Reports have their own tab and
               their own button now, so offering to generate one from inside
               storage would file it somewhere the user is not looking. */}
@@ -857,15 +937,51 @@ export function ProjectDocuments({
         </div>
       </div>
 
-      {currentFolder && (
-        <button
-          type="button"
-          onClick={() => setCurrentFolderId(null)}
-          className="mt-4 flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground"
+      {/* Always shown, even at the top level, so the buttons never move. */}
+      <nav aria-label="Folders" className="mt-5 flex items-center gap-1">
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 shrink-0"
+          onClick={goBack}
+          disabled={!canGoBack && currentFolderId === null}
+          aria-label="Back"
+          title="Back"
         >
-          Documents <ChevronRight className="h-3 w-3" /> {currentFolder.name}
-        </button>
-      )}
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 shrink-0"
+          onClick={() => router.history.forward()}
+          disabled={!canGoForward}
+          aria-label="Forward"
+          title="Forward"
+        >
+          <ArrowRight className="h-4 w-4" />
+        </Button>
+        <ol className="ml-1 flex min-w-0 flex-wrap items-center gap-1 text-sm font-bold">
+          {[{ id: null, name: "Documents" }, ...trail].map((step, i) => (
+            <li key={step.id ?? "top"} className="flex min-w-0 items-center gap-1">
+              {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+              {i === trail.length ? (
+                <span aria-current="page" className="truncate px-1 py-1 text-foreground">
+                  {step.name}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openFolder(step.id)}
+                  className="truncate rounded px-1 py-1 text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  {step.name}
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
 
       {/* Search + type filter */}
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -911,7 +1027,9 @@ export function ProjectDocuments({
             <p className="max-w-sm text-xs text-muted-foreground">
               {q
                 ? "No documents match your search."
-                : "Create a page, add a folder, or upload plans, permits, and reports."}
+                : currentFolderId
+                  ? "This folder is empty. Create a page or add a document to file it here."
+                  : "Create a page, add a folder, or upload plans, permits, and reports."}
             </p>
           </div>
         ) : (
@@ -959,13 +1077,18 @@ export function ProjectDocuments({
                           <Move className="h-3.5 w-3.5" /> Move to…
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleBulkMove(null)}>
-                          Top level
-                        </DropdownMenuItem>
-                        {(tree?.folders ?? []).map((f) => (
-                          <DropdownMenuItem key={f.id} onClick={() => handleBulkMove(f.id)}>
-                            {f.name}
+                      <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
+                        {/* A search can select from several folders at once, so
+                            then every folder is a destination. */}
+                        {(q
+                          ? [{ id: null, label: "Top level" }, ...folderTargets(allFolders, null)]
+                          : folderTargets(allFolders, currentFolderId)
+                        ).map((t) => (
+                          <DropdownMenuItem
+                            key={t.id ?? "top"}
+                            onClick={() => handleBulkMove(t.id)}
+                          >
+                            {t.label}
                           </DropdownMenuItem>
                         ))}
                       </DropdownMenuContent>
@@ -1004,36 +1127,67 @@ export function ProjectDocuments({
               )}
             </div>
 
-            {!currentFolder &&
-              folders.map((f) => (
-                <div
-                  key={f.id}
-                  className="flex items-center justify-between gap-4 border-b border-border p-4 transition-colors hover:bg-muted/60"
+            {folders.map((f) => (
+              <div
+                key={f.id}
+                className="flex items-center justify-between gap-4 border-b border-border p-4 transition-colors last:border-b-0 hover:bg-muted/60"
+              >
+                <button
+                  type="button"
+                  onClick={() => openFolder(f.id)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setCurrentFolderId(f.id)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                  >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted">
-                      <Folder className="h-5 w-5 text-muted-foreground" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-extrabold text-foreground">{f.name}</p>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">Folder</p>
-                    </div>
-                  </button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 text-muted-foreground"
-                    onClick={() => handleDeleteFolder(f.id)}
-                    aria-label="Delete folder"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted">
+                    <Folder className="h-5 w-5 text-muted-foreground" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-extrabold text-foreground">{f.name}</p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {q && f.parentId
+                        ? `In ${folderPath(allFolders, f.parentId)}`
+                        : folderSummary(
+                            childFolders(allFolders, f.id).length,
+                            (tree?.pages ?? []).filter((p) => p.folderId === f.id).length +
+                              documents.filter((d) => d.folder_id === f.id).length,
+                          )}
+                    </p>
+                  </div>
+                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 shrink-0 text-muted-foreground"
+                      aria-label={`Actions for folder ${f.name}`}
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => openFolder(f.id)}>
+                      <Folder className="mr-2 h-4 w-4" /> Open
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => void handleRenameFolder(f)}>
+                      <Pencil className="mr-2 h-4 w-4" /> Rename
+                    </DropdownMenuItem>
+                    {subfolders && (
+                      <MoveToFolderSubmenu
+                        targets={folderTargets(allFolders, f.parentId ?? null, f.id)}
+                        onMove={(parentId) => void handleMoveFolder(f.id, parentId)}
+                      />
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => void handleDeleteFolder(f.id)}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" /> Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ))}
 
             {visiblePages.map((p) => (
               <div
@@ -1081,6 +1235,11 @@ export function ProjectDocuments({
                       <p className="mt-0.5 truncate text-xs text-muted-foreground sm:hidden">
                         Page · Updated {relativeTime(p.updatedAt)}
                       </p>
+                      {q && p.folderId && (
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          In {folderPath(allFolders, p.folderId)}
+                        </p>
+                      )}
                     </div>
                   </button>
                 </div>
@@ -1130,8 +1289,7 @@ export function ProjectDocuments({
                       <Copy className="mr-2 h-4 w-4" /> Duplicate
                     </DropdownMenuItem>
                     <MoveToFolderSubmenu
-                      folders={tree?.folders ?? []}
-                      currentFolderId={p.folderId}
+                      targets={folderTargets(allFolders, p.folderId)}
                       onMove={(folderId) => handleMove("page", p.id, folderId)}
                     />
                     <DropdownMenuSeparator />
@@ -1169,6 +1327,11 @@ export function ProjectDocuments({
                       {fileTypeLabel(doc.mime_type, doc.file_name)} · Created{" "}
                       {relativeTime(doc.created_at)}
                     </p>
+                    {q && doc.folder_id && (
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        In {folderPath(allFolders, doc.folder_id)}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <span className="hidden w-28 shrink-0 text-xs text-muted-foreground transition-colors group-hover:text-foreground sm:inline">
@@ -1200,8 +1363,7 @@ export function ProjectDocuments({
                         <Pencil className="mr-2 h-4 w-4" /> Rename
                       </DropdownMenuItem>
                       <MoveToFolderSubmenu
-                        folders={tree?.folders ?? []}
-                        currentFolderId={doc.folder_id}
+                        targets={folderTargets(allFolders, doc.folder_id)}
                         onMove={(folderId) => handleMove("file", doc.id, folderId)}
                       />
                       <DropdownMenuSeparator />

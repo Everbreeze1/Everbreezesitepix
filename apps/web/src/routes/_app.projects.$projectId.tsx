@@ -38,6 +38,16 @@ export const Route = createFileRoute("/_app/projects/$projectId")({
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search.task)
         ? search.task
         : undefined,
+    /*
+     * ?folder=<uuid> is the folder open on the Documents tab. In the URL so the
+     * browser's own back and forward move between folders, and so closing a
+     * document returns to the folder it was opened from.
+     */
+    folder:
+      typeof search.folder === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search.folder)
+        ? search.folder
+        : undefined,
     // `timeline` is the old name for what is now the Calendar tab; keep
     // accepting it so links shared before the rename still open the right tab.
     //

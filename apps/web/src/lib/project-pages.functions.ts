@@ -3,6 +3,8 @@ import { rpcOp } from "./everlumen-api";
 export interface DocumentTreeFolder {
   id: string;
   name: string;
+  /** The folder this one sits in. Absent from an API that predates subfolders. */
+  parentId?: string | null;
   createdAt: string;
 }
 /**
@@ -44,6 +46,8 @@ export interface DocumentTreeFile {
   createdAt: string;
 }
 export interface DocumentTree {
+  /** False or absent until the API and database can both nest folders. */
+  subfolders?: boolean;
   folders: DocumentTreeFolder[];
   pages: DocumentTreePage[];
   files: DocumentTreeFile[];
@@ -89,13 +93,18 @@ export const listProjectDocumentTree = rpcOp<{ projectId: string }, DocumentTree
 );
 
 export const createDocumentFolder = rpcOp<
-  { projectId: string; name: string },
+  { projectId: string; name: string; parentId?: string | null },
   { folder: DocumentTreeFolder }
 >("createDocumentFolder");
 
 export const renameDocumentFolder = rpcOp<{ folderId: string; name: string }, { ok: true }>(
   "renameDocumentFolder",
 );
+
+export const moveDocumentFolder = rpcOp<
+  { folderId: string; parentId: string | null },
+  { ok: true }
+>("moveDocumentFolder");
 
 export const deleteDocumentFolder = rpcOp<{ folderId: string }, { ok: true }>(
   "deleteDocumentFolder",

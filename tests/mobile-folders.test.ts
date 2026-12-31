@@ -255,7 +255,8 @@ describe("the phone reads the field names the service sends", () => {
      */
     const s = service();
     const at = s.indexOf("createDocumentFolderService");
-    expect(s.slice(at, at + 400)).toContain('.select("id, project_id, name, created_at")');
+    const end = s.indexOf("renameDocumentFolderInputSchema");
+    expect(s.slice(at, end)).toContain('.select("id, project_id, name, created_at")');
     expect(client()).toContain("row.created_at");
   });
 
