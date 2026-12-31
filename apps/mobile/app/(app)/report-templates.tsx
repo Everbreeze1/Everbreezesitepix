@@ -10,6 +10,7 @@ import { matchesSearch, tradeOf } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
 import { withMenu } from "@/components/AppMenu";
 import { canManageLibrary, errorText } from "@/components/TemplateLibraryParts";
+import { TemplateTabs } from "@/components/TemplateTabs";
 import { spacing } from "@/theme";
 import { Archive, Plus, ScrollText } from "@/ui/icons";
 import {
@@ -129,6 +130,7 @@ export default function ReportTemplatesScreen() {
         onRefresh={() => void listQuery.refetch()}
         bottomInset={spacing.xxl}
       >
+        <TemplateTabs value="/report-templates" />
         {listQuery.isLoading ? (
           <SkeletonList rows={5} />
         ) : listQuery.error ? (

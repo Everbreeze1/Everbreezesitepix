@@ -26,9 +26,11 @@
  * store will not ship an app that links out to one from its main menu; plan
  * and billing stay on Account, which opens the web page.
  *
- * Templates (the `/blueprints` route), Checklists and Documents are rows of
- * their own, as in the web sidebar. "Template library" is the app's own hub,
- * the only way to the report and walkthrough templates.
+ * Templates (the `/blueprints` route) is one row, as in the web sidebar.
+ * Checklist, document and report templates are tabs at the top of it
+ * (`TemplateTabs`), because a "Documents" row read as the place project files
+ * are kept (Aj, 2026-12-31). "Template library" is the app's own hub, the only
+ * way to the walkthrough templates.
  */
 
 export type AppMenuIcon =
@@ -42,8 +44,6 @@ export type AppMenuIcon =
   | "groups"
   | "activity"
   | "templates"
-  | "checklists"
-  | "documents"
   | "library"
   | "team"
   | "portfolio"
@@ -63,6 +63,8 @@ export type AppMenuItem = {
    * second copy of Home on top of Maps.
    */
   tab?: boolean;
+  /** Other screens this row also stands for: the tabs inside Templates. */
+  also?: string[];
   /** Opens the website in the in-app browser: the app has no screen for it. */
   web?: boolean;
   /** Staff only, gated on the same server check as the Account row. */
@@ -94,9 +96,12 @@ export const APP_MENU: AppMenuGroup[] = [
   {
     title: "Set up",
     items: [
-      { label: "Templates", href: "/blueprints", icon: "templates" },
-      { label: "Checklists", href: "/checklists", icon: "checklists" },
-      { label: "Documents", href: "/document-templates", icon: "documents" },
+      {
+        label: "Templates",
+        href: "/blueprints",
+        icon: "templates",
+        also: ["/checklists", "/document-templates", "/report-templates"],
+      },
       { label: "Teams", href: "/team", icon: "team" },
     ],
   },
@@ -139,5 +144,7 @@ export const APP_MENU: AppMenuGroup[] = [
 export function isMenuItemActive(item: AppMenuItem, pathname: string): boolean {
   if (item.web) return false;
   if (item.href === "/") return pathname === "/";
-  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+  return [item.href, ...(item.also ?? [])].some(
+    (href) => pathname === href || pathname.startsWith(`${href}/`),
+  );
 }

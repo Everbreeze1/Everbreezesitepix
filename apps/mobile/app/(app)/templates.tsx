@@ -17,6 +17,7 @@ import {
 import { getMyTeam } from "@/api/team";
 import { withMenu } from "@/components/AppMenu";
 import { canManageLibrary, confirmDelete, errorText } from "@/components/TemplateLibraryParts";
+import { TemplateTabs } from "@/components/TemplateTabs";
 import { spacing } from "@/theme";
 import {
   Archive,
@@ -219,7 +220,7 @@ export function TemplateLibrary({ checklistsOnly = false }: { checklistsOnly?: b
     <>
       <Stack.Screen
         options={{
-          title: checklistsOnly ? "Checklists" : "Template library",
+          title: checklistsOnly ? "Checklist templates" : "Template library",
           /*
            * In the header, not under the list. The action's reach must not
            * shrink as the list grows: below the rows, the cost of creating one
@@ -255,7 +256,9 @@ export function TemplateLibrary({ checklistsOnly = false }: { checklistsOnly?: b
         }}
         bottomInset={spacing.xxl}
       >
-        {checklistsOnly ? null : (
+        {checklistsOnly ? (
+          <TemplateTabs value="/checklists" />
+        ) : (
           <>
             <SectionHeader title="Libraries" />
             <View style={{ paddingHorizontal: spacing.lg }}>

@@ -9,6 +9,7 @@ import { GENERAL_CATEGORY, storedCategory } from "@/api/template-library-view";
 import { getMyTeam } from "@/api/team";
 import { withMenu } from "@/components/AppMenu";
 import { canManageLibrary, errorText, TradeChips } from "@/components/TemplateLibraryParts";
+import { TemplateTabs } from "@/components/TemplateTabs";
 import { spacing } from "@/theme";
 import { Archive, FileText, Plus } from "@/ui/icons";
 import {
@@ -132,6 +133,7 @@ export default function DocumentTemplatesScreen() {
         onRefresh={() => void listQuery.refetch()}
         bottomInset={spacing.xxl}
       >
+        <TemplateTabs value="/document-templates" />
         {loading ? (
           <SkeletonList rows={6} />
         ) : listQuery.error ? (

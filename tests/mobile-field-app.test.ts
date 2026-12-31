@@ -22,11 +22,9 @@ describe("Home has no tools of its own", () => {
     expect(home.indexOf('text="Capture photo"')).toBeLessThan(home.indexOf('title="Recent jobs"'));
   });
 
-  it("leaves the template pages in the menu, and only those", () => {
+  it("leaves Templates in the menu, and not the project's own tabs", () => {
     const hrefs = APP_MENU.flatMap((group) => group.items.map((item) => item.href));
-    for (const href of ["/blueprints", "/checklists", "/document-templates"]) {
-      expect(hrefs, href).toContain(href);
-    }
+    expect(hrefs).toContain("/blueprints");
     // "I think those two should be on project level."
     expect(hrefs).not.toContain("/walkthroughs");
     expect(hrefs).not.toContain("/reports");
