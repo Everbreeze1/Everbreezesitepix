@@ -2,6 +2,7 @@ import { newProjectName } from "@everlumen/shared";
 import { api } from "@/lib/api";
 import type { ProjectPatch } from "./project-patch";
 import { supabase } from "@/lib/supabase";
+import { withLastActivity } from "./project-cards-view";
 
 export type ProjectListItem = {
   id: string;
@@ -23,6 +24,12 @@ export type ProjectListItem = {
   latitude: number | null;
   longitude: number | null;
   updated_at: string;
+  /**
+   * The later of the last edit and the newest photo, which is what every job
+   * list is ordered by. Set by `listProjects` only; rows cached by an older
+   * version of the app do not have it, so readers fall back to `updated_at`.
+   */
+  last_activity_at?: string;
   /*
    * Workspace labels by name (`projects.labels`, a text array). The colours
    * live in the `labels` catalog, looked up by name, which is how the web
@@ -66,16 +73,43 @@ export function projectCoords(project: ProjectListItem | null) {
   return { latitude: project.latitude, longitude: project.longitude };
 }
 
-/** Active projects visible under Everlumen RLS. */
+/** The newest live photo per job. The key is named for the reason `project-cards` gives. */
+const LATEST_PHOTO = "latest_photo:photos!photos_project_id_fkey(created_at)";
+
+/**
+ * Projects visible under Everlumen RLS, most recent activity first.
+ *
+ * Uploading a photo does not touch the project row, so ordering on
+ * `updated_at` alone left a job photographed this morning below one renamed
+ * yesterday. The newest photo comes back with each row and the order is
+ * settled here, so Overview, Projects and the job pickers cannot disagree.
+ */
 export async function listProjects(): Promise<ProjectListItem[]> {
   const { data, error } = await supabase
+    .from("projects")
+    .select(`${PROJECT_FIELDS}, ${LATEST_PHOTO}`)
+    .is("deleted_at", null)
+    .is("latest_photo.deleted_at", null)
+    .order("updated_at", { ascending: false })
+    .order("created_at", { referencedTable: "latest_photo", ascending: false })
+    .limit(1, { referencedTable: "latest_photo" });
+
+  if (!error) {
+    return withLastActivity(
+      (data as unknown as (ProjectListItem & { latest_photo: { created_at: string }[] })[]) ?? [],
+    );
+  }
+  // PGRST2xx is the server refusing the photo link itself. The jobs still have
+  // to load, so they come back ordered by their last edit alone.
+  if (!error.code?.startsWith("PGRST2")) throw new Error(error.message);
+
+  const plain = await supabase
     .from("projects")
     .select(PROJECT_FIELDS)
     .is("deleted_at", null)
     .order("updated_at", { ascending: false });
-
-  if (error) throw new Error(error.message);
-  return (data as ProjectListItem[]) ?? [];
+  if (plain.error) throw new Error(plain.error.message);
+  return withLastActivity((plain.data as ProjectListItem[]) ?? []);
 }
 
 export type NewProjectInput = {

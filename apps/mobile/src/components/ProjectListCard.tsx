@@ -50,7 +50,9 @@ export function ProjectListCard({
   const done = project.status === "completed";
   const labels = project.labels ?? [];
   const countLabel = photoCountLabel(extras?.count ?? null);
-  const activity = relativeTime(lastActivityAt(project.updated_at, extras?.latestAt ?? null));
+  const activity = relativeTime(
+    project.last_activity_at ?? lastActivityAt(project.updated_at, extras?.latestAt ?? null),
+  );
 
   const summary = [
     title,

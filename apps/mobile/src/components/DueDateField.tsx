@@ -15,7 +15,7 @@ import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "@/ui/icons";
 import { Chip, Icon, IconButton, Text } from "@/ui";
 
 /**
- * A due date: one box that opens a month calendar.
+ * A date (a task's due date, unless `label` says otherwise): one box that opens a month calendar.
  *
  * Drawn in JavaScript rather than with `@react-native-community/datetimepicker`
  * so it looks the same on both platforms and needs no new native module. It
@@ -24,10 +24,16 @@ import { Chip, Icon, IconButton, Text } from "@/ui";
 export function DueDateField({
   value,
   onChange,
+  label: title = "Due date",
+  quickPicks = true,
 }: {
   /** `YYYY-MM-DD`, or null for no date. */
   value: string | null;
   onChange: (next: string | null) => void;
+  /** What the date is for, over the box. */
+  label?: string;
+  /** Today and Tomorrow above the calendar. Off where the caller has its own. */
+  quickPicks?: boolean;
 }) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
@@ -60,7 +66,7 @@ export function DueDateField({
   return (
     <View style={{ gap: spacing.sm }}>
       <Text variant="caption" tone="muted">
-        Due date
+        {title}
       </Text>
       <View
         style={{
@@ -73,7 +79,7 @@ export function DueDateField({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={value ? `Due date, ${label}` : "Choose a due date"}
+          accessibilityLabel={`${title}, ${value ? label : "not set"}`}
           accessibilityState={{ expanded: open }}
           onPress={toggle}
           style={({ pressed }) => ({
@@ -95,12 +101,16 @@ export function DueDateField({
         {open ? (
           <View style={{ padding: spacing.sm, gap: spacing.sm }}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-              <Chip label="Today" selected={value === today} onPress={() => pick(today)} />
-              <Chip
-                label="Tomorrow"
-                selected={value === isoDaysFromToday(1)}
-                onPress={() => pick(isoDaysFromToday(1))}
-              />
+              {quickPicks ? (
+                <>
+                  <Chip label="Today" selected={value === today} onPress={() => pick(today)} />
+                  <Chip
+                    label="Tomorrow"
+                    selected={value === isoDaysFromToday(1)}
+                    onPress={() => pick(isoDaysFromToday(1))}
+                  />
+                </>
+              ) : null}
               {value ? <Chip label="No date" onPress={() => pick(null)} /> : null}
             </View>
 

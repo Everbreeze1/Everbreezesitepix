@@ -57,6 +57,23 @@ export function lastActivityAt(updatedAt: string, latestPhotoAt: string | null):
 }
 
 /**
+ * Rows with their last activity worked out, most recent first.
+ *
+ * `latest_photo` is the embedded newest photo; it is folded into
+ * `last_activity_at` and dropped, so nothing else has to know its shape.
+ */
+export function withLastActivity<T extends { updated_at: string }>(
+  rows: (T & { latest_photo?: { created_at: string }[] | null })[],
+): (Omit<T, "latest_photo"> & { last_activity_at: string })[] {
+  return rows
+    .map(({ latest_photo, ...row }) => ({
+      ...row,
+      last_activity_at: lastActivityAt(row.updated_at, latest_photo?.[0]?.created_at ?? null),
+    }))
+    .sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at));
+}
+
+/**
  * Card columns for the width on hand.
  *
  * One on a phone. A tablet gets a grid, with each card kept near the width it

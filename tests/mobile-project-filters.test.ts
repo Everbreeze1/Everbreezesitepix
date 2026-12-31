@@ -25,9 +25,6 @@ const ROOT = process.cwd();
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
 const facts = (over: Partial<ProjectFacts> = {}): ProjectFacts => ({
-  created_at: "2026-05-10T12:00:00Z",
-  completed_at: null,
-  updated_at: "2026-06-01T12:00:00Z",
   created_by: "u-creator",
   pipeline_stage_id: null,
   tagIds: [],
@@ -87,17 +84,20 @@ describe("matchesProjectFilters", () => {
     expect(matchesProjectFilters(project, facts(), on({ people: ["u-9"] }))).toBe(false);
   });
 
-  it("reads Start as created and End as completed, else last activity", () => {
-    expect(matchesProjectFilters(project, facts(), on({ from: "2026-05-11" }))).toBe(false);
-    expect(matchesProjectFilters(project, facts(), on({ from: "2026-05-01" }))).toBe(true);
-    expect(matchesProjectFilters(project, facts(), on({ to: "2026-05-31" }))).toBe(false);
+  it("matches the date range on last activity, both days included", () => {
+    // Local noon, so the calendar day is the same in every time zone.
+    const at = (day: string) => new Date(`${day}T12:00:00`).toISOString();
+    const job = { updated_at: at("2026-05-01"), last_activity_at: at("2026-06-10") };
+    const match = (over: Partial<ProjectFilters>) => matchesProjectFilters(job, null, on(over));
+    expect(match({ from: "2026-06-10", to: "2026-06-10" })).toBe(true);
+    expect(match({ from: "2026-06-11" })).toBe(false);
+    expect(match({ to: "2026-06-09" })).toBe(false);
+    // A row cached before `last_activity_at` existed is dated by its last edit.
     expect(
-      matchesProjectFilters(
-        project,
-        facts({ completed_at: "2026-05-20T10:00:00Z" }),
-        on({ to: "2026-05-31" }),
-      ),
+      matchesProjectFilters({ updated_at: at("2026-05-01") }, null, on({ to: "2026-05-01" })),
     ).toBe(true);
+    // The row carries its own date, so this never waits for the facts.
+    expect(needsProjectFacts(on({ from: "2026-06-01" }))).toBe(false);
   });
 
   it("does not empty the list while the facts are loading", () => {
@@ -132,6 +132,7 @@ describe("the filter bookkeeping", () => {
       stage: () => "Scheduled",
       tag: () => "kitchen",
       person: () => "Sam",
+      day: (value) => `day ${value}`,
     });
     expect(chips.map((c) => c.label)).toEqual([
       "Starred only",
@@ -140,7 +141,7 @@ describe("the filter bookkeeping", () => {
       "Tag: kitchen",
       "Label: Lead",
       "By Sam",
-      "From 2026-01-01",
+      "From day 2026-01-01",
     ]);
     let next = f;
     for (const chip of chips) next = withoutProjectFilterChip(next, chip.key);
@@ -164,6 +165,15 @@ describe("the Projects tab wires it up", () => {
       expect(sheet).toContain(`label: "${pane}"`);
     }
     expect(sheet).toContain('label="Starred only"');
+  });
+
+  it("puts the date filter in the pill row, opening the sheet on Date", () => {
+    expect(screen).toContain("<DateFilterPill");
+    expect(screen).toContain('openFilters("date")');
+  });
+
+  it("lists most recent first with nothing pinned above it", () => {
+    expect(screen).not.toMatch(/\.sort\(\(a, b\)[^\n]*starred/);
   });
 
   it("reaches the Schedule from the header", () => {
