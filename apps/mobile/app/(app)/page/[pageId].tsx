@@ -41,7 +41,8 @@ import {
  *
  * It opens as a page to write on: the title, then the words, with the one
  * formatting bar on top of the keyboard. It saves by itself a moment after the
- * typing stops, so there is no Save button to remember.
+ * typing stops. The Save button in the header does the same at once and says
+ * "Saved", so there is something to press before moving on (Aj, 2026-12-31).
  *
  * Saving always sends `expectedUpdatedAt`, and takes the new one from the
  * answer for the next save. Without it two people editing one page means the
@@ -68,6 +69,8 @@ export default function PageScreen() {
   const [reloading, setReloading] = useState(false);
   /** A daily log or a report opens to be read; Edit switches it to the editor. */
   const [editing, setEditing] = useState(false);
+  /** Save was pressed, and nothing has been typed since. */
+  const [askedToSave, setAskedToSave] = useState(false);
   /** The HTML last loaded or saved: a save is only sent when the body differs. */
   const savedHtml = useRef("");
   /** The title last loaded or saved. */
@@ -126,6 +129,7 @@ export default function PageScreen() {
       }
     },
     onError: (error: unknown) => {
+      setAskedToSave(false);
       const message = error instanceof Error ? error.message : "That did not save.";
       setFailure(
         /conflict|modified|stale|updated|changed by someone/i.test(message) ? CONFLICT : message,
@@ -163,6 +167,12 @@ export default function PageScreen() {
     loaded &&
     (docHtml(blocks) !== savedHtml.current ||
       (title.trim() !== "" && title.trim() !== savedTitle.current));
+
+  // The button goes back to "Save" as soon as there is something new to save.
+  useEffect(() => setAskedToSave(false), [blocks, title]);
+
+  /** Only ever "Saved" once the write has landed, never while it is on its way. */
+  const savedByHand = askedToSave && !dirty && !save.isPending;
 
   // Saves on its own once the typing pauses. A failed save waits for the next
   // change, or for Try again, rather than repeating itself.
@@ -335,7 +345,20 @@ export default function PageScreen() {
                   />
                 ),
               }
-            : {}),
+            : {
+                headerRight: withMenu(() => (
+                  <Button
+                    label={savedByHand ? "Saved" : askedToSave ? "Saving" : "Save"}
+                    variant="ghost"
+                    size="sm"
+                    disabled={askedToSave && !savedByHand}
+                    onPress={() => {
+                      setAskedToSave(true);
+                      commit();
+                    }}
+                  />
+                )),
+              }),
         }}
       />
 

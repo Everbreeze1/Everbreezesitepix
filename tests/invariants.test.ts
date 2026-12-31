@@ -1418,6 +1418,20 @@ describe("ProjectPageEditorPage actions that read the stored row", () => {
   );
 
   /*
+   * The document autosaves, but with no Save button there was nothing to press
+   * before moving on. It must never say "saved" without the write landing.
+   */
+  it("has a Save button that only confirms once the write has landed", () => {
+    const src = editor();
+    const body = fnBody(src, "handleSave");
+    expect(src).toMatch(/onClick=\{handleSave\}/);
+    expect(body).toMatch(/if \(!\(await flushPendingSave\(\)\)\) return;/);
+    expect(body.indexOf("flushPendingSave")).toBeLessThan(body.indexOf("toast.success"));
+    // A blank page someone chose to save is not an abandoned one.
+    expect(body).toMatch(/freshRef\.current = false/);
+  });
+
+  /*
    * The bin icon sits one row from "Use", snippets are a shared library, and
    * there is no trash and no undo behind this call - so deleting must be asked
    * about first.
