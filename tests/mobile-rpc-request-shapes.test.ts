@@ -186,7 +186,8 @@ function callSites(): { sites: Site[]; skipped: number } {
      * from one call into the next. 78 sites against the original's 67, with
      * none of the original's lost.
      */
-    const re = /\brpc\s*(?:<[^()]*>)?\s*\(\s*"(\w+)"\s*,/g;
+    // `(supabase as any).rpc(...)` calls a Postgres function, not an API op.
+    const re = /(?<!supabase(?: as any\))?\s*\.\s*)\brpc\s*(?:<[^()]*>)?\s*\(\s*"(\w+)"\s*,/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(src)) !== null) {
       const literal = balanced(src, m.index + m[0].length - 1);

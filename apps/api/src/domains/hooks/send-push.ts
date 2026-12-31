@@ -168,6 +168,12 @@ export async function handleSendPush(request: Request): Promise<Response> {
         expoMessagesFor([row], deviceMap).map((message) => ({ rowId: row.id, message })),
       );
 
+      // Says why a sweep sent nothing: nobody it was for has a phone signed in.
+      const noPhone = rows.filter(
+        (row) => isPushable(row.type) && !deviceMap.has(row.recipient_id),
+      ).length;
+      if (noPhone > 0) console.log(`[send-push] no phone signed in for ${noPhone} alert(s)`);
+
       let sent = 0;
       // Rows to leave unstamped, so the next sweep tries them again.
       const retry = new Set<string>();
