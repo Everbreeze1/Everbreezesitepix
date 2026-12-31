@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { exportPagePdf, getPage, savePage, setPageShare } from "@/api/pages";
 import { isShareLive, openShareSheet, publicUrl } from "@/api/sharing";
 import { serialiseBlocks } from "@/api/doc-blocks";
-import { docHtml, parseDoc, type DocBlock } from "@/api/rich-doc";
+import { docHtml, opensToRead, parseDoc, type DocBlock } from "@/api/rich-doc";
 import { withMenu } from "@/components/AppMenu";
 import { DocReader } from "@/components/DocReader";
 import {
@@ -66,7 +66,7 @@ export default function PageScreen() {
   const [snippetsOpen, setSnippetsOpen] = useState(false);
   /** Pulled down to reload. Not `isRefetching`, which is also true after every save. */
   const [reloading, setReloading] = useState(false);
-  /** A daily log opens to be read; Edit switches it to the editor. */
+  /** A daily log or a report opens to be read; Edit switches it to the editor. */
   const [editing, setEditing] = useState(false);
   /** The HTML last loaded or saved: a save is only sent when the body differs. */
   const savedHtml = useRef("");
@@ -261,16 +261,31 @@ export default function PageScreen() {
     );
   }
 
+  const isLog = page.source_template === "daily_log";
   /*
-   * A daily log writes itself, so it is opened to be read far more often than
-   * to be changed. Any other page still opens in the editor.
+   * A daily log writes itself, and a generated report is mostly its photos, so
+   * both are opened to be read far more often than to be changed. Any other
+   * page still opens in the editor.
    */
-  if (page.source_template === "daily_log" && !editing) {
+  const readsFirst = opensToRead(page.source_template, page.content_html);
+  const exportAndShare = (
+    <ExportAndShare
+      page={page}
+      title={title || "Document"}
+      exporting={exportPdf.isPending}
+      exportError={exportPdf.error}
+      sharing={share.isPending}
+      onExport={() => exportPdf.mutate()}
+      onShare={(enable) => share.mutate(enable)}
+    />
+  );
+
+  if (readsFirst && !editing) {
     return (
       <>
         <Stack.Screen
           options={{
-            title: "Daily log",
+            title: isLog ? "Daily log" : "Report",
             headerRight: withMenu(() => (
               <Button label="Edit" variant="ghost" size="sm" onPress={() => setEditing(true)} />
             )),
@@ -290,12 +305,11 @@ export default function PageScreen() {
             ) : null}
             <DocReader blocks={blocks} projectId={page.project_id} />
           </View>
+          {isLog ? null : exportAndShare}
         </Screen>
       </>
     );
   }
-
-  const isLog = page.source_template === "daily_log";
 
   return (
     <>
@@ -306,8 +320,8 @@ export default function PageScreen() {
       */}
       <Stack.Screen
         options={{
-          title: isLog ? "Edit log" : "Document",
-          ...(isLog
+          title: isLog ? "Edit log" : readsFirst ? "Edit report" : "Document",
+          ...(readsFirst
             ? {
                 headerRight: () => (
                   <Button
@@ -414,88 +428,7 @@ export default function PageScreen() {
             </ButtonRow>
           </View>
 
-          {/*
-          Export and sharing are about the document as it stands. A live link is
-          stated plainly: the page is on the open internet with no login in front
-          of it.
-        */}
-          <SectionHeader title="Export" />
-          <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
-            <Button
-              label={exportPdf.isPending ? "Building the PDF" : "Export as PDF"}
-              icon={FileText}
-              variant="secondary"
-              fullWidth
-              disabled={exportPdf.isPending}
-              onPress={() => exportPdf.mutate()}
-            />
-            <Text variant="caption" tone="muted">
-              {/*
-              Includes the locked parts the phone cannot edit, which is the
-              point: the document a technician hands somebody on site is the
-              whole of it.
-            */}
-              Saved into this job's Documents, then opened. A phone has no downloads folder, so
-              filing it is what makes it findable later.
-            </Text>
-            {exportPdf.error ? (
-              <Text variant="caption" tone="destructive">
-                {exportPdf.error instanceof Error
-                  ? readableErrorMessage(exportPdf.error, "Could not export this page as a PDF.")
-                  : "Could not export this document."}
-              </Text>
-            ) : null}
-          </View>
-
-          <SectionHeader title="Share" />
-          <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
-            {isShareLive(page.share_token, page.revoked_at) ? (
-              <>
-                <Badge label="Link is live" tone="warning" icon={Link2} variant="soft" />
-                <Text variant="caption" tone="muted">
-                  Anyone holding the link can read this document without signing in.
-                </Text>
-                <ButtonRow>
-                  <Button
-                    label="Send the link"
-                    icon={Link2}
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => {
-                      const url = publicUrl("pages", page.share_token);
-                      if (url) void openShareSheet(url, title || "Document");
-                    }}
-                  />
-                  <Button
-                    label="Stop sharing"
-                    variant="secondary"
-                    size="sm"
-                    disabled={share.isPending}
-                    onPress={() => share.mutate(false)}
-                  />
-                </ButtonRow>
-              </>
-            ) : (
-              <>
-                <Text variant="caption" tone="muted">
-                  {/*
-                  Said before the tap. The same token comes back if sharing is
-                  turned on again later, which is why stopping is safe but is
-                  not the same as never having shared.
-                */}
-                  Creating a link puts this document on the open internet for anyone holding it.
-                </Text>
-                <Button
-                  label={share.isPending ? "Creating" : "Share a link"}
-                  icon={Link2}
-                  variant="secondary"
-                  fullWidth
-                  disabled={share.isPending}
-                  onPress={() => share.mutate(true)}
-                />
-              </>
-            )}
-          </View>
+          {exportAndShare}
         </Screen>
       </FormattingDock>
 
@@ -509,6 +442,114 @@ export default function PageScreen() {
         // can be saved for next time.
         saveableHtml={docHtml(blocks) || undefined}
       />
+    </>
+  );
+}
+
+/**
+ * Export and share, under the editor and under a report opened to be read.
+ */
+function ExportAndShare({
+  page,
+  title,
+  exporting,
+  exportError,
+  sharing,
+  onExport,
+  onShare,
+}: {
+  page: { share_token: string | null; revoked_at: string | null };
+  title: string;
+  exporting: boolean;
+  exportError: unknown;
+  sharing: boolean;
+  onExport: () => void;
+  onShare: (enable: boolean) => void;
+}) {
+  return (
+    <>
+      {/*
+          Export and sharing are about the document as it stands. A live link is
+          stated plainly: the page is on the open internet with no login in front
+          of it.
+        */}
+      <SectionHeader title="Export" />
+      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
+        <Button
+          label={exporting ? "Building the PDF" : "Export as PDF"}
+          icon={FileText}
+          variant="secondary"
+          fullWidth
+          disabled={exporting}
+          onPress={() => onExport()}
+        />
+        <Text variant="caption" tone="muted">
+          {/*
+              Includes the locked parts the phone cannot edit, which is the
+              point: the document a technician hands somebody on site is the
+              whole of it.
+            */}
+          Saved into this job's Documents, then opened. A phone has no downloads folder, so filing
+          it is what makes it findable later.
+        </Text>
+        {exportError ? (
+          <Text variant="caption" tone="destructive">
+            {exportError instanceof Error
+              ? readableErrorMessage(exportError, "Could not export this page as a PDF.")
+              : "Could not export this document."}
+          </Text>
+        ) : null}
+      </View>
+
+      <SectionHeader title="Share" />
+      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
+        {isShareLive(page.share_token, page.revoked_at) ? (
+          <>
+            <Badge label="Link is live" tone="warning" icon={Link2} variant="soft" />
+            <Text variant="caption" tone="muted">
+              Anyone holding the link can read this document without signing in.
+            </Text>
+            <ButtonRow>
+              <Button
+                label="Send the link"
+                icon={Link2}
+                variant="secondary"
+                size="sm"
+                onPress={() => {
+                  const url = publicUrl("pages", page.share_token);
+                  if (url) void openShareSheet(url, title);
+                }}
+              />
+              <Button
+                label="Stop sharing"
+                variant="secondary"
+                size="sm"
+                disabled={sharing}
+                onPress={() => onShare(false)}
+              />
+            </ButtonRow>
+          </>
+        ) : (
+          <>
+            <Text variant="caption" tone="muted">
+              {/*
+                  Said before the tap. The same token comes back if sharing is
+                  turned on again later, which is why stopping is safe but is
+                  not the same as never having shared.
+                */}
+              Creating a link puts this document on the open internet for anyone holding it.
+            </Text>
+            <Button
+              label={sharing ? "Creating" : "Share a link"}
+              icon={Link2}
+              variant="secondary"
+              fullWidth
+              disabled={sharing}
+              onPress={() => onShare(true)}
+            />
+          </>
+        )}
+      </View>
     </>
   );
 }

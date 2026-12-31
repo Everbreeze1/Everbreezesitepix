@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseDoc, rawImages, isTextBlock } from "../apps/mobile/src/api/rich-doc";
+import { photoEvidenceHtml } from "../apps/api/src/domains/projects/page-generate";
+import {
+  isTextBlock,
+  opensToRead,
+  parseDoc,
+  rawFigures,
+  rawImages,
+} from "../apps/mobile/src/api/rich-doc";
 
 /* Aj, 2026-12-25, after trying build 9 on an iPhone. */
 
@@ -29,9 +36,44 @@ describe("a daily log opens to be read", () => {
 
   it("shows the reader first, with Edit to change it", () => {
     const page = read("apps/mobile/app/(app)/page/[pageId].tsx");
-    expect(page).toContain('page.source_template === "daily_log" && !editing');
+    expect(opensToRead("daily_log", "")).toBe(true);
+    expect(page).toContain("if (readsFirst && !editing) {");
     expect(page).toContain("<DocReader");
     expect(page).toContain('label="Edit"');
+  });
+});
+
+/* Aj, 2026-12-31: "the report gets generated, but I don't see any pictures". */
+describe("a generated report opens with its photos", () => {
+  const photos = [
+    { id: A, caption: "Failed insulation", takenAt: "2026-12-31T12:00:00Z" },
+    { id: B, caption: "Blower fan", takenAt: "2026-12-31T12:00:00Z" },
+  ];
+
+  it("reads every photo with its own caption, at any photos per page", () => {
+    for (const perPage of [1, 2, 3, 4] as const) {
+      const figures = parseDoc(photoEvidenceHtml(photos, perPage)).flatMap((block) =>
+        isTextBlock(block) ? [] : rawFigures(block.html).figures,
+      );
+      expect(figures.map((f) => f.photoId)).toEqual([A, B]);
+      expect(figures[0].caption).toContain("Failed insulation");
+      expect(figures[0].caption).not.toContain("Blower fan");
+      expect(figures[1].caption).toContain("Blower fan");
+    }
+  });
+
+  it("opens to read only when there is a photo to show", () => {
+    expect(opensToRead("report", photoEvidenceHtml(photos, 2))).toBe(true);
+    expect(opensToRead("report", "<h2>Summary</h2><p>Words</p>")).toBe(false);
+    expect(opensToRead(null, photoEvidenceHtml(photos, 2))).toBe(false);
+  });
+
+  it("leaves out empty template slots and keeps words above the photos", () => {
+    const slot = '<img src="data:image/svg+xml;utf8,x">';
+    expect(rawFigures(`<p>Before ${slot}</p><p><img data-photo-id="${A}" src=""></p>`)).toEqual({
+      lead: "Before",
+      figures: [{ photoId: A, src: null, caption: "" }],
+    });
   });
 });
 
