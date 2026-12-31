@@ -632,6 +632,13 @@ export default function TeamScreen() {
   );
 }
 
+/**
+ * The action sheet closes before an action runs, and iOS will not present the
+ * share screen or an alert over a sheet that is still sliding away. Without
+ * the wait, "Share or copy the invite link" did nothing on an iPhone.
+ */
+const afterSheet = (run: () => void) => setTimeout(run, 350);
+
 /** One pending invitation, with the two things anybody does to one. */
 function InviteRow({
   invite,
@@ -659,18 +666,25 @@ function InviteRow({
    */
   const shareLink = () => {
     if (!link) return;
-    void Share.share({ message: link, url: link }).catch(() => {});
+    afterSheet(() => {
+      // The link once: iOS joins `message` and `url` into one text.
+      void Share.share({ message: link }).catch(() =>
+        Alert.alert("Could not open sharing", "Try again, or send the invite email again."),
+      );
+    });
   };
 
   // Cancelling cannot be undone: the link in their inbox stops working.
   const confirmRevoke = () =>
-    Alert.alert(
-      "Cancel this invite?",
-      `The link sent to ${invite.email} stops working. You can invite them again later.`,
-      [
-        { text: "Keep it", style: "cancel" },
-        { text: "Cancel invite", style: "destructive", onPress: onRevoke },
-      ],
+    afterSheet(() =>
+      Alert.alert(
+        "Cancel this invite?",
+        `The link sent to ${invite.email} stops working. You can invite them again later.`,
+        [
+          { text: "Keep it", style: "cancel" },
+          { text: "Cancel invite", style: "destructive", onPress: onRevoke },
+        ],
+      ),
     );
 
   return (

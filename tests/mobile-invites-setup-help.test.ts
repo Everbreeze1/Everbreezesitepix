@@ -183,6 +183,8 @@ describe("the Team screen", () => {
   it("shares a pending invite's link, and asks before cancelling one", () => {
     expect(team).toContain("teamInviteLink(invite.token, webAppUrl)");
     expect(team).toContain("Share.share");
+    // iOS drops a share screen presented while the action sheet is still closing.
+    expect(team).toMatch(/const shareLink = [\s\S]*?afterSheet\([\s\S]*?Share\.share/);
     expect(team).toMatch(/Alert\.alert\(\s*"Cancel this invite\?"/);
     expect(team).toContain("onPress: confirmRevoke");
   });
