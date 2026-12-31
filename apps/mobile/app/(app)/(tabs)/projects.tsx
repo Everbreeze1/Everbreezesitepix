@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import { CalendarClock, FolderPlus, Plus, Search } from "@/ui/icons";
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
-import { PROJECT_STATUS_LABELS, projectDisplayName } from "@everlumen/shared";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { formatCalendarDate, PROJECT_STATUS_LABELS, projectDisplayName } from "@everlumen/shared";
 import { formatAddress, listProjects } from "@/api/projects";
 import { listProjectBoards } from "@/api/pipelines";
 import type { PipelineStage } from "@/api/pipeline-view";
@@ -34,11 +34,17 @@ import {
   ActiveFilterChips,
   ProjectFilterSheet,
   type ArchiveMode,
+  type FilterPane,
 } from "@/components/ProjectFilterSheet";
-import { ProjectFilterPills, type ProjectFilterOption } from "@/components/ProjectStatusPill";
+import {
+  DateFilterPill,
+  ProjectFilterPills,
+  type ProjectFilterOption,
+} from "@/components/ProjectStatusPill";
 import { HIT_TARGET, spacing, useLayout, useTheme } from "@/theme";
 import { EmptyState, ErrorState, IconButton, PageHeader, SearchField, SkeletonList } from "@/ui";
 import { useTabBack } from "@/lib/navigation";
+import { useRefreshProjectsOnFocus } from "@/lib/use-refresh-projects";
 
 /*
  * "archived" is not a status, it is the `archived` flag. It sits in the same
@@ -63,6 +69,14 @@ export default function ProjectsScreen() {
    */
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterSheet, setFilterSheet] = useState(false);
+  // Which pane the sheet opens on: the Date pill goes straight to its own.
+  const [filterPane, setFilterPane] = useState<FilterPane>("views");
+  const openFilters = (pane: FilterPane) => {
+    setFilterPane(pane);
+    setFilterSheet(true);
+  };
+  // Only a pull shows the spinner; the quiet refresh on return does not.
+  const [pulling, setPulling] = useState(false);
   /*
    * The web's Filters popover refinements (Views, Stage, Tags, Labels, People,
    * Date), composed with the status row above rather than replacing it.
@@ -72,30 +86,37 @@ export default function ProjectsScreen() {
   const archiveMode: ArchiveMode =
     status === "archived" ? "only" : filters.includeArchived ? "include" : "hide";
 
-  const { data, isLoading, isRefetching, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["projects"],
     queryFn: listProjects,
   });
+
+  useRefreshProjectsOnFocus();
 
   const all = useMemo(() => data ?? [], [data]);
 
   /*
    * Crews for the whole list in one round trip, keyed on the ids so a rename or
-   * a status change does not refetch every card's avatars.
+   * a status change does not refetch every card's avatars. Sorted, because the
+   * list reorders whenever a job is worked on and that is not a new set.
    */
-  const projectIds = useMemo(() => all.map((project) => project.id), [all]);
+  const projectIds = useMemo(() => all.map((project) => project.id).sort(), [all]);
+  const newestActivity = all[0]?.last_activity_at ?? null;
   const crews = useProjectCrews(projectIds);
 
   /*
    * Photos for every card in one read (plus one signing batch), keyed on the
    * ids like the crews. Separate from the list query so the cards draw the
    * moment the jobs arrive and the strips fill in behind them; a failure here
-   * leaves the strips saying so and the jobs still reachable.
+   * leaves the strips saying so and the jobs still reachable. The newest
+   * activity is in the key so a fresh photo reaches its card; the old strips
+   * stay up while it loads.
    */
   const extrasQuery = useQuery({
-    queryKey: ["project-card-extras", projectIds.join(",")],
+    queryKey: ["project-card-extras", projectIds.join(","), newestActivity],
     queryFn: () => listProjectCardExtras(projectIds),
     enabled: projectIds.length > 0,
+    placeholderData: keepPreviousData,
     // Signed URLs last an hour; refetching well inside that keeps them live.
     staleTime: 10 * 60 * 1000,
   });
@@ -118,7 +139,7 @@ export default function ProjectsScreen() {
   const { colorOf, rows: labelRows } = useLabelCatalog();
 
   /*
-   * Dates, creators, stages, tags and photo contributors: read only once the
+   * Creators, stages, tags and photo contributors: read only once the
    * sheet is open or a refinement needs them, so the everyday list pays nothing.
    */
   const factsQuery = useQuery({
@@ -163,6 +184,7 @@ export default function ProjectsScreen() {
     stage: (id) => stages[id]?.name ?? "Stage",
     tag: (id) => facts?.tags.find((tag) => tag.id === id)?.name ?? "Tag",
     person: (id) => people.find((person) => person.id === id)?.name ?? "Teammate",
+    day: (value) => formatCalendarDate(value, { month: "short", day: "numeric", year: "numeric" }),
   });
 
   /* One column on a phone, a grid of cards on a tablet. */
@@ -196,8 +218,14 @@ export default function ProjectsScreen() {
     return out;
   }, [all]);
 
+  /*
+   * Most recent to oldest, the order `listProjects` returns, with nothing
+   * pinned above it. Starred jobs used to jump the queue, which put a job
+   * untouched for months over today's (Aj, 2026-12-31). They keep their star,
+   * and Filters has "Starred only".
+   */
   const projects = useMemo(() => {
-    const matched = all.filter((project) => {
+    return all.filter((project) => {
       if (status === "archived") {
         if (!project.archived) return false;
       } else {
@@ -216,14 +244,6 @@ export default function ProjectsScreen() {
       };
       return projectSearchRank(searchable, search) !== null;
     });
-
-    /*
-     * Starred first, then the existing order (most recently updated).
-     * A star that does not move the row up the list is decoration: the whole
-     * point is that the two or three jobs someone is actually on stay reachable
-     * without scrolling past the ones they are not.
-     */
-    return [...matched].sort((a, b) => Number(Boolean(b.starred)) - Number(Boolean(a.starred)));
   }, [all, search, status, filters, facts, tagNames]);
 
   const statusOptions: ProjectFilterOption<StatusFilter>[] = [
@@ -276,7 +296,7 @@ export default function ProjectsScreen() {
                 accessibilityLabel={
                   filterCount > 0 ? `Filter projects, ${filterCount} on` : "Filter projects"
                 }
-                onPress={() => setFilterSheet(true)}
+                onPress={() => openFilters("views")}
                 style={({ pressed }) => [styles.glyphButton, { opacity: pressed ? 0.7 : 1 }]}
               >
                 <FilterGlyph
@@ -303,6 +323,12 @@ export default function ProjectsScreen() {
             value={status}
             onChange={setStatus}
             label="Filter by status"
+            leading={
+              <DateFilterPill
+                active={Boolean(filters.from || filters.to)}
+                onPress={() => openFilters("date")}
+              />
+            }
           />
           <ActiveFilterChips
             chips={chips}
@@ -339,8 +365,11 @@ export default function ProjectsScreen() {
           }}
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={() => void refetch()}
+              refreshing={pulling}
+              onRefresh={() => {
+                setPulling(true);
+                void refetch().finally(() => setPulling(false));
+              }}
               tintColor={theme.colors.mutedForeground}
               colors={[theme.colors.primary]}
             />
@@ -412,6 +441,7 @@ export default function ProjectsScreen() {
 
       <ProjectFilterSheet
         visible={filterSheet}
+        initialPane={filterPane}
         value={filters}
         archiveMode={archiveMode}
         facts={facts}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { parseCalendarDay, presetRange } from "@/api/gallery-filters";
+import { presetRange } from "@/api/gallery-filters";
 import type { ProjectBoard } from "@/api/pipeline-view";
 import type { ProjectFilterFacts } from "@/api/project-filters";
 import {
@@ -10,13 +10,14 @@ import {
   toggleValue,
   type ProjectFilters,
 } from "@/api/project-filters-view";
+import { DueDateField } from "@/components/DueDateField";
 import { radius, spacing, useTheme } from "@/theme";
 import { Archive, Bookmark, Calendar, Eye, Kanban, Star, Tag, Users, X } from "@/ui/icons";
-import { Button, Chip, ChipGroup, Field, Icon, Sheet, Text } from "@/ui";
+import { Button, Chip, ChipGroup, Icon, Sheet, Text } from "@/ui";
 
 export type ArchiveMode = "hide" | "include" | "only";
 
-type Pane = "views" | "stage" | "tags" | "labels" | "people" | "date";
+export type FilterPane = "views" | "stage" | "tags" | "labels" | "people" | "date";
 
 /**
  * The Projects filter sheet: the web's Filters popover and its six panes
@@ -29,6 +30,7 @@ type Pane = "views" | "stage" | "tags" | "labels" | "people" | "date";
  */
 export function ProjectFilterSheet({
   visible,
+  initialPane = "views",
   value,
   archiveMode,
   facts,
@@ -42,6 +44,8 @@ export function ProjectFilterSheet({
   onApply,
 }: {
   visible: boolean;
+  /** The pane each open starts on. */
+  initialPane?: FilterPane;
   value: ProjectFilters;
   archiveMode: ArchiveMode;
   facts: ProjectFilterFacts | undefined;
@@ -56,18 +60,15 @@ export function ProjectFilterSheet({
 }) {
   const [draft, setDraft] = useState<ProjectFilters>(value);
   const [archive, setArchive] = useState<ArchiveMode>(archiveMode);
-  const [pane, setPane] = useState<Pane>("views");
-  const [fromText, setFromText] = useState(value.from ?? "");
-  const [toText, setToText] = useState(value.to ?? "");
+  const [pane, setPane] = useState<FilterPane>(initialPane);
 
   // Every open starts from what is applied, not from an abandoned draft.
   useEffect(() => {
     if (!visible) return;
     setDraft(value);
     setArchive(archiveMode);
-    setFromText(value.from ?? "");
-    setToText(value.to ?? "");
-  }, [visible, value, archiveMode]);
+    setPane(initialPane);
+  }, [visible, initialPane, value, archiveMode]);
 
   const stageCounts = useMemo(() => {
     const out = new Map<string, number>();
@@ -78,22 +79,12 @@ export function ProjectFilterSheet({
     return out;
   }, [facts]);
 
-  const fromError = fromText.trim() && !parseCalendarDay(fromText) ? "Use YYYY-MM-DD" : undefined;
-  const toError = toText.trim() && !parseCalendarDay(toText) ? "Use YYYY-MM-DD" : undefined;
-  const reversed =
-    !fromError && !toError && fromText.trim() && toText.trim() && fromText.trim() > toText.trim()
-      ? "The start is after the end"
-      : undefined;
+  const reversed = Boolean(draft.from && draft.to && draft.from > draft.to);
 
-  const applied: ProjectFilters = {
-    ...draft,
-    includeArchived: archive === "include",
-    from: parseCalendarDay(fromText) ? fromText.trim() : null,
-    to: parseCalendarDay(toText) ? toText.trim() : null,
-  };
+  const applied: ProjectFilters = { ...draft, includeArchived: archive === "include" };
   const count = activeProjectFilterCount(applied) + (archive === "hide" ? 0 : 1);
 
-  const paneCount: Record<Pane, number> = {
+  const paneCount: Record<FilterPane, number> = {
     views: (draft.starredOnly ? 1 : 0) + (archive === "hide" ? 0 : 1),
     stage: draft.stageIds.length,
     tags: draft.tagIds.length,
@@ -101,14 +92,18 @@ export function ProjectFilterSheet({
     people: draft.people.length,
     date: applied.from || applied.to ? 1 : 0,
   };
-  const panes: { id: Pane; label: string; icon: typeof Eye; count?: number }[] = [
+  const panes: { id: FilterPane; label: string; icon: typeof Eye; count?: number }[] = [
     { id: "views", label: "Views", icon: Eye },
     { id: "stage", label: "Stage", icon: Kanban },
     { id: "tags", label: "Tags", icon: Tag },
     { id: "labels", label: "Labels", icon: Bookmark },
     { id: "people", label: "People", icon: Users },
     { id: "date", label: "Date", icon: Calendar },
-  ].map((p) => ({ ...p, id: p.id as Pane, count: paneCount[p.id as Pane] || undefined }));
+  ].map((p) => ({
+    ...p,
+    id: p.id as FilterPane,
+    count: paneCount[p.id as FilterPane] || undefined,
+  }));
 
   const loadingNote =
     factsLoading && !facts ? (
@@ -122,7 +117,9 @@ export function ProjectFilterSheet({
       visible={visible}
       onClose={onClose}
       title="Filter projects"
-      subtitle={count === 0 ? "Showing every live project" : `${count} filter${count === 1 ? "" : "s"} on`}
+      subtitle={
+        count === 0 ? "Showing every live project" : `${count} filter${count === 1 ? "" : "s"} on`
+      }
       footer={
         <View style={{ flexDirection: "row", gap: spacing.sm }}>
           <Button
@@ -132,14 +129,12 @@ export function ProjectFilterSheet({
             onPress={() => {
               setDraft(EMPTY_PROJECT_FILTERS);
               setArchive("hide");
-              setFromText("");
-              setToText("");
             }}
             style={{ flex: 1 }}
           />
           <Button
             label="Apply"
-            disabled={Boolean(fromError || toError || reversed)}
+            disabled={reversed}
             onPress={() => {
               onApply(applied, archive);
               onClose();
@@ -228,7 +223,9 @@ export function ProjectFilterSheet({
               label="Not in a pipeline"
               count={stageCounts.get(NO_STAGE) ?? 0}
               selected={draft.stageIds.includes(NO_STAGE)}
-              onPress={() => setDraft({ ...draft, stageIds: toggleValue(draft.stageIds, NO_STAGE) })}
+              onPress={() =>
+                setDraft({ ...draft, stageIds: toggleValue(draft.stageIds, NO_STAGE) })
+              }
             />
           </View>
         </>
@@ -283,7 +280,9 @@ export function ProjectFilterSheet({
                 key={label.name}
                 label={label.name}
                 selected={draft.labels.includes(label.name)}
-                onPress={() => setDraft({ ...draft, labels: toggleValue(draft.labels, label.name) })}
+                onPress={() =>
+                  setDraft({ ...draft, labels: toggleValue(draft.labels, label.name) })
+                }
               />
             ))}
           </View>
@@ -316,8 +315,8 @@ export function ProjectFilterSheet({
       {pane === "date" ? (
         <>
           <Text variant="caption" tone="muted">
-            Start is when a project was created. End is when it was completed, or its last
-            activity while it is still open.
+            Jobs last worked on in this range: the newest photo or edit, the same time shown on each
+            card.
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
             {(
@@ -326,36 +325,37 @@ export function ProjectFilterSheet({
                 { id: "7d", label: "Last 7 days" },
                 { id: "30d", label: "Last 30 days" },
               ] as const
-            ).map((preset) => (
-              <Chip
-                key={preset.id}
-                label={preset.label}
-                onPress={() => {
-                  const range = presetRange(preset.id);
-                  setFromText(range.from);
-                  setToText(range.to);
-                }}
-              />
-            ))}
+            ).map((preset) => {
+              const range = presetRange(preset.id);
+              return (
+                <Chip
+                  key={preset.id}
+                  label={preset.label}
+                  selected={draft.from === range.from && draft.to === range.to}
+                  onPress={() => setDraft({ ...draft, ...range })}
+                />
+              );
+            })}
           </View>
-          <Field
-            label="Start (created)"
-            value={fromText}
-            onChangeText={setFromText}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
-            error={fromError}
+          <DueDateField
+            key={`from-${visible}`}
+            label="From"
+            quickPicks={false}
+            value={draft.from}
+            onChange={(from) => setDraft({ ...draft, from })}
           />
-          <Field
-            label="End (completed)"
-            value={toText}
-            onChangeText={setToText}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
-            error={toError ?? reversed}
+          <DueDateField
+            key={`to-${visible}`}
+            label="To"
+            quickPicks={false}
+            value={draft.to}
+            onChange={(to) => setDraft({ ...draft, to })}
           />
+          {reversed ? (
+            <Text variant="caption" tone="destructive">
+              The From date is after the To date.
+            </Text>
+          ) : null}
         </>
       ) : null}
     </Sheet>

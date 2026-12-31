@@ -15,9 +15,10 @@
  * Labels follow the switch (any or all), and People match anyone who
  * contributed photos to the job or created it, as on the web.
  *
- * The date range reads the web's way too: Start is when the project was
- * created, End is when it was completed, falling back to its last activity
- * while it is still open.
+ * The date range is the one place this leaves the web, which reads Start as
+ * created and End as completed. Here it is the job's last activity, the time on
+ * its card and the order of the list: under the web's rule "Last 7 days" hid a
+ * job photographed today because it was created last month.
  */
 
 /** The stage filter's stand-in for "not in a pipeline". */
@@ -53,9 +54,6 @@ export const EMPTY_PROJECT_FILTERS: ProjectFilters = {
 
 /** What the filters read about one project beyond the list row itself. */
 export type ProjectFacts = {
-  created_at?: string | null;
-  completed_at?: string | null;
-  updated_at?: string | null;
   created_by?: string | null;
   pipeline_stage_id?: string | null;
   tagIds: string[];
@@ -67,6 +65,7 @@ type FilterableProject = {
   starred?: boolean | null;
   labels?: string[] | null;
   updated_at?: string | null;
+  last_activity_at?: string | null;
 };
 
 /** Add or remove one value from a list, keeping order stable. */
@@ -116,6 +115,16 @@ export function matchesProjectFilters(
     if (!ok) return false;
   }
 
+  const from = dayStart(filters.from);
+  const to = dayStart(filters.to);
+  if (from !== null || to !== null) {
+    const at = Date.parse(project.last_activity_at ?? project.updated_at ?? "");
+    if (Number.isNaN(at)) return false;
+    if (from !== null && at < from) return false;
+    // Inclusive of the whole end day, through a clock change.
+    if (to !== null && at >= new Date(to).setHours(24, 0, 0, 0)) return false;
+  }
+
   if (!facts) return true;
 
   if (filters.stageIds.length > 0) {
@@ -133,31 +142,12 @@ export function matchesProjectFilters(
     if (!filters.people.some((id) => people.has(id))) return false;
   }
 
-  const from = dayStart(filters.from);
-  if (from !== null) {
-    const created = facts.created_at ? new Date(facts.created_at).getTime() : NaN;
-    if (!(created >= from)) return false;
-  }
-  const to = dayStart(filters.to);
-  if (to !== null) {
-    // Inclusive of the whole end day.
-    const until = to + 86_399_000;
-    const endAt = facts.completed_at ?? facts.updated_at ?? project.updated_at ?? null;
-    const end = endAt ? new Date(endAt).getTime() : NaN;
-    if (!(end <= until)) return false;
-  }
-
   return true;
 }
 
 /** Whether any refinement needs the facts read at all. */
 export function needsProjectFacts(filters: ProjectFilters): boolean {
-  return (
-    filters.stageIds.length > 0 ||
-    filters.tagIds.length > 0 ||
-    filters.people.length > 0 ||
-    Boolean(filters.from || filters.to)
-  );
+  return filters.stageIds.length > 0 || filters.tagIds.length > 0 || filters.people.length > 0;
 }
 
 export type ProjectFilterChip = { key: string; label: string };
@@ -173,6 +163,8 @@ export function projectFilterChips(
     stage: (id: string) => string;
     tag: (id: string) => string;
     person: (id: string) => string;
+    /** How a "YYYY-MM-DD" reads on the date chip. */
+    day: (value: string) => string;
   },
 ): ProjectFilterChip[] {
   const chips: ProjectFilterChip[] = [];
@@ -190,12 +182,19 @@ export function projectFilterChips(
     chips.push({ key: `person:${id}`, label: `By ${names.person(id)}` });
   }
   if (filters.from || filters.to) {
-    chips.push({ key: "date", label: dateRangeChip(filters.from, filters.to) });
+    chips.push({
+      key: "date",
+      label: dateRangeChip(
+        filters.from && names.day(filters.from),
+        filters.to && names.day(filters.to),
+      ),
+    });
   }
   return chips;
 }
 
 function dateRangeChip(from: string | null, to: string | null): string {
+  if (from && from === to) return from;
   if (from && to) return `${from} to ${to}`;
   if (from) return `From ${from}`;
   return `Until ${to}`;
@@ -209,7 +208,8 @@ export function withoutProjectFilterChip(filters: ProjectFilters, key: string): 
   const at = key.indexOf(":");
   const kind = key.slice(0, at);
   const value = key.slice(at + 1);
-  if (kind === "stage") return { ...filters, stageIds: filters.stageIds.filter((v) => v !== value) };
+  if (kind === "stage")
+    return { ...filters, stageIds: filters.stageIds.filter((v) => v !== value) };
   if (kind === "tag") return { ...filters, tagIds: filters.tagIds.filter((v) => v !== value) };
   if (kind === "label") return { ...filters, labels: filters.labels.filter((v) => v !== value) };
   if (kind === "person") return { ...filters, people: filters.people.filter((v) => v !== value) };

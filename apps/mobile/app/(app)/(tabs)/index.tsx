@@ -37,6 +37,7 @@ import { MenuButton } from "@/components/AppMenu";
 import { BrandMark } from "@/components/BrandMark";
 import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { QueueBanner } from "@/components/QueueBanner";
+import { useRefreshProjectsOnFocus } from "@/lib/use-refresh-projects";
 import { queueTitle } from "@/offline/queue-words";
 import { useAuth } from "@/lib/auth";
 import { FIELD_APP } from "@/lib/field-app";
@@ -156,6 +157,8 @@ export default function HomeScreen() {
     staleTime: 60_000,
   });
 
+  useRefreshProjectsOnFocus();
+
   const capturesQuery = useQuery({
     queryKey: ["recent-capture-times"],
     queryFn: listRecentCaptureTimes,
@@ -215,9 +218,10 @@ export default function HomeScreen() {
 
   /*
    * Recently touched open jobs. `listProjects` already comes back
-   * newest-updated first, so this is the few jobs somebody was actually on,
-   * which is what "jump back in" means on a phone. Completed jobs are left out:
-   * nobody goes back to a finished site from the home screen.
+   * most recent activity first, the order the Projects tab lists, so this is the
+   * few jobs somebody was actually on, which is what "jump back in" means on a
+   * phone. Completed jobs are left out: nobody goes back to a finished site from
+   * the home screen.
    */
   const recent = useMemo(
     () =>
@@ -284,7 +288,6 @@ export default function HomeScreen() {
 
   const refreshing =
     tasksQuery.isRefetching ||
-    projectsQuery.isRefetching ||
     capturesQuery.isRefetching ||
     recentPhotosQuery.isRefetching ||
     healthQuery.isRefetching ||
@@ -866,8 +869,7 @@ function HeroAction({
  * The mockup's second line is "city · job type". Projects have no type column,
  * so the second half is the client, which is the other thing a crew knows a job
  * by. The third line is the web's "On site now" detail: how many photos the job
- * has and when the last one was taken, falling back to when the job was last
- * touched while the counts load or when it has no photos.
+ * has and its last activity, the same time its card on the Projects tab shows.
  */
 function JobCard({
   project,
@@ -884,7 +886,7 @@ function JobCard({
   const subtitle = [place, project.client_name].filter(Boolean).join(" · ");
   const status = isProjectStatus(project.status) ? PROJECT_STATUS_LABELS[project.status] : null;
   const tone = isProjectStatus(project.status) ? STATUS_TONE[project.status] : "neutral";
-  const when = relativeTime(stats?.lastPhotoAt ?? project.updated_at);
+  const when = relativeTime(project.last_activity_at ?? project.updated_at);
   const activity = stats
     ? [photoCountLabel(stats.photoCount), when].filter(Boolean).join(" · ")
     : when;

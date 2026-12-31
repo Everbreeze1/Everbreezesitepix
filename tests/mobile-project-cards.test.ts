@@ -9,6 +9,7 @@ import {
   photoCountLabel,
   STRIP_SIZE,
   stripOverflow,
+  withLastActivity,
 } from "../apps/mobile/src/api/project-cards-view";
 
 /*
@@ -40,6 +41,24 @@ describe("project cards", () => {
     expect(lastActivityAt(edit, photo)).toBe(photo);
     expect(lastActivityAt(photo, edit)).toBe(photo);
     expect(lastActivityAt(edit, null)).toBe(edit);
+  });
+
+  it("orders jobs by last edit or newest photo, whichever is later", () => {
+    const rows = withLastActivity([
+      { id: "edited", updated_at: "2026-09-10T10:00:00Z", latest_photo: [] },
+      { id: "old", updated_at: "2026-09-01T10:00:00Z", latest_photo: null },
+      {
+        id: "photographed",
+        updated_at: "2026-08-01T10:00:00Z",
+        latest_photo: [{ created_at: "2026-09-20T10:00:00+00:00" }],
+      },
+    ]);
+    expect(rows.map((row) => row.id)).toEqual(["photographed", "edited", "old"]);
+    expect(rows[0]).toEqual({
+      id: "photographed",
+      updated_at: "2026-08-01T10:00:00Z",
+      last_activity_at: "2026-09-20T10:00:00+00:00",
+    });
   });
 
   it("is one column on a phone and a grid on a tablet", () => {

@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 import type { ProjectFacts } from "./project-filters-view";
 
 /**
- * What the Projects filters read beyond the list row: dates, creator, stage,
+ * What the Projects filters read beyond the list row: creator, stage,
  * tags and recent photo contributors.
  *
  * The same tables the web's projects page reads for its Filters popover
@@ -25,21 +25,15 @@ const IN_CHUNK = 150;
 
 type FactRow = {
   id: string;
-  created_at?: string | null;
-  completed_at?: string | null;
-  updated_at?: string | null;
   created_by?: string | null;
   pipeline_stage_id?: string | null;
 };
 
 async function readProjects(): Promise<FactRow[]> {
-  const base = "id, created_at, updated_at, created_by, pipeline_stage_id";
-  const read = (columns: string) =>
-    supabase.from("projects").select(columns).is("deleted_at", null);
-  let { data, error } = await read(`${base}, completed_at`);
-  // An older database has no completed_at; the date filter then falls back to
-  // last activity, which is what the web does for an open job anyway.
-  if (error && /completed_at/.test(error.message)) ({ data, error } = await read(base));
+  const { data, error } = await supabase
+    .from("projects")
+    .select("id, created_by, pipeline_stage_id")
+    .is("deleted_at", null);
   if (error) throw new Error(error.message);
   return (data as unknown as FactRow[]) ?? [];
 }
@@ -89,9 +83,6 @@ export async function listProjectFilterFacts(): Promise<ProjectFilterFacts> {
   const byProject: Record<string, ProjectFacts> = {};
   for (const row of projects) {
     byProject[row.id] = {
-      created_at: row.created_at ?? null,
-      completed_at: row.completed_at ?? null,
-      updated_at: row.updated_at ?? null,
       created_by: row.created_by ?? null,
       pipeline_stage_id: row.pipeline_stage_id ?? null,
       tagIds: tagsByProject[row.id] ?? [],

@@ -23,7 +23,7 @@ function isOpen(row: CaptureCandidate): boolean {
 /**
  * The job the camera button opens straight into, or null when there is none.
  *
- * `rows` arrive last-worked-on first (`listProjects` orders by `updated_at`).
+ * `rows` arrive last-worked-on first (`listProjects` orders by last activity).
  * The nearest open job wins when the phone is standing within
  * `NEAR_JOB_METRES` of it; otherwise the most recently worked on open job; and
  * only when every job is closed, the most recent of those. A crew member in a

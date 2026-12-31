@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { isProjectStatus, PROJECT_STATUS_LABELS } from "@everlumen/shared";
 import { radius, spacing, useTheme, type Theme } from "@/theme";
-import { Text } from "@/ui";
+import { Icon, Text } from "@/ui";
+import { Calendar } from "@/ui/icons";
 
 /**
  * A project's status, as the list card and the project hero draw it.
@@ -66,11 +68,14 @@ export function ProjectFilterPills<T extends string>({
   value,
   onChange,
   label,
+  leading,
 }: {
   options: ProjectFilterOption<T>[];
   value: T;
   onChange: (next: T) => void;
   label: string;
+  /** Drawn before the first pill and scrolling with the row. */
+  leading?: ReactNode;
 }) {
   const theme = useTheme();
   return (
@@ -80,6 +85,7 @@ export function ProjectFilterPills<T extends string>({
       accessibilityLabel={label}
       contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}
     >
+      {leading}
       {options.map((option) => {
         const selected = option.id === value;
         const tint =
@@ -115,6 +121,40 @@ export function ProjectFilterPills<T extends string>({
         );
       })}
     </ScrollView>
+  );
+}
+
+/**
+ * The way into the date filter, first in the pill row so it is on screen
+ * without scrolling. It opens the filter sheet on Date; the range picked shows
+ * as a chip below the row, like every other refinement.
+ */
+export function DateFilterPill({ active, onPress }: { active: boolean; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={active ? "Change the date filter" : "Filter by date"}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        height: 38,
+        paddingHorizontal: spacing.md,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        borderColor: active ? theme.colors.primary : theme.colors.border,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.xs,
+        backgroundColor: active ? theme.colors.accent : theme.colors.card,
+        opacity: pressed ? 0.75 : 1,
+      })}
+    >
+      <Icon icon={Calendar} size="sm" tone={active ? "primary" : "default"} />
+      <Text variant="caption" style={{ fontWeight: "700" }} numberOfLines={1}>
+        Date
+      </Text>
+    </Pressable>
   );
 }
 
