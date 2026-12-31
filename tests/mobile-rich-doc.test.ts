@@ -474,6 +474,14 @@ describe("the screens use it", () => {
     }
   });
 
+  it("has a Save button that says Saved only once the write has landed", () => {
+    const screen = read("apps/mobile/app/(app)/page/[pageId].tsx");
+    expect(screen).toContain('label={savedByHand ? "Saved" : askedToSave ? "Saving" : "Save"}');
+    expect(screen).toContain("const savedByHand = askedToSave && !dirty && !save.isPending;");
+    // Beside the menu, not instead of it.
+    expect(screen).toMatch(/headerRight: withMenu\(\(\) => \(\s*<Button\s+label=\{savedByHand/);
+  });
+
   it("saves a document by itself, and never blanks one that is being written", () => {
     const screen = read("apps/mobile/app/(app)/page/[pageId].tsx");
     expect(screen).toContain("AUTOSAVE_MS");

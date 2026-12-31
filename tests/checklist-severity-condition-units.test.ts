@@ -151,7 +151,7 @@ describe("wiring", () => {
   });
 
   it("lets the main Checklists page choose the answer type, unit and photo switch", () => {
-    // The sidebar's Checklists page uses its own editor, which once saved every
+    // The Templates page's Checklists tab uses its own editor, which once saved every
     // item as a plain checkbox, so none of the answer types were reachable there.
     const src = read("apps/web/src/features/settings/components/ChecklistLibraryContent.tsx");
     expect(src).toMatch(/TYPE_ORDER\.map/);

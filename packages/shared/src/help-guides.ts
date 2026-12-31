@@ -239,7 +239,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         title: "Create a reusable checklist template",
         summary: "Save a checklist so the whole team can apply it to any project.",
         steps: [
-          "Open Templates in the sidebar, go to the Checklists tab, then click New template.",
+          "Open Templates in the sidebar, go to the Checklists tab, then click New checklist.",
           "Name the template and add its items.",
           "Give each item an answer type: Checkbox, Pass / Fail, Yes / No, Rating (1-5), Numeric, or Text / Notes.",
           "Mark the items the crew must answer as required, then save. The template is now offered on every project.",
@@ -404,7 +404,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         summary: "The whole job setup, bundled and reusable.",
         steps: [
           "A project template is a complete job setup in one bundle: the checklists the crew runs, the walkthrough shot lists it works to, the paperwork it produces, and the labels that file it.",
-          "The pieces themselves live in their own libraries, Checklists and Documents. A project template only points to them, so editing a checklist updates every project template that uses it.",
+          "The pieces themselves live on their own tabs beside it: Checklists, Documents and Reports. A project template only points to them, so editing a checklist updates every project template that uses it.",
           "Find them under Templates in the sidebar. They used to be called Blueprints.",
         ],
       },
