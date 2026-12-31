@@ -25,11 +25,13 @@ export type DeviceToken = {
 /**
  * Register, or re-register, this device.
  *
- * An upsert on `token` rather than an insert. Expo hands back the same token
- * across launches, so an insert would fail on the unique index every time after
- * the first, and a "check then insert" would race two launches against each
- * other. Re-registering also moves the row to the caller, which is the
- * handed-over-phone case the policy is written for.
+ * Expo hands back the same token across launches, so this has to update as well
+ * as insert, and it has to move the row when somebody else signs in on this
+ * phone. Moving it is `claim_push_token`: a plain upsert is refused by RLS while
+ * the row still belongs to the last person.
+ *
+ * The upsert stays as the fallback for a database without the function yet. It
+ * covers everyone except that handed-over phone.
  */
 export async function registerPushToken(args: {
   userId: string;
@@ -37,6 +39,15 @@ export async function registerPushToken(args: {
   platform: "ios" | "android";
   deviceName: string | null;
 }): Promise<void> {
+  const claimed = await (supabase as any).rpc("claim_push_token", {
+    p_token: args.token,
+    p_platform: args.platform,
+    p_device_name: args.deviceName,
+  });
+  if (!claimed.error) return;
+  // PGRST202: the API layer knows no such function.
+  if (claimed.error.code !== "PGRST202") throw new Error(claimed.error.message);
+
   const { error } = await (supabase as any).from("device_push_tokens").upsert(
     {
       user_id: args.userId,
