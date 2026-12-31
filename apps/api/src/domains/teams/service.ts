@@ -406,7 +406,8 @@ export async function getMyTeamService(ctx: AuthedContext) {
    * their previews and exports show what the client will see. Null for an owner
    * or admin, who uses their own.
    */
-  const ownerId = (membersRes.data ?? []).find((m: any) => m.role === "owner")?.user_id;
+  const memberRows = (membersRes.data as any[]) ?? [];
+  const ownerId = memberRows.find((m) => m.role === "owner")?.user_id;
   const companyDetails: CompanyDetails | null = usesOwnCompanyDetails((membership as any).role)
     ? null
     : pickCompanyDetails(((profilesResult.data as any[]) ?? []).find((p) => p.id === ownerId));
