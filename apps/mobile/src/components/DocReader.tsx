@@ -3,14 +3,16 @@ import { Linking, Pressable, Text as RNText, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { INTERNAL_NOTICE } from "@/api/daily-log-view";
 import { getPhotosByIds } from "@/api/photo-viewer";
-import { signPhotoUrls } from "@/api/photos";
+import { signPhotoUrls, type PhotoListItem } from "@/api/photos";
 import {
   isTextBlock,
+  rawFigures,
   rawImages,
   rawLabel,
   runsText,
   visibleText,
   type DocBlock,
+  type RawFigure,
   type Run,
 } from "@/api/rich-doc";
 import { DocTableCard } from "@/components/DocTableCard";
@@ -18,7 +20,7 @@ import { PhotoViewer } from "@/components/photo-viewer";
 import { parseDocTable } from "@/lib/doc-table";
 import { radius, spacing, useTheme } from "@/theme";
 import { Lock } from "@/ui/icons";
-import { Badge, PhotoThumb, Text } from "@/ui";
+import { Badge, Button, PhotoThumb, Text } from "@/ui";
 
 /**
  * A page as something to read: headings, notes and the real photos.
@@ -26,8 +28,8 @@ import { Badge, PhotoThumb, Text } from "@/ui";
  * `FormattedTextEditor` is for changing a page, and shows what it cannot edit
  * as a locked card. Opening a daily log landed there, so the photos the log is
  * about read "Kept exactly as it is. Change it on the web." (Aj, 2026-12-25).
- * Tapping a photo opens the same viewer as the project grid, and swiping goes
- * through the log's own photos in order.
+ * Generated reports read the same way (Aj, 2026-12-31). Tapping a photo opens the same viewer as the project grid, and swiping goes
+ * through the page's own photos in order.
  */
 export function DocReader({ blocks, projectId }: { blocks: DocBlock[]; projectId: string }) {
   const theme = useTheme();
@@ -94,35 +96,18 @@ export function DocReader({ blocks, projectId }: { blocks: DocBlock[]; projectId
           );
         }
 
-        const images = rawImages(block.html);
-        if (images.length > 0) {
+        const { lead, figures } = rawFigures(block.html);
+        if (figures.length > 0) {
           return (
-            <View
-              key={block.id}
-              style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}
-            >
-              {images.map((image, index) => {
-                const id = image.photoId;
-                const known = id ? photos.some((photo) => photo.id === id) : false;
-                return (
-                  <Pressable
-                    key={`${id ?? "image"}-${index}`}
-                    accessibilityRole="imagebutton"
-                    accessibilityLabel={`Photo ${index + 1} of ${images.length}`}
-                    disabled={!known}
-                    onPress={() => setOpenId(id)}
-                    // One photo fills the width; several sit two across.
-                    style={{ width: images.length === 1 ? "100%" : "48%" }}
-                  >
-                    <PhotoThumb
-                      uri={(id ? urls[id] : null) || image.src}
-                      aspectRatio={images.length === 1 ? 4 / 3 : 1}
-                      rounded={radius.lg}
-                      showLabel
-                    />
-                  </Pressable>
-                );
-              })}
+            <View key={block.id} style={{ gap: spacing.sm }}>
+              {lead ? <Text variant="body">{lead}</Text> : null}
+              <PhotoFigures
+                figures={figures}
+                photos={photos}
+                urls={urls}
+                loading={photosQuery.isLoading}
+                onOpen={setOpenId}
+              />
             </View>
           );
         }
@@ -179,6 +164,86 @@ export function DocReader({ blocks, projectId }: { blocks: DocBlock[]; projectId
         projectId={projectId}
         inProject
       />
+    </View>
+  );
+}
+
+/** Drawn at once: a whole-job report can hold 400, too many pictures for a phone. */
+const FIGURES_STEP = 30;
+
+/** Photos with the words written under each. One fills the width; several sit two across. */
+function PhotoFigures({
+  figures,
+  photos,
+  urls,
+  loading,
+  onOpen,
+}: {
+  figures: RawFigure[];
+  photos: PhotoListItem[];
+  urls: Record<string, string>;
+  loading: boolean;
+  onOpen: (id: string | null) => void;
+}) {
+  const theme = useTheme();
+  const [shown, setShown] = useState(FIGURES_STEP);
+  const single = figures.length === 1;
+  const left = figures.length - shown;
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        {figures.slice(0, shown).map((figure, index) => {
+          const id = figure.photoId;
+          const known = id ? photos.some((photo) => photo.id === id) : false;
+          const aspectRatio = single ? 4 / 3 : 1;
+          return (
+            <View
+              key={`${id ?? "image"}-${index}`}
+              style={{ width: single ? "100%" : "48%", gap: spacing.xs }}
+            >
+              <Pressable
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Photo ${index + 1} of ${figures.length}`}
+                disabled={!known}
+                onPress={() => onOpen(id)}
+              >
+                {loading && id ? (
+                  // Not the full-size original while the small copy is on its way.
+                  <View
+                    style={{
+                      width: "100%",
+                      aspectRatio,
+                      borderRadius: radius.lg,
+                      backgroundColor: theme.colors.secondary,
+                    }}
+                  />
+                ) : (
+                  <PhotoThumb
+                    uri={(id ? urls[id] : null) || figure.src}
+                    aspectRatio={aspectRatio}
+                    rounded={radius.lg}
+                    showLabel
+                  />
+                )}
+              </Pressable>
+              {figure.caption ? (
+                <Text variant="caption" tone="muted">
+                  {figure.caption}
+                </Text>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+      {left > 0 ? (
+        <Button
+          label={`Show ${Math.min(left, FIGURES_STEP)} more of ${figures.length} photos`}
+          variant="secondary"
+          size="sm"
+          onPress={() => setShown((n) => n + FIGURES_STEP)}
+        />
+      ) : null}
     </View>
   );
 }

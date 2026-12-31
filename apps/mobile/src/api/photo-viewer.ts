@@ -47,13 +47,17 @@ export async function getPhotoDetail(photoId: string): Promise<PhotoDetail | nul
 
 /** Several photos by id, in the order asked for. One that is gone is left out. */
 export async function getPhotosByIds(photoIds: string[]): Promise<PhotoListItem[]> {
-  if (photoIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("photos")
-    .select("id, caption, storage_path, thumb_path, image_url, tags, phase, taken_at, created_at")
-    .in("id", photoIds);
-  if (error) throw new Error(error.message);
-  const byId = new Map(((data as PhotoListItem[] | null) ?? []).map((row) => [row.id, row]));
+  const byId = new Map<string, PhotoListItem>();
+  // Chunked: PostgREST echoes `.in()` ids in a header that overflows near 400,
+  // and a whole-job report can hold that many.
+  for (let i = 0; i < photoIds.length; i += 200) {
+    const { data, error } = await supabase
+      .from("photos")
+      .select("id, caption, storage_path, thumb_path, image_url, tags, phase, taken_at, created_at")
+      .in("id", photoIds.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const row of (data as PhotoListItem[] | null) ?? []) byId.set(row.id, row);
+  }
   return photoIds.flatMap((id) => byId.get(id) ?? []);
 }
 

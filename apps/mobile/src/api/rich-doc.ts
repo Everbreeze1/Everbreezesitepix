@@ -1296,3 +1296,32 @@ export function rawImages(html: string): { photoId: string | null; src: string |
     return { photoId: attribute("data-photo-id"), src: attribute("src") };
   });
 }
+
+export type RawFigure = { photoId: string | null; src: string | null; caption: string };
+
+/**
+ * A raw block's pictures, each with the words written under it, and any words
+ * above the first. A generated report files every photo in a card with its
+ * caption beneath (page-generate.ts), so the text up to the next picture is
+ * that photo's own. Empty template slots ("click to add") are not pictures.
+ */
+export function rawFigures(html: string): { lead: string; figures: RawFigure[] } {
+  const parts = html.split(/(<img\b[^>]*>)/i);
+  const figures: RawFigure[] = [];
+  for (let i = 1; i < parts.length; i += 2) {
+    const [image] = rawImages(parts[i]);
+    if (!image || (!image.photoId && /^data:image\/svg/i.test(image.src ?? ""))) continue;
+    figures.push({ ...image, caption: visibleText(parts[i + 1] ?? "") });
+  }
+  return { lead: visibleText(parts[0]), figures };
+}
+
+/**
+ * Whether a page opens to be read, with its photos drawn, rather than in the
+ * editor, which can only show them as a locked card. Daily logs always do, and
+ * so does a generated report once it holds a photo.
+ */
+export function opensToRead(sourceTemplate: string | null, contentHtml: string): boolean {
+  if (sourceTemplate === "daily_log") return true;
+  return sourceTemplate === "report" && rawImages(contentHtml).some((image) => image.photoId);
+}
