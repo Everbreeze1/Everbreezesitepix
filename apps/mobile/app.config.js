@@ -25,13 +25,26 @@ const base = require("./app.json");
  * is not a secret in the sense the API's service-role key is: every Android app
  * that draws a Google map carries one, and it is readable from any installed
  * APK. The restriction is the control, not the concealment.
+ *
+ * **The Firebase file for Android alerts.** Android only hands out a push token
+ * to an app built with its project's `google-services.json`. This repository is
+ * public, so the file is kept on EAS instead of here: a file environment
+ * variable named `GOOGLE_SERVICES_JSON`, whose value on the build worker is the
+ * path to it. Absent, the app still builds and only Android alerts are off,
+ * which looks like nothing at all until somebody misses one, hence the warning.
  */
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON ?? "";
+if (process.env.EAS_BUILD_PLATFORM === "android" && !googleServicesFile) {
+  console.warn("GOOGLE_SERVICES_JSON is not set on EAS: this build cannot receive alerts.");
+}
+
 const googleMapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? "";
 
 module.exports = () => ({
   ...base.expo,
   android: {
     ...base.expo.android,
+    ...(googleServicesFile ? { googleServicesFile } : {}),
     // Omitted entirely when unset rather than written as an empty string. An
     // empty key makes the Maps SDK log an authorisation failure at runtime;
     // no key at all is the honest state and is what the map screen checks for.
