@@ -42,6 +42,8 @@ import {
   Plus,
   X,
   Trash2,
+  Check,
+  Save,
   Search,
   MoreHorizontal,
   Layers,
@@ -158,6 +160,7 @@ export function ProjectPageEditorPage() {
     dirtyRef.current = true;
     unsavedRef.current = true;
     editCountRef.current += 1;
+    setSavedByHand(false);
   }
 
   const [loading, setLoading] = useState(true);
@@ -211,6 +214,8 @@ export function ProjectPageEditorPage() {
    */
   const versionRef = useRef<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Set by the Save button, and cleared by the next edit, so it can confirm itself. */
+  const [savedByHand, setSavedByHand] = useState(false);
   const [photos, setPhotos] = useState<ProjectPhoto[]>([]);
   /**
    * The photo picker's open state and, when it was opened by clicking a slot
@@ -814,6 +819,25 @@ export function ProjectPageEditorPage() {
     }
   }
 
+  /**
+   * The Save button.
+   *
+   * Everything here autosaves, so this mostly confirms what already happened -
+   * but without it there was nothing to press before walking away, and no way
+   * to tell the work was kept. It writes any edit still in the debounce, then
+   * says so. A failed write reports itself from `queueSave`.
+   */
+  async function handleSave() {
+    // Asking to save a page means keeping it, even one that is still blank -
+    // otherwise leaving would delete it as abandoned (see useBlocker).
+    freshRef.current = false;
+    if (!(await flushPendingSave())) return;
+    // Typed on while the save was in flight: that edit is not stored yet.
+    if (unsavedRef.current) return;
+    setSavedByHand(true);
+    toast.success("Document saved");
+  }
+
   async function handleExport() {
     setExporting(true);
     try {
@@ -1052,9 +1076,11 @@ export function ProjectPageEditorPage() {
               className="h-8 w-full min-w-0 max-w-xl border-none bg-transparent px-1 text-base font-extrabold shadow-none focus-visible:ring-1"
             />
           </div>
-          <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          {/* Wraps rather than overflowing on a phone. "Saving…" is hidden there
+              because the Save button's own spinner already says it. */}
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {saving ? (
-              <span className="flex items-center gap-1">
+              <span className="hidden items-center gap-1 sm:flex">
                 <Loader2 className="h-3 w-3 animate-spin" /> Saving…
               </span>
             ) : updatedAt ? (
@@ -1062,6 +1088,16 @@ export function ProjectPageEditorPage() {
                 Last updated {new Date(updatedAt).toLocaleString()}
               </span>
             ) : null}
+            <Button size="sm" onClick={handleSave}>
+              {saving ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : savedByHand ? (
+                <Check className="mr-1.5 h-3.5 w-3.5" />
+              ) : (
+                <Save className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              {savedByHand ? "Saved" : "Save"}
+            </Button>
             <Button size="sm" variant="outline" onClick={handleExport} disabled={exporting}>
               {exporting ? (
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
