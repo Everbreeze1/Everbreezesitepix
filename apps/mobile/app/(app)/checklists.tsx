@@ -1,6 +1,6 @@
 import { TemplateLibrary } from "./templates";
 
-/** The company's checklists, as the web sidebar's Checklists page lists them. */
+/** The company's checklists, the Checklists tab of Templates. */
 export default function ChecklistsScreen() {
   return <TemplateLibrary checklistsOnly />;
 }

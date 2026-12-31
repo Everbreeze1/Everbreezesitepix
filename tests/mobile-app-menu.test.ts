@@ -71,8 +71,6 @@ describe("the menu's destinations", () => {
       "Photo Library",
       "Maps",
       "Templates",
-      "Checklists",
-      "Documents",
       "Teams",
       "Portfolio",
       "Knowledge Base",
@@ -144,6 +142,23 @@ describe("isMenuItemActive", () => {
     expect(isMenuItemActive(find("/map"), "/map")).toBe(true);
     expect(isMenuItemActive(find("/team"), "/team/invite")).toBe(true);
     expect(isMenuItemActive(find("/team"), "/teams-help")).toBe(false);
+  });
+
+  it("keeps checklist, document and report templates inside Templates", () => {
+    // Aj, 2026-12-31: "Documents" in the menu read as project files.
+    expect(labels).not.toContain("Checklists");
+    expect(labels).not.toContain("Documents");
+    const tabs = read("apps/mobile/src/components/TemplateTabs.tsx");
+    for (const [href, file] of [
+      ["/blueprints", "blueprints"],
+      ["/checklists", "templates"],
+      ["/document-templates", "document-templates"],
+      ["/report-templates", "report-templates"],
+    ]) {
+      expect(tabs).toContain(`id: "${href}"`);
+      expect(read(`${APP}/${file}.tsx`), file).toContain(`<TemplateTabs value="${href}" />`);
+      expect(isMenuItemActive(find("/blueprints"), href), href).toBe(true);
+    }
   });
 
   it("never lights a link to the website", () => {

@@ -18,8 +18,8 @@ import {
 
 /*
  * The Documents page, laid out exactly as the Main-html reference
- * (public/Main-html/DocumentsContent.dc.html): a Document-template /
- * Report-template sub-tab strip, trade filter pills, a grid of template cards,
+ * (public/Main-html/DocumentsContent.dc.html), minus its sub-tab strip, which is
+ * now part of the Templates hub's: trade filter pills, a grid of template cards,
  * and a reports rail with a detail pane.
  *
  * Unlike the reference (a static mockup), the cards come from the account's
@@ -158,37 +158,6 @@ function TypeBadge({ type }: { type: BadgeType }) {
     >
       {type}
     </span>
-  );
-}
-
-/* ---- Sub-tab strip: Document templates / Report templates ---- */
-
-function SubTabStrip({
-  value,
-  docCount,
-  reportCount,
-  onChange,
-}: {
-  value: SubTab;
-  docCount: number;
-  reportCount: number;
-  onChange: (t: SubTab) => void;
-}) {
-  const tabClass = (active: boolean) =>
-    `cursor-pointer border-b-[2.5px] px-0.5 py-[9px] text-sm font-semibold transition-colors ${
-      active
-        ? "border-primary text-foreground"
-        : "border-transparent text-faint hover:text-muted-foreground"
-    }`;
-  return (
-    <div className="mb-[22px] flex gap-[22px] border-b border-border">
-      <button onClick={() => onChange("documents")} className={tabClass(value === "documents")}>
-        Document templates <span className="font-mono text-[11px] text-faint">{docCount}</span>
-      </button>
-      <button onClick={() => onChange("reports")} className={tabClass(value === "reports")}>
-        Report templates <span className="font-mono text-[11px] text-faint">{reportCount}</span>
-      </button>
-    </div>
   );
 }
 
@@ -393,14 +362,14 @@ function ReportsView({
 /* ---- Library page, real data ---- */
 
 export function DocumentLibraryContent({
-  initialTab = "documents",
+  subTab,
   teamId,
   canManage,
   createTick,
   onCreate,
 }: {
-  /** Which sub-tab a deep link (/templates?docTab=reports) wants open. */
-  initialTab?: SubTab;
+  /** Which half to show. The hub's own tab strip picks it (?docTab=reports). */
+  subTab: SubTab;
   teamId: string | null;
   /** Whether this member may write templates; others are sent to onCreate. */
   canManage: boolean;
@@ -418,7 +387,6 @@ export function DocumentLibraryContent({
   const [loading, setLoading] = useState(true);
   const [docRows, setDocRows] = useState<DocumentTemplateRow[]>([]);
   const [reports, setReports] = useState<ReportTemplate[]>([]);
-  const [subTab, setSubTab] = useState<SubTab>(initialTab);
   /** The report wizard: closed, a new template, or the template being edited. */
   const [reportWizard, setReportWizard] = useState<{ initial: ReportTemplateRow | null } | null>(
     null,
@@ -439,10 +407,6 @@ export function DocumentLibraryContent({
     });
     return true;
   }
-
-  useEffect(() => {
-    setSubTab(initialTab);
-  }, [initialTab]);
 
   /** New template, on whichever sub-tab is showing. */
   function startCreate() {
@@ -567,12 +531,6 @@ export function DocumentLibraryContent({
         <div className="py-16 text-center text-[13px] text-faint">Loading templates&hellip;</div>
       ) : (
         <>
-          <SubTabStrip
-            value={subTab}
-            docCount={docs.length}
-            reportCount={reports.length}
-            onChange={setSubTab}
-          />
           {subTab === "documents" ? (
             <DocumentsGrid
               docs={docs}

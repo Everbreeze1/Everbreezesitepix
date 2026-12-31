@@ -21,6 +21,7 @@ import { getMyTeam } from "@/api/team";
 import { withMenu } from "@/components/AppMenu";
 import { useLabelCatalog } from "@/components/ProjectLabels";
 import { canManageLibrary, errorText, TradeChips } from "@/components/TemplateLibraryParts";
+import { TemplateTabs } from "@/components/TemplateTabs";
 import { spacing } from "@/theme";
 import { Archive, LayoutTemplate, Plus, Sparkles, Star } from "@/ui/icons";
 import {
@@ -199,6 +200,7 @@ export default function BlueprintsScreen() {
         onRefresh={() => void libraryQuery.refetch()}
         bottomInset={spacing.xxl}
       >
+        <TemplateTabs value="/blueprints" />
         {libraryQuery.isLoading ? (
           <SkeletonList rows={5} />
         ) : libraryQuery.error ? (

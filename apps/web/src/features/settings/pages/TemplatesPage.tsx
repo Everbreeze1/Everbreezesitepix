@@ -73,6 +73,7 @@ import { SURFACE_CARD } from "@/components/ui/surface";
 import { cn } from "@/lib/utils";
 import { LabelChip, LabelPicker } from "@/features/photos/components/LabelPicker";
 import {
+  ReferenceTabStrip,
   REFERENCE_CARD_INTERACTIVE,
   REFERENCE_CARD_META,
   REFERENCE_CHIP,
@@ -173,18 +174,34 @@ export type TemplatesSearch = {
 };
 
 /**
+ * The strip across the top of the hub (Aj, 2026-12-31). Checklists and
+ * Documents used to be sidebar rows of their own, which made "Documents" read
+ * as the place project files are kept. Everything set up once is here instead;
+ * the real documents and checklists are on each project's own tabs.
+ *
+ * Reports is the `documents` tab with `docTab=reports`, drawn as its own entry.
+ */
+const HUB_TABS: Array<{ key: TemplateTabKey; label: string }> = [
+  { key: "blueprints", label: "Project templates" },
+  { key: "checklists", label: "Checklists" },
+  ...(SHOW_WORKFLOWS ? [{ key: "workflows" as const, label: "Workflows" }] : []),
+  { key: "documents", label: "Documents" },
+  { key: "reports", label: "Reports" },
+];
+
+/**
  * Per-tab hero copy, in the voice of the mockup set: each library page names
  * itself and says what it is for. Walkthroughs and label sets are parked
  * (unreachable through the strip) but stay typed so the record is total.
  */
 const TAB_HERO: Record<TemplateTabKey, { title: string; subtitle: string }> = {
   blueprints: {
-    title: "Templates",
+    title: "Project templates",
     subtitle:
       "A ready-made setup for a type of job: its checklists, documents and report templates in one bundle. Every project shows the template it was built from.",
   },
   checklists: {
-    title: "Checklists",
+    title: "Checklist templates",
     subtitle:
       "Reusable checklists. Add them to your project templates, and edit one here to keep every template using it in sync.",
   },
@@ -198,9 +215,9 @@ const TAB_HERO: Record<TemplateTabKey, { title: string; subtitle: string }> = {
     subtitle: "Shot-list templates for recording a walkthrough on site.",
   },
   documents: {
-    title: "Documents",
+    title: "Document templates",
     subtitle:
-      "Word-style templates with dynamic placeholders that auto-fill from project data - reports, invoices, site logs, and anything else you send a client.",
+      "Set a document up once and it fills in from each project's details. To write or file a real one, open the project's Documents tab.",
   },
   reports: {
     title: "Report templates",
@@ -447,22 +464,22 @@ export function TemplatesPage() {
     : fromReportsAlias
       ? "documents"
       : requestedTab;
-  /** Which half of Documents, for the manager's sub-tab strip. */
+  /** Which half of Documents is showing. */
   const docTab: "documents" | "reports" =
     search.docTab === "reports" || fromReportsAlias ? "reports" : "documents";
+  /** The entry of the hub's strip that is lit, and whose hero is drawn. */
+  const section: TemplateTabKey = tab === "documents" ? docTab : tab;
   const setTab = useCallback(
-    (next: TemplateTabKey) => {
+    (next: TemplateTabKey, { replace = true }: { replace?: boolean } = {}) => {
       void navigate({
         to: "/templates",
         search: (prev) =>
           ({
             ...(prev as TemplatesSearch),
-            tab: next,
-            // The Documents sub-tab is state that belongs to Documents: leaving
-            // the tab drops it, so a deep link or a manual visit starts fresh.
-            ...(next === "documents" ? {} : { docTab: undefined }),
+            tab: next === "reports" ? "documents" : next,
+            docTab: next === "reports" ? "reports" : undefined,
           }) as TemplatesSearch,
-        replace: true,
+        replace,
       });
     },
     [navigate],
@@ -1454,6 +1471,21 @@ export function TemplatesPage() {
           mistake: the bar this clears, MobileTabBar, is `md:hidden`, so above
           `md` the 128px is dead space. */}
       <div className="w-full px-3 pb-32 pt-4 sm:px-4 sm:pt-6 md:pb-10 md:pt-10 workspace:flex workspace:min-h-0 workspace:flex-1 workspace:flex-col [@media(max-height:950px)]:md:pb-4 [@media(max-height:950px)]:md:pt-5">
+        <ReferenceTabStrip
+          items={HUB_TABS}
+          value={section}
+          onChange={(key) => {
+            // Back to the list, with anything just made on another tab in it.
+            if (key === "blueprints") {
+              setSelectedId(null);
+              void load();
+            }
+            // A real step, so the browser's Back returns to the previous tab.
+            setTab(key as TemplateTabKey, { replace: false });
+          }}
+          className="mb-6 [@media(max-height:950px)]:mb-4"
+        />
+
         {/* Hero - a light reference header: no dark band, just the title,
             subtitle, and primary action. The title follows the tab, the way the
             mockup set gives each library page its own name - "Blueprints",
@@ -1461,10 +1493,10 @@ export function TemplatesPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 max-w-[560px]">
             <h1 className="font-sans text-2xl font-bold tracking-[-0.01em] text-foreground">
-              {TAB_HERO[tab].title}
+              {TAB_HERO[section].title}
             </h1>
             <p className="font-sans mt-1 text-[13.5px] leading-snug text-muted-foreground">
-              {TAB_HERO[tab].subtitle}
+              {TAB_HERO[section].subtitle}
             </p>
           </div>
           {canManage && (tab === "blueprints" || tab === "checklists" || tab === "documents") && (
@@ -1516,7 +1548,6 @@ export function TemplatesPage() {
               {tab === "documents" && (
                 <Button
                   onClick={() => {
-                    setTab("documents");
                     setDocumentCreateTick((t) => t + 1);
                   }}
                   className="font-sans h-10 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary/90"
@@ -1527,11 +1558,6 @@ export function TemplatesPage() {
             </div>
           )}
         </div>
-
-        {/* No secondary tab strip here - the sidebar owns navigation between
-            Blueprints / Checklists / Workflows / Documents, and each of those
-            pages IS the tab's hero + content, exactly as the Main-html
-            reference pages stand on their own. */}
 
         <div className="mt-6 [@media(max-height:950px)]:mt-4">
           {tab === "blueprints" && (
@@ -1578,7 +1604,7 @@ export function TemplatesPage() {
               allLabels={allLabels}
               teamId={teamData?.team?.id ?? null}
               userId={user?.id}
-              onGoToTab={setTab}
+              onGoToTab={(next) => setTab(next, { replace: false })}
               onUpgrade={() => navigate({ to: "/pricing" })}
             />
           )}
@@ -1601,7 +1627,7 @@ export function TemplatesPage() {
           {tab === "walkthroughs" && <WalkthroughTemplatesManager canManage={canManage} />}
           {tab === "documents" && (
             <DocumentLibraryContent
-              initialTab={docTab}
+              subTab={docTab}
               teamId={teamData?.team?.id ?? null}
               canManage={canManage}
               createTick={documentCreateTick}
@@ -3156,7 +3182,7 @@ function BlueprintsIntro({
       title: "Build the pieces",
       // The tabs, named. Walkthroughs and label sets are parked; labels moved
       // to Settings, so none of the three appears here.
-      body: "Checklists, documents and reports. Build them on the Checklists and Documents pages in the sidebar. Anything you save from a project lands there too.",
+      body: "Checklists, documents and reports. Build them on the tabs above. Anything you save from a project lands there too.",
     },
     {
       icon: FolderOpen,

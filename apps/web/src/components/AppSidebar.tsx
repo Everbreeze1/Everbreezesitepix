@@ -14,8 +14,6 @@ import {
   Map,
   LayoutTemplate,
   HelpCircle,
-  ClipboardList,
-  FileText,
   Layers,
   Lock,
   ShieldCheck,
@@ -44,9 +42,10 @@ import { checkIsPlatformAdmin } from "@/lib/admin.functions";
 /*
  * Sidebar nav, grouped exactly like the Main-html reference: a "Workspace"
  * group (Overview, Projects, Photo Library), a "Set up" group (Templates,
- * Checklists, Documents, Teams) and a "Client-facing" group (Portfolio). The
- * templates hub is one page with deep-linkable tabs, so the three
- * template-library rows share /templates and differ only in ?tab=.
+ * Teams) and a "Client-facing" group (Portfolio). Checklist, document and
+ * report templates are tabs inside Templates, not rows here (Aj, 2026-12-31):
+ * a "Documents" row read as the place project files are kept, and those live
+ * on each project's own Documents tab.
  *
  * Below them, "All tools" is one row that unfolds to Schedule, Maps and
  * Pipelines (Aj, 2026-12-27: "not to confuse or make things crowded for
@@ -57,7 +56,7 @@ type NavItem = {
   url: string;
   icon: LucideIcon;
   locked?: boolean;
-  tab?: "checklists" | "documents" | "schedule" | "boards";
+  tab?: "schedule" | "boards";
 };
 
 const workspaceItems: NavItem[] = [
@@ -77,20 +76,6 @@ const toolItems: NavItem[] = [
 ];
 
 const blueprintsItem: NavItem = { title: "Templates", url: "/templates", icon: LayoutTemplate };
-// "Checklists" and "Documents" live on the Templates hub too; the tab search
-// param picks which panel opens, and lights up which row reads as active.
-const checklistsItem: NavItem = {
-  title: "Checklists",
-  url: "/templates",
-  icon: ClipboardList,
-  tab: "checklists",
-};
-const documentsItem: NavItem = {
-  title: "Documents",
-  url: "/templates",
-  icon: FileText,
-  tab: "documents",
-};
 const teamItem: NavItem = { title: "Teams", url: "/teams", icon: Users };
 // The page behind /showcases is the whole portfolio mini-site (site + project
 // pages + website embeds), so "Portfolio" is what it actually is.
@@ -136,22 +121,7 @@ export function AppSidebar() {
   const searchParams = useRouterState({ select: (s) => s.location.search }) as {
     tab?: unknown;
   };
-  /*
-   * Templates-hub tab, read from the URL so the three template rows each light
-   * up only when their own panel is showing. "blueprints" (or absent) is the
-   * hub's default, so both normalize to undefined for active-row detection.
-   * `reports` is the old key the hub now opens as Documents' second sub-tab,
-   * so it lights Documents. Anything else the hub shows under Blueprints
-   * (workflows, reached from a blueprint's "Add phase", and the parked tabs it
-   * falls back from) keeps Blueprints lit.
-   */
   const rawTab = searchParams.tab;
-  const templateTab =
-    rawTab === "checklists" || rawTab === "documents"
-      ? rawTab
-      : rawTab === "reports"
-        ? "documents"
-        : undefined;
   const { user } = useAuth();
   const { profile } = useProfile();
 
@@ -206,9 +176,7 @@ export function AppSidebar() {
     staleTime: 5 * 60_000,
   });
 
-  const setupItems: NavItem[] = [
-    ...(showTemplates ? [blueprintsItem, checklistsItem, documentsItem] : []),
-  ];
+  const setupItems: NavItem[] = [...(showTemplates ? [blueprintsItem] : [])];
   const clientFacingItems: NavItem[] = [{ ...portfolioItem, locked: portfolioLocked }];
   /* The Teams page is the same reference design for owners and invited members
      alike, so there is no separate Collaborators row any more. */
@@ -244,13 +212,6 @@ export function AppSidebar() {
     `${iconBase} ${active ? "text-sidebar-ring" : "text-sidebar-foreground/45"}`;
 
   const isActive = (item: { url: string; tab?: string }) => {
-    if (item.url === "/templates") {
-      const mine = item.tab ?? undefined;
-      return (
-        pathname === "/templates" &&
-        (mine === templateTab || (mine === undefined && templateTab === undefined))
-      );
-    }
     if (item.url === "/projects") {
       const planning = pathname === "/projects" && (rawTab === "schedule" || rawTab === "boards");
       if (item.tab) return planning && rawTab === item.tab;
