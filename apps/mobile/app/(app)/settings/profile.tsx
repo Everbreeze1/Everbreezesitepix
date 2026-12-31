@@ -5,8 +5,9 @@ import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getMyProfile, saveMyProfile, uploadMyAvatar } from "@/api/profile";
 import { useAuth } from "@/lib/auth";
+import { useAccountOwner } from "@/lib/use-access";
 import { spacing } from "@/theme";
-import { Camera, CircleCheck, KeyRound } from "@/ui/icons";
+import { Camera, CircleCheck, KeyRound, UserX } from "@/ui/icons";
 import {
   Avatar,
   Button,
@@ -14,6 +15,7 @@ import {
   Field,
   ListGroup,
   ListRow,
+  RowDivider,
   Screen,
   SectionHeader,
   SkeletonList,
@@ -30,6 +32,7 @@ import {
  */
 export default function ProfileScreen() {
   const { user } = useAuth();
+  const { isMember } = useAccountOwner();
   const queryClient = useQueryClient();
   const [fullName, setFullName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
@@ -177,6 +180,23 @@ export default function ProfileScreen() {
           subtitle="Change your email or password"
           onPress={() => router.push("/settings/security")}
         />
+        {/*
+         * The team member's way out. Apple and Google both require one inside
+         * the app for anybody who can sign up in it. It removes the person's
+         * login only: the server puts the company's jobs in the owner's name
+         * first. Owners have "Close my account" on the Account page.
+         */}
+        {isMember ? (
+          <>
+            <RowDivider />
+            <ListRow
+              icon={UserX}
+              title="Delete my login"
+              subtitle="Your company keeps its jobs and photos"
+              onPress={() => router.push("/close-account")}
+            />
+          </>
+        ) : null}
       </ListGroup>
     </Screen>
   );

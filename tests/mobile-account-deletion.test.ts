@@ -5,6 +5,7 @@ import {
   confirmationError,
   confirmationMatches,
   deletionBlockedReason,
+  deletionCopy,
   WHAT_IS_DELETED,
   WHAT_REMAINS,
 } from "../apps/mobile/src/api/account-deletion-view";
@@ -217,5 +218,39 @@ describe("closing an account clears its storage", () => {
     expect(storageBlock).toContain("catch");
     // A throw inside the block would make a storage outage block the deletion.
     expect(storageBlock).not.toContain("throw");
+  });
+});
+
+describe("somebody on another person's team", () => {
+  const read = (path: string) =>
+    readFileSync(join(process.cwd(), path), "utf8").replace(/\s+/g, " ");
+
+  it("is not offered Close my account on the page with sign out", () => {
+    const account = read("apps/mobile/app/(app)/(tabs)/account.tsx");
+    const gate = account.indexOf("{teamKnown && !isMember ? (");
+    expect(gate).toBeGreaterThan(-1);
+    expect(account.indexOf('title="Close my account"')).toBeGreaterThan(gate);
+    expect(account.split('router.push("/close-account")')).toHaveLength(2);
+  });
+
+  it("can still delete their login from Profile, which the stores require", () => {
+    const profile = read("apps/mobile/app/(app)/settings/profile.tsx");
+    expect(profile).toContain("{isMember ? (");
+    expect(profile).toContain('title="Delete my login"');
+    expect(profile).toContain('router.push("/close-account")');
+  });
+
+  it("is told the jobs stay, and an owner is told they go", () => {
+    expect(deletionCopy(true).deleted.join(" ")).not.toMatch(/job|project|photo/i);
+    expect(deletionCopy(true).remains.join(" ")).toMatch(/jobs/i);
+    expect(deletionCopy(false).deleted).toEqual(WHAT_IS_DELETED);
+  });
+
+  it("has the company's jobs moved before files or the login are deleted", () => {
+    const service = read("apps/api/src/domains/account/delete-account.ts");
+    const handOver = service.indexOf("await handOverCompanyWork(");
+    expect(handOver).toBeGreaterThan(-1);
+    expect(handOver).toBeLessThan(service.indexOf('from("site-photos")'));
+    expect(handOver).toBeLessThan(service.indexOf("await admin.auth.admin.deleteUser("));
   });
 });

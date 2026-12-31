@@ -7,8 +7,7 @@ import {
   confirmationError,
   confirmationMatches,
   deletionBlockedReason,
-  WHAT_IS_DELETED,
-  WHAT_REMAINS,
+  deletionCopy,
 } from "@/api/account-deletion-view";
 import { getMyTeam } from "@/api/team";
 import { useAuth } from "@/lib/auth";
@@ -44,6 +43,10 @@ import {
  * irreversible. Both halves are listed, what goes and what stays, because the
  * question somebody actually has is whether the photographs go with it.
  *
+ * Somebody on another person's team reaches this from Profile rather than the
+ * Account page, and it deletes only their login: the server moves the company's
+ * jobs to the owner first. `deletionCopy` holds both versions of the wording.
+ *
  * One case is refused and it is a product gap rather than a rule: an owner with
  * colleagues cannot be deleted, because ownership cannot be transferred
  * anywhere in this product and deleting them would orphan a workspace people
@@ -65,6 +68,8 @@ export default function CloseAccountScreen() {
   }, [teamQuery.data, user?.id]);
 
   const blocked = deletionBlockedReason(teamQuery.data?.myRole ?? null, otherMembers);
+  const myRole = teamQuery.data?.myRole ?? null;
+  const copy = deletionCopy(myRole !== null && myRole !== "owner");
   const matches = confirmationMatches(typed, user?.email ?? null);
 
   const close = useMutation({
@@ -97,15 +102,15 @@ export default function CloseAccountScreen() {
   if (done) {
     return (
       <>
-        <Stack.Screen options={{ title: "Account closed" }} />
+        <Stack.Screen options={{ title: copy.doneTitle }} />
         <Screen scroll>
           <View style={{ paddingTop: spacing.xxl, gap: spacing.lg, alignItems: "center" }}>
             <Badge label="Closed" tone="neutral" icon={CircleCheck} />
             <Text variant="title" align="center">
-              Your account is closed
+              {copy.doneTitle}
             </Text>
             <Text variant="body" tone="muted" align="center">
-              Everything listed has been deleted. Signing you out now.
+              {copy.doneBody}
             </Text>
             <Button
               label="Sign out"
@@ -129,7 +134,7 @@ export default function CloseAccountScreen() {
   if (teamQuery.isLoading) {
     return (
       <>
-        <Stack.Screen options={{ title: "Close account" }} />
+        <Stack.Screen options={{ title: copy.title }} />
         <SkeletonList rows={4} />
       </>
     );
@@ -138,7 +143,7 @@ export default function CloseAccountScreen() {
   if (teamQuery.error) {
     return (
       <>
-        <Stack.Screen options={{ title: "Close account" }} />
+        <Stack.Screen options={{ title: copy.title }} />
         {/*
           Refused rather than allowed on a failed read. Whether somebody owns a
           workspace decides whether deleting them orphans one, and guessing that
@@ -155,20 +160,18 @@ export default function CloseAccountScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: "Close account" }} />
+      <Stack.Screen options={{ title: copy.title }} />
 
       <Screen scroll padded={false} bottomInset={spacing.xxl}>
         <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md }}>
           <Badge label="This cannot be undone" tone="danger" icon={TriangleAlert} variant="soft" />
-          <Text variant="body">
-            Closing your account deletes it and the work below. There is no way to get it back.
-          </Text>
+          <Text variant="body">{copy.intro}</Text>
         </View>
 
         <SectionHeader title="What is deleted" />
         <View style={{ paddingHorizontal: spacing.lg }}>
           <ListGroup>
-            {WHAT_IS_DELETED.map((item, index) => (
+            {copy.deleted.map((item, index) => (
               <View key={item}>
                 {index > 0 ? <RowDivider inset={false} /> : null}
                 <ListRow title={item} />
@@ -180,7 +183,7 @@ export default function CloseAccountScreen() {
         <SectionHeader title="What stays" />
         <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
           <ListGroup>
-            {WHAT_REMAINS.map((item, index) => (
+            {copy.remains.map((item, index) => (
               <View key={item}>
                 {index > 0 ? <RowDivider inset={false} /> : null}
                 <ListRow title={item} />
@@ -193,7 +196,7 @@ export default function CloseAccountScreen() {
             expectation and the support ticket that follows it.
           */}
           <Text variant="caption" tone="muted">
-            Work your teammates made is theirs and is not yours to delete.
+            {copy.remainsNote}
           </Text>
         </View>
 
@@ -233,7 +236,7 @@ export default function CloseAccountScreen() {
               />
 
               <Button
-                label={close.isPending ? "Closing" : "Close my account"}
+                label={close.isPending ? "Deleting" : copy.action}
                 icon={UserX}
                 variant="destructive"
                 fullWidth
