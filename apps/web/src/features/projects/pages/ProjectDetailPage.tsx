@@ -216,6 +216,8 @@ export type ProjectDetailSearch = {
   photo?: string;
   /** Task id to open on the Tasks tab. See the effect that consumes it. */
   task?: string;
+  /** Folder open on the Documents tab. Absent at its top level. */
+  folder?: string;
 };
 
 import type { Project, Photo, Report } from "../types";
@@ -519,7 +521,12 @@ export function ProjectDetailPage() {
     navigate({
       to: "/projects/$projectId",
       params: { projectId },
-      search: (prev: ProjectDetailSearch) => ({ ...prev, panel: resolved ?? undefined }),
+      search: (prev: ProjectDetailSearch) => ({
+        ...prev,
+        panel: resolved ?? undefined,
+        // A tab opens at its top level, not in whichever folder was last open.
+        folder: undefined,
+      }),
       replace: true,
     });
   }
@@ -3363,7 +3370,8 @@ export function ProjectDetailPage() {
         </div>
       )}
       {panel === "documents" && (
-        <div className="mt-9">
+        // The space below lets the last row scroll clear of the camera button.
+        <div className="mt-9 pb-28">
           <ProjectDocuments
             projectId={project.id}
             projectName={project.name}

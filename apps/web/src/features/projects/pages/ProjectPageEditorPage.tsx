@@ -181,6 +181,8 @@ export function ProjectPageEditorPage() {
    * its author must not quietly lose the banner saying who it is for.
    */
   const [aiKind, setAiKind] = useState<string | null>(null);
+  /** The Documents folder this page is filed in, so back returns to it. */
+  const [folderId, setFolderId] = useState<string | null>(null);
   const isDailyLog = aiKind === "daily_log";
   /**
    * The tab to go back to.
@@ -413,6 +415,7 @@ export function ProjectPageEditorPage() {
         setRevoked(!!res.page.revoked_at);
         setUpdatedAt(res.page.updated_at);
         setSourceTemplateId(res.page.sourceTemplateId ?? null);
+        setFolderId(res.page.folder_id ?? null);
         setAiKind((res.page as { source_template?: string | null }).source_template ?? null);
         versionRef.current = res.page.updated_at;
         editor?.commands.setContent(res.page.content_html || "", { emitUpdate: false });
@@ -1028,7 +1031,10 @@ export function ProjectPageEditorPage() {
                   to: "/projects/$projectId",
                   params: { projectId },
                   // Back to the list this page is actually in - see backPanel.
-                  search: { panel: backPanel },
+                  search: {
+                    panel: backPanel,
+                    folder: backPanel === "documents" ? (folderId ?? undefined) : undefined,
+                  },
                 })
               }
             >

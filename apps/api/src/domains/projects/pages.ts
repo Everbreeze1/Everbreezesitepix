@@ -85,9 +85,14 @@ export async function resolvePageImages(
 // Folders
 // ============================================================
 
+/** Said when `parent_id` (20261231000000) has not reached this database yet. */
+const SUBFOLDERS_UNAVAILABLE = "Subfolders aren't available yet";
+
 export const createDocumentFolderInputSchema = z.object({
   projectId: z.string().uuid(),
   name: z.string().trim().min(1).max(120),
+  /** The folder this one goes inside. Left out or null: the top level. */
+  parentId: z.string().uuid().nullable().optional(),
 });
 export async function createDocumentFolderService(
   ctx: AuthedContext,
@@ -95,10 +100,20 @@ export async function createDocumentFolderService(
 ) {
   const { data: row, error } = await (ctx.supabase as any)
     .from("project_document_folders")
-    .insert({ project_id: data.projectId, name: data.name, created_by: ctx.userId })
+    .insert({
+      project_id: data.projectId,
+      name: data.name,
+      created_by: ctx.userId,
+      // Named only when used, so a top-level folder never needs the new column.
+      ...(data.parentId ? { parent_id: data.parentId } : {}),
+    })
     .select("id, project_id, name, created_at")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    throw new Error(
+      data.parentId && isMissingColumn(error) ? SUBFOLDERS_UNAVAILABLE : error.message,
+    );
+  }
   return { folder: row };
 }
 
@@ -115,6 +130,24 @@ export async function renameDocumentFolderService(
     .update({ name: data.name })
     .eq("id", data.folderId);
   if (error) throw new Error(error.message);
+  return { ok: true };
+}
+
+export const moveDocumentFolderInputSchema = z.object({
+  folderId: z.string().uuid(),
+  /** Null moves the folder to the top level. */
+  parentId: z.string().uuid().nullable(),
+});
+export async function moveDocumentFolderService(
+  ctx: AuthedContext,
+  data: z.infer<typeof moveDocumentFolderInputSchema>,
+) {
+  // The database refuses a folder inside itself or in another project.
+  const { error } = await (ctx.supabase as any)
+    .from("project_document_folders")
+    .update({ parent_id: data.parentId })
+    .eq("id", data.folderId);
+  if (error) throw new Error(isMissingColumn(error) ? SUBFOLDERS_UNAVAILABLE : error.message);
   return { ok: true };
 }
 
@@ -156,6 +189,8 @@ export async function moveDocumentService(
 export interface DocumentTreeFolder {
   id: string;
   name: string;
+  /** The folder this one sits in, or null at the top level. */
+  parentId: string | null;
   createdAt: string;
 }
 export interface DocumentTreePage {
@@ -278,6 +313,28 @@ export async function listReportPagesService(
   return { reports };
 }
 
+/**
+ * A project's folders, with the folder each one sits in.
+ *
+ * `parent_id` arrives in 20261231000000, which is applied by hand, so a
+ * database still waiting for it answers with the flat list it always had and
+ * `subfolders: false`, which is what stops the website offering them.
+ */
+async function listFolders(supabase: any, projectId: string) {
+  const select = (columns: string) =>
+    supabase
+      .from("project_document_folders")
+      .select(columns)
+      .eq("project_id", projectId)
+      .order("name", { ascending: true });
+  const nested = await select("id, name, created_at, parent_id");
+  if (!isMissingColumn(nested.error)) {
+    return { data: nested.data, error: nested.error, subfolders: true };
+  }
+  const flat = await select("id, name, created_at");
+  return { data: flat.data, error: flat.error, subfolders: false };
+}
+
 export const listProjectDocumentTreeInputSchema = z.object({ projectId: z.string().uuid() });
 export async function listProjectDocumentTreeService(
   ctx: AuthedContext,
@@ -286,29 +343,24 @@ export async function listProjectDocumentTreeService(
   folders: DocumentTreeFolder[];
   pages: DocumentTreePage[];
   files: DocumentTreeFile[];
+  /** Whether this database can hold a folder inside a folder. */
+  subfolders: boolean;
 }> {
-  const [
-    { data: folderRows, error: fErr },
-    { data: pageRows, error: pErr },
-    { data: fileRows, error: dErr },
-  ] = await Promise.all([
-    (ctx.supabase as any)
-      .from("project_document_folders")
-      .select("id, name, created_at")
-      .eq("project_id", data.projectId)
-      .order("name", { ascending: true }),
-    (ctx.supabase as any)
-      .from("project_pages")
-      .select("id, folder_id, title, updated_at, source_template")
-      .eq("project_id", data.projectId)
-      .order("updated_at", { ascending: false }),
-    (ctx.supabase as any)
-      .from("project_documents")
-      .select("id, folder_id, file_name, mime_type, size_bytes, created_at")
-      .eq("project_id", data.projectId)
-      .order("created_at", { ascending: false }),
-  ]);
-  if (fErr) throw new Error(fErr.message);
+  const [folderResult, { data: pageRows, error: pErr }, { data: fileRows, error: dErr }] =
+    await Promise.all([
+      listFolders(ctx.supabase, data.projectId),
+      (ctx.supabase as any)
+        .from("project_pages")
+        .select("id, folder_id, title, updated_at, source_template")
+        .eq("project_id", data.projectId)
+        .order("updated_at", { ascending: false }),
+      (ctx.supabase as any)
+        .from("project_documents")
+        .select("id, folder_id, file_name, mime_type, size_bytes, created_at")
+        .eq("project_id", data.projectId)
+        .order("created_at", { ascending: false }),
+    ]);
+  if (folderResult.error) throw new Error(folderResult.error.message);
   if (pErr) throw new Error(pErr.message);
   if (dErr) throw new Error(dErr.message);
 
@@ -347,9 +399,11 @@ export async function listProjectDocumentTreeService(
   }
 
   return {
-    folders: ((folderRows as any[]) ?? []).map((f) => ({
+    subfolders: folderResult.subfolders,
+    folders: ((folderResult.data as any[]) ?? []).map((f) => ({
       id: f.id,
       name: f.name,
+      parentId: f.parent_id ?? null,
       createdAt: f.created_at,
     })),
     pages: ((pageRows as any[]) ?? []).map((p) => ({
