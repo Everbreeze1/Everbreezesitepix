@@ -6,7 +6,7 @@ import { parentHref } from "@/lib/back-fallback";
 import { goBack } from "@/lib/navigation";
 import { useAuth } from "@/lib/auth";
 import { TourProvider } from "@/lib/tour-context";
-import { usePush } from "@/push/use-push";
+import { usePush, usePushTaps } from "@/push/use-push";
 import { useTheme } from "@/theme";
 
 /**
@@ -59,6 +59,7 @@ export default function AppLayout() {
    * `!user` redirect and the hook itself does nothing without a user.
    */
   usePush();
+  usePushTaps(Boolean(user) && !loading);
   useFirstScreenHardwareBack();
 
   if (loading) {

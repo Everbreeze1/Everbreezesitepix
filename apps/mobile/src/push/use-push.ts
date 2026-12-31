@@ -12,10 +12,10 @@ import { useAuth } from "@/lib/auth";
 /**
  * Push notifications on this phone.
  *
- * Mounted once, from the authenticated layout. Three jobs: ask for permission,
- * register the token, and route a tap.
+ * Two jobs here: ask for permission and register the token. Routing a tap is
+ * `usePushTaps`, below.
  *
- * The routing job is the one worth being careful about, and it is why this hook
+ * The routing job is the one worth being careful about, and it is why that hook
  * does not decide anything itself. A tapped push and a tapped inbox row have to
  * land in the same place, so both go through `notificationTarget`. Two
  * independent mappings would agree on the day they were written and diverge on
@@ -57,29 +57,6 @@ export function usePush() {
   const [blocked, setBlocked] = useState<PushBlocked>(null);
   const [token, setToken] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null);
-
-  /**
-   * Route a tap to the same place the inbox would.
-   *
-   * `router.push`, not `replace`: a notification opened from a cold start
-   * should still leave a way back to the home screen.
-   */
-  const open = useCallback((raw: unknown) => {
-    const data = readPushData(raw);
-    const target = notificationTarget({
-      type: data.type ?? "",
-      linkPath: data.linkPath ?? null,
-      projectId: data.projectId ?? null,
-      entityType: data.entityType ?? null,
-      entityId: data.entityId ?? null,
-    });
-    // No target is a real answer for a workspace-level notification. The inbox
-    // is the honest fallback: it is where the notification is, and it is one
-    // tap from wherever it points.
-    router.push(
-      target ? { pathname: target.pathname as never, params: target.params } : "/notifications",
-    );
-  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -157,24 +134,6 @@ export function usePush() {
     };
   }, [user]);
 
-  /** Taps, whether the app was open, backgrounded, or not running. */
-  useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      open(response.notification.request.content.data);
-    });
-
-    /*
-     * A cold start from a tapped notification does not fire the listener: the
-     * response was delivered before anything was subscribed. This asks for it
-     * after the fact, which is the only way to catch that case.
-     */
-    void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response) open(response.notification.request.content.data);
-    });
-
-    return () => subscription.remove();
-  }, [open]);
-
   /** Stop this phone receiving. Called on sign-out. */
   const unregister = useCallback(async () => {
     const current = tokenRef.current;
@@ -193,4 +152,53 @@ export function usePush() {
   }, []);
 
   return { blocked, token, unregister };
+}
+
+/** Taps already acted on, so one tap opens one page. */
+const handledTaps = new Set<string>();
+
+/**
+ * Open what a tapped notification is about.
+ *
+ * Mounted once, in the signed-in layout, and separate from `usePush` because
+ * the Account screens mount that one too: each copy answered the same tap, and
+ * opening Account later replayed the tap that had started the app.
+ *
+ * `ready` is false until somebody is signed in and the pages are on screen.
+ * Nothing is lost by waiting: the last tap is asked for once it turns true.
+ */
+export function usePushTaps(ready: boolean) {
+  useEffect(() => {
+    if (!ready) return;
+
+    const handle = (response: Notifications.NotificationResponse) => {
+      const { identifier, content } = response.notification.request;
+      if (handledTaps.has(identifier)) return;
+      handledTaps.add(identifier);
+
+      const data = readPushData(content.data);
+      const target = notificationTarget({
+        type: data.type ?? "",
+        linkPath: data.linkPath ?? null,
+        projectId: data.projectId ?? null,
+        entityType: data.entityType ?? null,
+        entityId: data.entityId ?? null,
+      });
+      /*
+       * `push`, not `replace`: a cold start should still leave a way back to
+       * the home screen. No target is a real answer for a workspace-level
+       * notification, and the inbox is where that notification is.
+       */
+      router.push(
+        target ? { pathname: target.pathname as never, params: target.params } : "/notifications",
+      );
+    };
+
+    const subscription = Notifications.addNotificationResponseReceivedListener(handle);
+    // A tap that started the app arrived before anything was listening.
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (response) handle(response);
+    });
+    return () => subscription.remove();
+  }, [ready]);
 }

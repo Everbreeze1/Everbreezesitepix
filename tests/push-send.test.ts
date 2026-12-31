@@ -6,6 +6,8 @@ import {
   expoMessagesFor,
   isExpoToken,
   isPushable,
+  pendingReceipts,
+  pushErrorCounts,
   tokensToDrop,
   type ExpoMessage,
   type PushableNotification,
@@ -268,5 +270,38 @@ describe("tokensToDrop", () => {
 
   it("survives a ticket with no details at all", () => {
     expect(tokensToDrop([message("A")], [{}])).toEqual([]);
+  });
+});
+
+describe("knowing whether a push arrived", () => {
+  const messages = expoMessagesFor(
+    [row(), row({ id: "n2", recipient_id: "u2" })],
+    devices(["u1", "ExponentPushToken[aaa]"], ["u2", "ExponentPushToken[bbb]"]),
+  );
+
+  it("counts refusals by reason, without the token", () => {
+    // A missing Apple or Google key looked exactly like success: Expo answers
+    // 200 and puts the refusal in the ticket, which nothing read.
+    const counts = pushErrorCounts([
+      { status: "ok", id: "t1" },
+      {
+        status: "error",
+        message: "ExponentPushToken[bbb]",
+        details: { error: "InvalidCredentials" },
+      },
+      { status: "error" },
+    ]);
+    expect(counts).toEqual({ InvalidCredentials: 1, Unknown: 1 });
+  });
+
+  it("pairs each accepted message with the phone it went to", () => {
+    const tickets = [{ status: "error" }, { status: "ok", id: "t2" }];
+    expect(pendingReceipts(messages, tickets, 5)).toEqual([
+      { id: "t2", token: "ExponentPushToken[bbb]", sentAt: 5 },
+    ]);
+  });
+
+  it("pairs nothing when the answer does not line up", () => {
+    expect(pendingReceipts(messages, [{ status: "ok", id: "t1" }], 5)).toEqual([]);
   });
 });
