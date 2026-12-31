@@ -167,6 +167,8 @@ export function batches<T>(items: T[], size = EXPO_BATCH_SIZE): T[][] {
 
 /** One entry in Expo's response, which is positional against the request. */
 export type ExpoTicket = {
+  /** Present on an accepted message; what its receipt is looked up by. */
+  id?: string;
   status?: string;
   message?: string;
   details?: { error?: string };
@@ -197,6 +199,41 @@ export function tokensToDrop(messages: ExpoMessage[], tickets: ExpoTicket[]): st
   // Deduplicated: one dead token can appear in several messages in the same
   // batch when a person has several notifications waiting.
   return Array.from(new Set(dead));
+}
+
+/**
+ * Why Expo or the phone's own push service refused messages, counted.
+ *
+ * `InvalidCredentials` here means the Apple or Google key is missing on Expo,
+ * which is otherwise invisible: the request still answers 200. Never includes
+ * the token or what the notification said, because this goes to the logs.
+ */
+export function pushErrorCounts(results: ExpoTicket[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const result of results) {
+    if (result?.status !== "error") continue;
+    const reason = result.details?.error ?? "Unknown";
+    counts[reason] = (counts[reason] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** A message Expo accepted, waiting for the phone service's verdict on it. */
+export type PendingReceipt = { id: string; token: string; sentAt: number };
+
+/** Expo asks for about this long before a receipt is looked up. */
+export const RECEIPT_DELAY_MS = 15 * 60 * 1000;
+
+/** Accepted messages, paired with the token each went to. */
+export function pendingReceipts(
+  messages: ExpoMessage[],
+  tickets: ExpoTicket[],
+  sentAt: number,
+): PendingReceipt[] {
+  if (tickets.length !== messages.length) return [];
+  return tickets.flatMap((ticket, i) =>
+    ticket?.status === "ok" && ticket.id ? [{ id: ticket.id, token: messages[i].to, sentAt }] : [],
+  );
 }
 
 /**

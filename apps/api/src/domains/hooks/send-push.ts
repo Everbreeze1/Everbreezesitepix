@@ -8,14 +8,90 @@ import {
   devicesByUser,
   expoMessagesFor,
   isPushable,
+  pendingReceipts,
   PUSH_MAX_AGE_HOURS,
+  pushErrorCounts,
+  RECEIPT_DELAY_MS,
   tokensToDrop,
   type ExpoTicket,
+  type PendingReceipt,
   type PushableNotification,
   type RegisteredDevice,
 } from "../notifications/push";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
+const EXPO_TIMEOUT_MS = 20_000;
+
+/**
+ * Messages Expo accepted whose delivery has not been checked yet.
+ *
+ * In memory on purpose. A restart loses at most the last few sweeps' worth, and
+ * all that costs is a log line and a dead token kept until its next failure.
+ */
+let awaitingReceipt: PendingReceipt[] = [];
+
+function postToExpo(url: string, body: unknown): Promise<Response> {
+  return fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      // Expo compresses large batches; saying so avoids a needless round trip
+      // on the ones that are.
+      "accept-encoding": "gzip, deflate",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(EXPO_TIMEOUT_MS),
+  });
+}
+
+function logPushErrors(stage: "send" | "delivery", results: ExpoTicket[]) {
+  const errors = pushErrorCounts(results);
+  if (Object.keys(errors).length > 0) {
+    console.error(`[send-push] ${stage} errors`, JSON.stringify(errors));
+  }
+}
+
+/**
+ * Ask what became of earlier messages.
+ *
+ * A ticket only says Expo took the message. Whether Apple or Google did is in
+ * the receipt, about fifteen minutes later. Returns the tokens reported dead.
+ * Never throws: this must not stop new notifications going out.
+ */
+async function checkReceipts(): Promise<string[]> {
+  const cutoff = Date.now() - RECEIPT_DELAY_MS;
+  const due = awaitingReceipt.filter((entry) => entry.sentAt <= cutoff);
+  if (due.length === 0) return [];
+  awaitingReceipt = awaitingReceipt.filter((entry) => entry.sentAt > cutoff);
+
+  const dead: string[] = [];
+  for (const group of batches(due)) {
+    try {
+      const response = await postToExpo(EXPO_RECEIPTS_URL, { ids: group.map((entry) => entry.id) });
+      if (!response.ok) {
+        console.error("[send-push] receipts rejected", response.status);
+        continue;
+      }
+      const payload = (await response.json()) as { data?: Record<string, ExpoTicket> };
+      const receipts = payload?.data ?? {};
+      const found = group.filter((entry) => receipts[entry.id]);
+      logPushErrors(
+        "delivery",
+        found.map((entry) => receipts[entry.id]),
+      );
+      const delivered = found.filter((entry) => receipts[entry.id].status === "ok").length;
+      console.log(`[send-push] delivered ${delivered} of ${group.length}`);
+      for (const entry of found) {
+        if (receipts[entry.id].details?.error === "DeviceNotRegistered") dead.push(entry.token);
+      }
+    } catch (e) {
+      console.error("[send-push] receipts failed", (e as Error)?.message);
+    }
+  }
+  return dead;
+}
 
 /**
  * Deliver push for notifications nothing has delivered yet.
@@ -43,6 +119,7 @@ export async function handleSendPush(request: Request): Promise<Response> {
   try {
     const outcome = await recordJobRun("send-push", async () => {
       const admin = getSupabaseAdmin();
+      const dead = await checkReceipts();
       const since = new Date(Date.now() - PUSH_MAX_AGE_HOURS * 3600_000).toISOString();
 
       const { data: pending, error: readError } = await admin
@@ -59,7 +136,7 @@ export async function handleSendPush(request: Request): Promise<Response> {
       if (readError) throw new Error(readError.message);
 
       const rows = (pending ?? []) as PushableNotification[];
-      if (rows.length === 0) {
+      if (rows.length === 0 && dead.length === 0) {
         return { result: { sent: 0, considered: 0, tokensDropped: 0 }, rowsAffected: 0 };
       }
 
@@ -86,38 +163,43 @@ export async function handleSendPush(request: Request): Promise<Response> {
         devices.push(...((data ?? []) as RegisteredDevice[]));
       }
 
-      const messages = expoMessagesFor(rows, devicesByUser(devices));
+      const deviceMap = devicesByUser(devices);
+      const outgoing = rows.flatMap((row) =>
+        expoMessagesFor([row], deviceMap).map((message) => ({ rowId: row.id, message })),
+      );
 
       let sent = 0;
-      const dead: string[] = [];
-      for (const group of batches(messages)) {
-        const response = await fetch(EXPO_PUSH_URL, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json",
-            // Expo compresses large batches; saying so avoids a needless
-            // round trip on the ones that are.
-            "accept-encoding": "gzip, deflate",
-          },
-          body: JSON.stringify(group),
-        });
+      // Rows to leave unstamped, so the next sweep tries them again.
+      const retry = new Set<string>();
+      for (const group of batches(outgoing)) {
+        const messages = group.map((entry) => entry.message);
+        try {
+          const response = await postToExpo(EXPO_PUSH_URL, messages);
+          if (!response.ok) {
+            console.error("[send-push] batch rejected", response.status);
+            /*
+             * Only what may pass on its own is retried. Any other refusal would
+             * be refused again every five minutes for a day.
+             */
+            if (response.status === 429 || response.status >= 500) {
+              for (const entry of group) retry.add(entry.rowId);
+            }
+            continue;
+          }
 
-        if (!response.ok) {
-          /*
-           * A failed batch is left unstamped so the next sweep retries it, and
-           * the loop carries on rather than throwing: one rejected batch must
-           * not stop the others being delivered.
-           */
-          console.error("[send-push] batch rejected", response.status, await response.text());
-          continue;
+          const payload = (await response.json()) as { data?: ExpoTicket[] };
+          const tickets = payload?.data ?? [];
+          sent += tickets.filter((ticket) => ticket?.status === "ok").length;
+          logPushErrors("send", tickets);
+          awaitingReceipt.push(...pendingReceipts(messages, tickets, Date.now()));
+          dead.push(...tokensToDrop(messages, tickets));
+        } catch (e) {
+          // One batch that cannot be sent must not stop the others.
+          console.error("[send-push] batch failed", (e as Error)?.message);
+          for (const entry of group) retry.add(entry.rowId);
         }
-
-        const payload = (await response.json()) as { data?: ExpoTicket[] };
-        const tickets = payload?.data ?? [];
-        sent += tickets.filter((ticket) => ticket?.status === "ok").length;
-        dead.push(...tokensToDrop(group, tickets));
       }
+      if (sent > 0) console.log(`[send-push] accepted ${sent} of ${outgoing.length}`);
 
       /*
        * Drop tokens Expo says are gone.
@@ -142,7 +224,8 @@ export async function handleSendPush(request: Request): Promise<Response> {
       }
 
       /*
-       * Stamp everything considered, including rows that produced no message.
+       * Stamp everything considered, including rows that produced no message,
+       * except the ones being retried.
        *
        * The alternative - stamping only what was sent - means every sweep
        * forever reconsiders every notification belonging to somebody with no
@@ -150,7 +233,7 @@ export async function handleSendPush(request: Request): Promise<Response> {
        */
       const stampedAt = new Date().toISOString();
       await mutateIn(
-        rows.map((row) => row.id),
+        rows.filter((row) => !retry.has(row.id)).map((row) => row.id),
         (ids) =>
           admin
             .from("notifications" as never)
@@ -162,7 +245,7 @@ export async function handleSendPush(request: Request): Promise<Response> {
       return {
         result: { sent, considered: rows.length, tokensDropped },
         rowsAffected: sent,
-        meta: { messages: messages.length, devices: devices.length },
+        meta: { messages: outgoing.length, devices: devices.length },
       };
     });
 
