@@ -56,11 +56,10 @@ describe("Label Sets parked", () => {
     expect(read(TEMPLATES)).toContain("export const SHOW_LABEL_SETS = false;");
   });
 
-  it("stays parked: no secondary tab strip, and the Add-section menu still gates it", () => {
+  it("stays parked: the hub's tab strip leaves it out, and the Add-section menu still gates it", () => {
     const s = read(TEMPLATES);
-    // The hub's own tab strip is gone (the sidebar navigates), so there is no
-    // strip entry to gate; what remains is the add-menu guard.
-    expect(s).not.toContain("<PageTabStrip");
+    expect(/const HUB_TABS[\s\S]*?\n\];/.exec(s)?.[0]).toBeTruthy();
+    expect(/const HUB_TABS[\s\S]*?\n\];/.exec(s)?.[0]).not.toContain("label-sets");
     expect(s).toMatch(/kind === "label_set" && !SHOW_LABEL_SETS/);
   });
 

@@ -24,10 +24,7 @@ describe("SHOW_WALKTHROUGH_TEMPLATES", () => {
     expect(src()).toContain("export const SHOW_WALKTHROUGH_TEMPLATES = false;");
   });
 
-  it("no longer draws a secondary tab strip on the hub", () => {
-    // The sidebar owns navigation now, so a parked feature can no longer be
-    // reached (or mistaken) for one of the visible tabs.
-    expect(src()).not.toContain("<PageTabStrip");
+  it("is not one of the tabs on the hub's strip", () => {
     expect(src()).not.toMatch(/label: "Walkthroughs"/);
   });
 
