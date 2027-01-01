@@ -9,6 +9,11 @@ import {
 import { AuthError, type ServiceContext } from "../../lib/user-context";
 import { geocodeAddressInputSchema, geocodeAddressService } from "../maps/geocode";
 import { synthesizeBreezeSpeechService, synthesizeSpeechInputSchema } from "../tts/synthesize";
+import {
+  editTemplateWithAiInputSchema,
+  editTemplateWithAiService,
+  getTemplateAiStatusService,
+} from "../ai/template-edit";
 import { transcribeVoiceNoteInputSchema, transcribeVoiceNoteService } from "../ai/voice-note";
 import {
   createPhotoCommentInputSchema,
@@ -1572,6 +1577,18 @@ export const rpcRegistry: Record<string, RpcEntry> = {
   getDocumentTemplate: authed(
     (d) => getDocumentTemplateInputSchema.parse(d),
     getDocumentTemplateService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  // "Change with AI" in the template editor. Returns the change; saves nothing.
+  getTemplateAiStatus: {
+    handle: async (ctx) => {
+      if (!ctx) throw new AuthError("Unauthorized");
+      return getTemplateAiStatusService(ctx);
+    },
+  },
+  editTemplateWithAi: authed(
+    (d) => editTemplateWithAiInputSchema.parse(d),
+    editTemplateWithAiService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+    { idempotent: true },
   ),
   // What "Use in a project" asks before it creates anything: the body, plus
   // every merge field paired with the value that project fills it with.
