@@ -314,10 +314,7 @@ export const getPlatformUserDetail = rpcOp<{ userId: string }, PlatformUserDetai
 );
 
 export type UserSupportAction =
-  | "send_password_reset"
-  | "resend_confirmation"
-  | "suspend"
-  | "reinstate";
+  "send_password_reset" | "resend_confirmation" | "suspend" | "reinstate";
 
 export const runUserSupportAction = rpcOp<
   { userId: string; action: UserSupportAction; reason: string; origin?: string },
@@ -326,7 +323,7 @@ export const runUserSupportAction = rpcOp<
 
 export const deletePlatformUser = rpcOp<
   { userId: string; reason: string; confirmEmail: string },
-  { ok: true; orphanedProjects: number }
+  { ok: true; movedProjects: number; deletedProjects: number }
 >("deletePlatformUser");
 
 export interface TeamBillingDetail {

@@ -90,7 +90,7 @@ export function AdminUserDetailPage() {
     const reason = await prompt({
       title: "Delete this account",
       description:
-        "This cannot be undone. Their projects are NOT deleted - they stay in the database, attributed to a user who no longer exists.",
+        "This cannot be undone. Jobs they made for a company they work for move to that company's owner. If they own the company, its jobs are deleted with them.",
       label: "Reason (recorded in the audit log)",
       confirmText: "Continue",
     });
@@ -112,8 +112,8 @@ export function AdminUserDetailPage() {
         data: { userId, reason: reason.trim(), confirmEmail: typed.trim() },
       });
       toast.success(
-        res.orphanedProjects
-          ? `Account deleted. ${res.orphanedProjects} project(s) are now unattributed.`
+        res.movedProjects
+          ? `Account deleted. ${res.movedProjects} job(s) moved to the company owner.`
           : "Account deleted.",
       );
       void qc.invalidateQueries({ queryKey: ["admin", "users"] });

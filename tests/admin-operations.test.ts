@@ -83,9 +83,22 @@ describe("support console", () => {
     expect(src).toContain("You cannot delete your own account");
   });
 
-  it("reports rather than destroys the projects of a deleted user", () => {
+  it("moves a team member's jobs to the owner before deleting them", () => {
+    /*
+     * `projects.created_by` is ON DELETE CASCADE, so without this the delete
+     * takes every job they created. The dialog used to promise it did not.
+     */
     const src = read("apps/api/src/domains/admin/user-detail.ts");
-    expect(src).toContain("orphanedProjects");
+    const moved = src.indexOf("await handOverCompanyWork(");
+    expect(moved).toBeGreaterThan(-1);
+    expect(moved).toBeLessThan(src.indexOf("await admin.auth.admin.deleteUser("));
+    for (const screen of [
+      "apps/web/src/features/admin/pages/AdminUserDetailPage.tsx",
+      "apps/mobile/app/(app)/admin/user/[id].tsx",
+    ]) {
+      expect(read(screen)).toContain("move to that company's owner");
+      expect(read(screen)).not.toMatch(/projects are not deleted/i);
+    }
   });
 });
 

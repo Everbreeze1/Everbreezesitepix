@@ -222,10 +222,7 @@ export async function getPlatformUserDetail(userId: string): Promise<PlatformUse
 }
 
 export type UserSupportAction =
-  | "send_password_reset"
-  | "resend_confirmation"
-  | "suspend"
-  | "reinstate";
+  "send_password_reset" | "resend_confirmation" | "suspend" | "reinstate";
 
 export async function runUserSupportAction(
   userId: string,
@@ -245,12 +242,12 @@ export async function deletePlatformUser(
   reason: string,
   confirmEmail: string,
 ): Promise<number> {
-  const result = await api.rpc<{ orphanedProjects?: number }>(
+  const result = await api.rpc<{ movedProjects?: number }>(
     "deletePlatformUser",
     { userId, reason, confirmEmail },
     { idempotencyKey: randomUUID() },
   );
-  return result?.orphanedProjects ?? 0;
+  return result?.movedProjects ?? 0;
 }
 
 export async function setAdminRole(
@@ -512,9 +509,7 @@ export async function listAllNotifications(
 }
 
 export type NotificationTarget =
-  | { type: "all" }
-  | { type: "team"; teamId: string }
-  | { type: "user"; userId: string };
+  { type: "all" } | { type: "team"; teamId: string } | { type: "user"; userId: string };
 
 export async function sendAdminNotification(args: {
   title: string;

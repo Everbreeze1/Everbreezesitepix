@@ -93,6 +93,24 @@ function tableMissing(error: DbError): boolean {
   return error?.code === "PGRST205" || error?.code === "42P01";
 }
 
+/**
+ * The team somebody works on but does not own, or null. Throws on a failed
+ * read, because that looks like "on no team" and would delete company jobs.
+ */
+export async function employerTeamId(
+  client: ReturnType<typeof getSupabaseAdmin>,
+  userId: string,
+): Promise<string | null> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client as any)
+    .from("team_members")
+    .select("team_id, role")
+    .eq("user_id", userId);
+  if (error) throw new Error(`team_members: ${error.message}`);
+  const rows = (data ?? []) as { team_id: string; role: string }[];
+  return rows.find((row) => row.role !== "owner")?.team_id ?? null;
+}
+
 export async function handOverCompanyWork(
   client: ReturnType<typeof getSupabaseAdmin>,
   userId: string,

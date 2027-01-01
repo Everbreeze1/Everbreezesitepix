@@ -4,6 +4,7 @@ import { requirePlatformAdmin } from "../../lib/admin-context";
 import { selectIn } from "../../lib/chunked-in";
 import { sendSignupConfirmationEmail } from "../email/signup-confirmation";
 import { logAdminAction, logAdminRead } from "./audit";
+import { employerTeamId, handOverCompanyWork } from "../account/hand-over-work";
 import type { AuthedContext } from "../../lib/user-context";
 
 /*
@@ -405,15 +406,16 @@ export const deletePlatformUserInputSchema = z.object({
  * `team_members` and the profile all reference `auth.users` with ON DELETE
  * CASCADE, so removing the auth user is what removes the account.
  *
- * Their projects are NOT deleted. `projects.created_by` is the only link, and
- * silently destroying a team's work because one member left is not a support
- * action - it is data loss with a friendly button. The count is logged so the
- * orphaning is at least visible afterwards.
+ * `projects.created_by` cascades too, so jobs they set up for a company they do
+ * not own are put in that company's owner's name first, exactly as when they
+ * delete their own login. If that fails, nothing is deleted. Jobs in a company
+ * they own themselves have nobody to go to and are deleted with them; both
+ * counts are logged.
  */
 export async function deletePlatformUserService(
   ctx: AuthedContext,
   data: z.infer<typeof deletePlatformUserInputSchema>,
-): Promise<{ ok: true; orphanedProjects: number }> {
+): Promise<{ ok: true; movedProjects: number; deletedProjects: number }> {
   await requirePlatformAdmin(ctx.userId, "owner");
   const admin = getSupabaseAdmin();
 
@@ -428,11 +430,31 @@ export async function deletePlatformUserService(
     throw new Error("The typed email does not match this account. Nothing was deleted.");
   }
 
-  const { count: orphanedProjects } = await (admin as any)
+  let movedProjects: number;
+  try {
+    const moved = await handOverCompanyWork(
+      admin,
+      data.userId,
+      await employerTeamId(admin, data.userId),
+    );
+    movedProjects = moved.projects;
+  } catch (e: unknown) {
+    console.error(
+      "[admin-delete-user] could not hand over company work",
+      e instanceof Error ? e.message : String(e),
+    );
+    throw new Error(
+      "Their company's jobs could not be moved to the owner, so the account was not deleted. Try again in a few minutes.",
+    );
+  }
+
+  // Whatever is still in their name goes with them.
+  const { count } = await (admin as any)
     .from("projects")
     .select("id", { count: "exact", head: true })
     .eq("created_by", data.userId)
     .is("deleted_at", null);
+  const deletedProjects = (count as number | null) ?? 0;
 
   // Logged BEFORE the delete: the row references the actor, not the target, so
   // it survives the cascade, but writing it first means a delete that half
@@ -442,11 +464,11 @@ export async function deletePlatformUserService(
     action: "delete_user",
     targetType: "user",
     targetId: data.userId,
-    metadata: { email, reason: data.reason, orphanedProjects: orphanedProjects ?? 0 },
+    metadata: { email, reason: data.reason, movedProjects, deletedProjects },
   });
 
   const { error } = await admin.auth.admin.deleteUser(data.userId);
   if (error) throw new Error(error.message);
 
-  return { ok: true, orphanedProjects: orphanedProjects ?? 0 };
+  return { ok: true, movedProjects, deletedProjects };
 }
