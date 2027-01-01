@@ -5,6 +5,7 @@ import {
   CircleOutline,
   Clock,
   Copy,
+  PaintBucket,
   Palette,
   Redo2,
   RotateCw,
@@ -48,6 +49,7 @@ export type IconName =
   | "close"
   | "copy"
   | "label"
+  | "fill"
   | "save";
 
 type LucideLike = ComponentType<{ color?: string; size?: number; strokeWidth?: number }>;
@@ -58,6 +60,7 @@ const LUCIDE: Partial<Record<IconName, LucideLike>> = {
   rect: Square,
   text: Type,
   label: Type,
+  fill: PaintBucket,
   timestamp: Clock,
   sticker: Smile,
   palette: Palette,

@@ -985,6 +985,7 @@ export type Database = {
           archived: boolean;
           archived_at: string | null;
           caption: string | null;
+          covers_original: boolean;
           created_at: string;
           deleted_at: string | null;
           hidden: boolean;
@@ -1009,6 +1010,7 @@ export type Database = {
           archived?: boolean;
           archived_at?: string | null;
           caption?: string | null;
+          covers_original?: boolean;
           created_at?: string;
           deleted_at?: string | null;
           hidden?: boolean;
@@ -1033,6 +1035,7 @@ export type Database = {
           archived?: boolean;
           archived_at?: string | null;
           caption?: string | null;
+          covers_original?: boolean;
           created_at?: string;
           deleted_at?: string | null;
           hidden?: boolean;

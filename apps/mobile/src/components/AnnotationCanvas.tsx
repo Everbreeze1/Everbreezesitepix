@@ -109,7 +109,7 @@ function renderShape(s: Shape, pxPerInch: number | null, canvas: Size) {
           stroke={s.color}
           strokeWidth={s.width}
           strokeLinejoin="round"
-          fill="none"
+          fill={s.filled ? s.color : "none"}
         />
       );
     case "ellipse":
@@ -122,7 +122,7 @@ function renderShape(s: Shape, pxPerInch: number | null, canvas: Size) {
           ry={Math.abs(s.to.y - s.from.y) / 2}
           stroke={s.color}
           strokeWidth={s.width}
-          fill="none"
+          fill={s.filled ? s.color : "none"}
         />
       );
     case "arrow": {

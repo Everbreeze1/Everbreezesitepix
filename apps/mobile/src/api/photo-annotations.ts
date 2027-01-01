@@ -57,6 +57,8 @@ export async function saveAnnotatedPhoto(options: {
   phase: string;
   /** The photo being marked up, so the copy can be shown beside it. */
   annotatedFrom?: string | null;
+  /** The copy hides part of it, so customers get the copy instead. */
+  coversOriginal?: boolean;
   /** Carried through so the queued row records the real pixel size. */
   width?: number | null;
   height?: number | null;
@@ -103,6 +105,7 @@ export async function saveAnnotatedPhoto(options: {
     phase: options.phase as PhotoUploadPayload["phase"],
     tags: [],
     annotatedFrom: options.annotatedFrom ?? null,
+    coversOriginal: options.coversOriginal ?? false,
     width: options.width ?? null,
     height: options.height ?? null,
   };
