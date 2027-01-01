@@ -99,6 +99,8 @@ export type PhotoViewerProps = {
   inProject?: boolean;
   /** Opened from this task's screen, so tapping it in the Tasks tab goes back. */
   fromTaskId?: string;
+  /** Start on the Comments tab with this comment marked (from a notification). */
+  commentId?: string | null;
 };
 
 /**
@@ -130,6 +132,7 @@ export function PhotoViewer({
   onEndReached,
   inProject = false,
   fromTaskId,
+  commentId,
 }: PhotoViewerProps) {
   const focused = useIsFocused();
   const [currentId, setCurrentId] = useState<string | null>(photoId);
@@ -138,8 +141,8 @@ export function PhotoViewer({
    * what is inside it, and the tab, the sheet and any unsaved edit should all
    * still be there after a trip to Annotate and back.
    */
-  const [tab, setTab] = useState<PanelTab>("details");
-  const [snap, setSnap] = useState<SheetSnap>("peek");
+  const [tab, setTab] = useState<PanelTab>(commentId ? "comments" : "details");
+  const [snap, setSnap] = useState<SheetSnap>(commentId ? "half" : "peek");
   const [chromeHidden, setChromeHidden] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [overrides, setOverrides] = useState<Record<string, PhotoPatch>>({});
@@ -188,6 +191,7 @@ export function PhotoViewer({
           onEndReached={onEndReached}
           inProject={inProject}
           fromTaskId={fromTaskId}
+          commentId={commentId}
           tab={tab}
           setTab={setTab}
           snap={snap}
@@ -215,6 +219,7 @@ function ViewerBody({
   onEndReached,
   inProject,
   fromTaskId,
+  commentId,
   tab,
   setTab,
   snap,
@@ -236,6 +241,7 @@ function ViewerBody({
   onEndReached?: () => void;
   inProject: boolean;
   fromTaskId?: string;
+  commentId?: string | null;
   tab: PanelTab;
   setTab: (tab: PanelTab) => void;
   snap: SheetSnap;
@@ -528,6 +534,7 @@ function ViewerBody({
               projectId={projectId}
               colors={viewerThreadColors}
               seed={seed}
+              commentId={commentId}
               onComposerFocus={expand}
             />
           </View>

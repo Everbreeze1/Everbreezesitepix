@@ -8,6 +8,7 @@ import {
   ScrollView,
   TextInput,
   View,
+  type LayoutChangeEvent,
   type NativeSyntheticEvent,
   type TextInputSelectionChangeEventData,
 } from "react-native";
@@ -69,6 +70,7 @@ import { PhotoViewer } from "@/components/photo-viewer";
 import { TaskEditorSheet } from "@/components/TaskEditorSheet";
 import { TaskPhotoStatusSheet, TASK_PHOTO_STATUS_ICONS } from "@/components/TaskPhotoStatusSheet";
 import { useAuth } from "@/lib/auth";
+import { revealOffset } from "@/lib/reveal-offset";
 import { useTaskViewer } from "@/lib/use-access";
 import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
 import { useSetTaskPhotoStatus } from "@/lib/use-task-photo-status";
@@ -85,6 +87,7 @@ import {
   PenLine,
   Plus,
   Send,
+  SquareCheckBig,
   Trash2,
   User,
 } from "@/ui/icons";
@@ -93,6 +96,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   ErrorState,
   Icon,
   IconButton,
@@ -110,7 +114,12 @@ const STATUS_TONE: Record<TaskStatus, BadgeTone> = {
 };
 
 export default function TaskDetailScreen() {
-  const { id, projectId } = useLocalSearchParams<{ id: string; projectId?: string }>();
+  // `comment` is set by a notification about one comment: scroll to it and mark it.
+  const {
+    id,
+    projectId,
+    comment: linkedCommentId,
+  } = useLocalSearchParams<{ id: string; projectId?: string; comment?: string }>();
   const theme = useTheme();
   // A reading column, not a stretched phone layout, on a tablet.
   // Centred upright on a tablet; spread and clear of the notch on its side.
@@ -132,6 +141,8 @@ export default function TaskDetailScreen() {
     queryKey,
     queryFn: () => listTaskCollaboration(id!),
     enabled: Boolean(id),
+    // A thread read seconds ago does not hold the comment just announced.
+    refetchOnMount: linkedCommentId ? "always" : true,
   });
 
   const membersQuery = useQuery({
@@ -154,6 +165,8 @@ export default function TaskDetailScreen() {
   });
 
   const task = tasksQuery.data?.find((row) => row.id === id) ?? null;
+  /** Deleted since the notification was sent, or no longer shared with you. */
+  const missing = tasksQuery.isSuccess && !tasksQuery.isFetching && !task;
   const viewer = useTaskViewer();
   const rights = taskEditRights(viewer, task);
 
@@ -179,6 +192,28 @@ export default function TaskDetailScreen() {
     () => Object.fromEntries((photoState?.photos ?? []).map((photo) => [photo.id, photo.url])),
     [photoState?.photos],
   );
+
+  /*
+   * Bring the comment a notification was about into view. Run again on every
+   * layout that moves it, because the photos above load later and push it down,
+   * until the reader scrolls for themselves.
+   */
+  const scroller = useRef<ScrollView>(null);
+  const spot = useRef({ section: 0, body: 0, top: 0, height: 0, viewport: 0 });
+  const readerScrolled = useRef(false);
+  const revealComment = useCallback((moved: Partial<typeof spot.current>) => {
+    const at = Object.assign(spot.current, moved);
+    if (readerScrolled.current || at.height === 0 || at.viewport === 0) return;
+    scroller.current?.scrollTo({
+      y: revealOffset({
+        top: at.section + at.body + at.top,
+        height: at.height,
+        viewport: at.viewport,
+        margin: spacing.lg,
+      }),
+      animated: false,
+    });
+  }, []);
 
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
   const byId = useMemo(() => new Map(members.map((member) => [member.user_id, member])), [members]);
@@ -429,7 +464,13 @@ export default function TaskDetailScreen() {
         }
       />
 
-      {collaborationQuery.isLoading ? (
+      {missing ? (
+        <EmptyState
+          icon={SquareCheckBig}
+          title="This task is no longer here"
+          body="It was deleted, or you no longer have access to it."
+        />
+      ) : collaborationQuery.isLoading ? (
         <SkeletonList rows={4} />
       ) : collaborationQuery.error ? (
         <ErrorState
@@ -442,6 +483,11 @@ export default function TaskDetailScreen() {
         />
       ) : (
         <ScrollView
+          ref={scroller}
+          onLayout={(e) => revealComment({ viewport: e.nativeEvent.layout.height })}
+          onScrollBeginDrag={() => {
+            readerScrolled.current = true;
+          }}
           contentContainerStyle={{
             paddingHorizontal: inset,
             paddingVertical: spacing.lg,
@@ -583,7 +629,13 @@ export default function TaskDetailScreen() {
             ) : null}
           </TaskSection>
 
-          <TaskSection icon={MessageSquare} title="Comments" count={comments.length}>
+          <TaskSection
+            icon={MessageSquare}
+            title="Comments"
+            count={comments.length}
+            onLayout={(e) => revealComment({ section: e.nativeEvent.layout.y })}
+            onBodyLayout={(e) => revealComment({ body: e.nativeEvent.layout.y })}
+          >
             {comments.length === 0 ? (
               <Text variant="body" tone="muted">
                 No comments yet. Write the first one in the box below.
@@ -592,10 +644,24 @@ export default function TaskDetailScreen() {
               comments.map((comment) => (
                 <View
                   key={comment.id}
+                  onLayout={
+                    comment.id === linkedCommentId
+                      ? (e) =>
+                          revealComment({
+                            top: e.nativeEvent.layout.y,
+                            height: e.nativeEvent.layout.height,
+                          })
+                      : undefined
+                  }
                   style={{
                     gap: spacing.xs,
                     padding: spacing.md,
                     borderRadius: radius.md,
+                    borderWidth: 2,
+                    borderColor:
+                      comment.id === linkedCommentId
+                        ? theme.colors.primary
+                        : theme.colors.secondary,
                     backgroundColor: theme.colors.secondary,
                   }}
                 >
@@ -795,40 +861,48 @@ function TaskSection({
   icon,
   title,
   count,
+  onLayout,
+  onBodyLayout,
   children,
 }: {
   icon: LucideIcon;
   title: string;
   count: number;
+  onLayout?: (event: LayoutChangeEvent) => void;
+  onBodyLayout?: (event: LayoutChangeEvent) => void;
   children: ReactNode;
 }) {
   const theme = useTheme();
   return (
-    <Card padded={false} style={{ borderColor: theme.colors.input }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: spacing.sm,
-          paddingHorizontal: spacing.lg,
-          paddingVertical: spacing.md,
-          backgroundColor: theme.colors.secondary,
-          borderBottomWidth: 1,
-          borderBottomColor: theme.colors.input,
-        }}
-      >
-        <Icon icon={icon} size="sm" tone="primary" />
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
-          {title}
-        </Text>
-        {count > 0 ? (
-          <Text variant="caption" tone="muted">
-            {count}
+    <View onLayout={onLayout}>
+      <Card padded={false} style={{ borderColor: theme.colors.input }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.sm,
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.md,
+            backgroundColor: theme.colors.secondary,
+            borderBottomWidth: 1,
+            borderBottomColor: theme.colors.input,
+          }}
+        >
+          <Icon icon={icon} size="sm" tone="primary" />
+          <Text variant="bodyStrong" style={{ flex: 1 }}>
+            {title}
           </Text>
-        ) : null}
-      </View>
-      <View style={{ padding: spacing.lg, gap: spacing.md }}>{children}</View>
-    </Card>
+          {count > 0 ? (
+            <Text variant="caption" tone="muted">
+              {count}
+            </Text>
+          ) : null}
+        </View>
+        <View onLayout={onBodyLayout} style={{ padding: spacing.lg, gap: spacing.md }}>
+          {children}
+        </View>
+      </Card>
+    </View>
   );
 }
 

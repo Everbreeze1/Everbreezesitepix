@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { notificationLinkTarget } from "../apps/web/src/lib/notification-link";
+import {
+  notificationLinkTarget,
+  notificationOpenTarget,
+} from "../apps/web/src/lib/notification-link";
 
 const ROOT = resolve(__dirname, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
@@ -54,6 +57,43 @@ describe("a photo notification opens the photo", () => {
 
     it("decodes values rather than handing the router a percent-escape", () => {
       expect(notificationLinkTarget("/projects/abc?photo=a%20b").search).toEqual({ photo: "a b" });
+    });
+  });
+
+  describe("opening the thing, not its project", () => {
+    const row = { linkPath: "/projects/p", projectId: "p", entityType: "task", entityId: "t" };
+
+    it("a completed task and an assigned checklist, whose links are bare", () => {
+      expect(notificationOpenTarget(row)).toEqual({ to: "/projects/p", search: { task: "t" } });
+      expect(notificationOpenTarget({ ...row, entityType: "checklist", entityId: "c" })).toEqual({
+        to: "/projects/p/checklists/c",
+      });
+    });
+
+    it("leaves a link that already points at a photo or a task alone", () => {
+      expect(notificationOpenTarget({ ...row, linkPath: "/projects/p?photo=x" })).toEqual({
+        to: "/projects/p",
+        search: { photo: "x" },
+      });
+      expect(
+        notificationOpenTarget({
+          ...row,
+          linkPath: "/projects/p?task=t",
+          entityType: "task_comment",
+          entityId: "c",
+        }),
+      ).toEqual({ to: "/projects/p", search: { task: "t" } });
+    });
+
+    it("has nowhere to go without a link or an item", () => {
+      expect(
+        notificationOpenTarget({
+          linkPath: null,
+          projectId: null,
+          entityType: null,
+          entityId: null,
+        }),
+      ).toBeNull();
     });
   });
 
@@ -114,7 +154,7 @@ describe("a photo notification opens the photo", () => {
         "apps/web/src/features/notifications/pages/NotificationsPage.tsx",
       ]) {
         const src = read(rel);
-        expect(src, rel).toMatch(/notificationLinkTarget\(n\.linkPath\)/);
+        expect(src, rel).toMatch(/notificationOpenTarget\(n\)/);
         expect(src, rel).not.toMatch(/navigate\(\{\s*to:\s*n\.linkPath\s*\}\)/);
       }
     });

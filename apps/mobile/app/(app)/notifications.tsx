@@ -133,8 +133,8 @@ export default function NotificationsScreen() {
       }
 
       const target = notificationTarget(n);
-      // Null is a real answer: team and workspace notifications point at
-      // surfaces the phone does not have native screens for yet. The row still
+      // Null is a real answer: billing notifications point at a surface the
+      // phone does not have a native screen for. The row still
       // marks itself read, it just does not navigate.
       if (target) router.push({ pathname: target.pathname as never, params: target.params });
     },

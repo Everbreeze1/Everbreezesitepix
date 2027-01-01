@@ -52,6 +52,7 @@ export function PhotoCommentsThread({
   seed,
   onComposerFocus,
   empty,
+  commentId,
 }: {
   photoId: string;
   projectId: string | null | undefined;
@@ -63,6 +64,8 @@ export function PhotoCommentsThread({
   onComposerFocus?: () => void;
   /** Replaces the default empty state, for a host drawn in the app theme. */
   empty?: ReactNode;
+  /** The comment a notification was about: scrolled to and outlined. */
+  commentId?: string | null;
 }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -80,6 +83,8 @@ export function PhotoCommentsThread({
     queryKey,
     queryFn: () => listPhotoComments(photoId),
     enabled: Boolean(photoId),
+    // A thread read seconds ago does not hold the comment just announced.
+    refetchOnMount: commentId ? "always" : true,
   });
 
   /*
@@ -94,6 +99,8 @@ export function PhotoCommentsThread({
   });
 
   const comments = useMemo(() => commentsQuery.data ?? [], [commentsQuery.data]);
+  const linkedIndex = commentId ? comments.findIndex((row) => row.id === commentId) : -1;
+  const shownLinked = useRef(false);
   const people = peopleQuery.data ?? [];
   const me = people.find((person) => person.userId === user?.id) ?? null;
   const myName = me?.fullName ?? me?.email ?? user?.email ?? null;
@@ -307,15 +314,29 @@ export function PhotoCommentsThread({
           }
           contentContainerStyle={{ padding: spacing.md, gap: spacing.md, flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
-          initialNumToRender={12}
+          // Everything down to the linked comment, so it can be scrolled to.
+          initialNumToRender={Math.max(12, linkedIndex + 1)}
           windowSize={7}
+          onScrollToIndexFailed={() => listRef.current?.scrollToEnd({ animated: false })}
           onContentSizeChange={() => {
+            if (linkedIndex >= 0) {
+              // Once: rows drawn below it later must not pull the list away.
+              if (shownLinked.current) return;
+              shownLinked.current = true;
+              listRef.current?.scrollToIndex({
+                index: linkedIndex,
+                viewPosition: 0.5,
+                animated: false,
+              });
+              return;
+            }
             if (comments.length > 0) listRef.current?.scrollToEnd({ animated: false });
           }}
           renderItem={({ item }) => (
             <CommentRow
               comment={item}
               colors={c}
+              linked={item.id === commentId}
               canDelete={canDeleteComment(item, user?.id ?? null)}
               onDelete={() => confirmDelete(item)}
             />
@@ -485,11 +506,13 @@ export function PhotoCommentsThread({
 function CommentRow({
   comment,
   colors: c,
+  linked,
   canDelete,
   onDelete,
 }: {
   comment: PhotoComment;
   colors: ThreadColors;
+  linked: boolean;
   canDelete: boolean;
   onDelete: () => void;
 }) {
@@ -504,8 +527,8 @@ function CommentRow({
           padding: spacing.md,
           borderRadius: radius.md,
           backgroundColor: c.card,
-          borderWidth: 1,
-          borderColor: c.border,
+          borderWidth: linked ? 2 : 1,
+          borderColor: linked ? c.primary : c.border,
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
