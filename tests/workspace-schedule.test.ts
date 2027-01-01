@@ -746,16 +746,20 @@ describe("telling one kind of item from another", () => {
   });
 });
 
-describe("the per-project Calendar the client asked to keep", () => {
+describe("the capture calendar", () => {
   /*
-   * "Keep the existing per-project Calendar as-is - it's still useful for
-   * reviewing capture history on a single job - this is a separate, additive
-   * view at the workspace level, not a replacement."
+   * It was kept on the project page too, for "reviewing capture history on a
+   * single job". Aj replaced it there on 2027-01-01: a job is a day or two, and
+   * finding them meant paging a whole calendar. The project now names its days
+   * outright (site-days.test.ts), and the month view stays in the Photo
+   * Library, where it can still be filtered to one project.
    */
-  it("is still the capture calendar, and is still what the project page renders", () => {
+  it("lives in the Photo Library, and the project page lists days instead", () => {
     expect(PHOTO_CALENDAR).toContain("Capture calendar");
     expect(PHOTO_CALENDAR).toContain("listTimelineActivity");
-    expect(DETAIL_PAGE).toContain("<PhotoCalendar");
+    expect(read("apps/web/src/features/gallery/pages/GalleryPage.tsx")).toContain("<PhotoCalendar");
+    expect(DETAIL_PAGE).not.toContain("<PhotoCalendar");
+    expect(DETAIL_PAGE).toContain("<ProjectSiteDays");
   });
 
   it("is a different component from the workspace one, reading different tables", () => {

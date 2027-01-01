@@ -117,10 +117,6 @@ describe("one viewer", () => {
     ]) {
       expect(read(file), file).toContain("<PhotoViewer");
     }
-    // The calendar hands the viewer the whole day, not a lone photo.
-    expect(read("apps/mobile/src/components/ProjectPhotoCalendar.tsx")).toContain(
-      "dayPhotos.data ?? undefined",
-    );
   });
 
   it("keeps the comments route as a wrapper around the same thread", () => {
@@ -218,7 +214,6 @@ describe("tags on the photo, no per-photo AI analysis", () => {
     for (const file of [
       "apps/mobile/app/(app)/project/[id]/index.tsx",
       "apps/mobile/app/(app)/(tabs)/gallery.tsx",
-      "apps/mobile/src/components/ProjectPhotoCalendar.tsx",
     ]) {
       expect(read(file)).toContain("<ThumbTagBadge tags={photo.tags} />");
     }

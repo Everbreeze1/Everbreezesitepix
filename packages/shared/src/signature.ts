@@ -11,16 +11,27 @@
 /** In the art's own markup, so an empty spot is known by its address alone. */
 const MARK = "signature-slot";
 
-const SLOT_SVG =
+const slotSvg = (text: string) =>
   `<svg xmlns='http://www.w3.org/2000/svg' id='${MARK}' width='100%' height='100%'>` +
   `<rect x='1' y='1' width='99%' height='97%' rx='8' fill='rgb(246,247,249)' ` +
   `stroke='rgb(160,168,182)' stroke-dasharray='6 5'/>` +
   `<line x1='8%' y1='76%' x2='92%' y2='76%' stroke='rgb(160,168,182)'/>` +
   `<text x='50%' y='56%' font-family='sans-serif' font-size='13' font-weight='700' ` +
-  `fill='rgb(100,108,124)' text-anchor='middle'>Tap to sign</text>` +
+  `fill='rgb(100,108,124)' text-anchor='middle'>${text}</text>` +
   `</svg>`;
 
-export const SIGNATURE_SLOT_SRC = `data:image/svg+xml;utf8,${encodeURIComponent(SLOT_SVG)}`;
+const slotSrc = (text: string) => `data:image/svg+xml;utf8,${encodeURIComponent(slotSvg(text))}`;
+
+export const SIGNATURE_SLOT_SRC = slotSrc("Tap to sign");
+/** Initials are a small signature, with an `alt` ending in "initials". */
+export const INITIALS_SLOT_SRC = slotSrc("Initials");
+
+const isInitials = (alt: unknown) => /\binitials$/i.test(String(alt ?? "").trim());
+
+/** The empty spot that goes with an `alt`. */
+export function emptySlotFor(alt: unknown): string {
+  return isInitials(alt) ? INITIALS_SLOT_SRC : SIGNATURE_SLOT_SRC;
+}
 
 /** A ruled line with room above it: what a reader gets where nobody has signed. */
 const SIGNATURE_LINE_SRC =
@@ -40,7 +51,7 @@ export function isSignatureSlot({ src }: ImageAttrs): boolean {
 export function isSigned({ src, alt, photoId }: ImageAttrs): boolean {
   return (
     !photoId &&
-    /\bsignature$/i.test(String(alt ?? "").trim()) &&
+    /\b(?:signature|initials)$/i.test(String(alt ?? "").trim()) &&
     String(src ?? "").startsWith("data:image/png")
   );
 }
@@ -58,7 +69,7 @@ const withSrc = (tag: string, src: string) => tag.replace(/(\ssrc=")[^"]*(")/i, 
 /** For a copy or a template: the spots stay, whoever signed them does not. */
 export function clearSignatures(html: string): string {
   return html.replace(IMG_RE, (tag) =>
-    isSigned(read(tag)) ? withSrc(tag, SIGNATURE_SLOT_SRC) : tag,
+    isSigned(read(tag)) ? withSrc(tag, emptySlotFor(read(tag).alt)) : tag,
   );
 }
 

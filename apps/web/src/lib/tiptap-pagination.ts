@@ -82,7 +82,9 @@ export function documentHeading(doc: ProseMirrorNode): string {
   const pick = h1 ?? first;
   if (!pick) return "";
   return pick
-    .textBetween(0, pick.content.size, " ", (leaf) => String(leaf.attrs?.label ?? ""))
+    .textBetween(0, pick.content.size, " ", (leaf) =>
+      leaf.type.name === "checkField" ? "" : String(leaf.attrs?.label ?? ""),
+    )
     .replace(/\s+/g, " ")
     .trim();
 }

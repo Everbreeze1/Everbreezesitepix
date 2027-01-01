@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { TextSelection } from "@tiptap/pm/state";
 import { Loader2, Mic, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,7 +75,9 @@ export function FillFieldEditor({ editor }: { editor: Editor | null }) {
   const original = useRef("");
 
   const label = target ? String(target.node.attrs.label ?? "") : "";
-  const kind = useMemo(() => fillFieldKind(label), [label]);
+  const who = target ? String(target.node.attrs.who ?? "") : "";
+  const isDate = target?.node.attrs.kind === "date";
+  const kind = useMemo(() => (isDate ? "date" : fillFieldKind(label)), [isDate, label]);
 
   const open = useCallback(
     (pos: number) => {
@@ -108,8 +111,11 @@ export function FillFieldEditor({ editor }: { editor: Editor | null }) {
       const node = editor.state.doc.nodeAt(pos);
       if (!node || node.type.name !== FILL_FIELD_NAME) return;
       // A drag that selected text reaching outside the blank is not a tap on it.
-      const { from, to } = editor.state.selection;
-      if (from !== to && (from < pos || to > pos + node.nodeSize)) return;
+      // Nor is a ticked box or photo still selected from the click before.
+      const { selection } = editor.state;
+      const { from, to } = selection;
+      const dragged = selection instanceof TextSelection && from !== to;
+      if (dragged && (from < pos || to > pos + node.nodeSize)) return;
       open(pos);
     };
     root.addEventListener("click", onClick);
@@ -208,7 +214,10 @@ export function FillFieldEditor({ editor }: { editor: Editor | null }) {
         // document would bring the tablet keyboard straight back up.
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
-        <div className="text-xs font-medium text-muted-foreground">{label || "Fill in"}</div>
+        <div className="text-xs font-medium text-muted-foreground">
+          {label || "Fill in"}
+          {who ? ` · filled in by ${who}` : ""}
+        </div>
         <div className="flex items-start gap-2">
           {kind === "long" ? (
             <Textarea

@@ -50,11 +50,15 @@ import { useInfiniteQuery, useQuery, useQueryClient, useMutation } from "@tansta
 import {
   displayCaption,
   formatPhotoDateGroup,
+  photoSiteDay,
   projectDisplayName,
+  siteDayLabel,
+  siteDaysLine,
   SHOW_WORKFLOWS,
 } from "@everlumen/shared";
 import {
   listProjectPhotoPage,
+  listProjectSiteDays,
   PHOTO_PAGE_SIZE,
   type PhotoListItem,
   type PhotoPage,
@@ -86,7 +90,6 @@ import { ProjectTabs, type ProjectTab } from "@/components/ProjectTabs";
 import { ProjectStatusChip } from "@/components/ProjectStatusChip";
 import { ProjectWorkflowStrip } from "@/components/ProjectWorkflowStrip";
 import { ProjectLabels } from "@/components/ProjectLabels";
-import { ProjectPhotoCalendar } from "@/components/ProjectPhotoCalendar";
 import { PhotoViewer, ThumbTagBadge, TileCaption } from "@/components/photo-viewer";
 import { ProjectVideos } from "@/components/ProjectVideos";
 import { PhotoFilterSheet } from "@/components/PhotoFilterSheet";
@@ -149,8 +152,6 @@ import {
 
 const GRID_GAP = spacing.sm;
 
-/** Tabs drawn on this screen. */
-type InPlaceTab = "photos" | "calendar";
 /** Tabs that open the section's own screen, which already exists as a route. */
 type LinkedTab =
   | "documents"
@@ -160,10 +161,11 @@ type LinkedTab =
   | "tasks"
   | "site-logs"
   | "walkthroughs";
-type DetailTab = InPlaceTab | LinkedTab;
+/** Photos is drawn on this screen. */
+type DetailTab = "photos" | LinkedTab;
 
 /*
- * The tab row. Photos and Calendar render here; the others push the page
+ * The tab row. Photos render here; the others push the page
  * that section has, each built on the same project sub-page header, so every
  * tab lands somewhere that looks like part of this screen.
  *
@@ -185,8 +187,6 @@ const ALL_TAB_DEFS: ProjectTab<DetailTab>[] = [
   { id: "tasks", label: "Tasks", icon: ListTodo },
   { id: "site-logs", label: "Site logs", icon: NotebookPen },
   { id: "walkthroughs", label: "Walkthroughs", icon: Video },
-  // This job's photos by day, as the web project page's Calendar tab.
-  { id: "calendar", label: "Calendar", icon: Calendar },
 ];
 
 // Workflows are hidden product-wide (`SHOW_WORKFLOWS`); the data stays.
@@ -271,16 +271,8 @@ export default function ProjectDetailScreen() {
   const [tagLogic, setTagLogic] = useState<TagLogic>("or");
   const [media, setMedia] = useState<MediaFilter>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  /*
-   * A day opened from the Calendar tab. Its photos may not be in the loaded
-   * grid, so the viewer pages through that day rather than the grid, as web's
-   * calendar viewer does.
-   */
-  const [calendarPick, setCalendarPick] = useState<{
-    photos: PhotoListItem[];
-    urls: Record<string, string>;
-  } | null>(null);
-  const [tab, setTab] = useState<InPlaceTab>("photos");
+  /* One day of the job, picked in the dot menu. It replaced the Calendar tab. */
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
   // Seeded from the param rather than set in an effect, so the lightbox is
   // already open on the first render instead of flashing the grid first.
@@ -353,15 +345,37 @@ export default function ProjectDetailScreen() {
   }, [photosQuery.data]);
 
   /*
+   * The days this job was worked on, counted from every photo on it rather
+   * than the pages loaded so far. Filed under the photos' own key, so whatever
+   * refreshes the grid (an upload landing, a trash, a move) refreshes these.
+   */
+  const siteDaysQuery = useQuery({
+    queryKey: ["project-photos", id, "site-days"],
+    queryFn: () => listProjectSiteDays(id!),
+    enabled: Boolean(id),
+  });
+  const siteDays = useMemo(() => siteDaysQuery.data ?? [], [siteDaysQuery.data]);
+  const onSite = siteDaysLine(siteDays);
+  // A day whose photos have all gone stops filtering: its chip is gone too.
+  const pickedSiteDay = siteDays.find((day) => day.date === pickedDay) ?? null;
+  const siteDay = pickedSiteDay?.date ?? null;
+
+  const dayPhotos = useMemo(
+    () =>
+      siteDay ? photos.filter((photo) => !photo.hidden && photoSiteDay(photo) === siteDay) : photos,
+    [photos, siteDay],
+  );
+
+  /*
    * Pages arrive newest first, so "oldest first" is the loaded list reversed.
    * That is only honest once every page is here, which the effect below sees
    * to: otherwise the "oldest" photo shown would just be the oldest one that
    * happened to be fetched.
    */
   const filtered = useMemo(() => {
-    const phased = filterPhotos(photos, { phase: filter, tags: tagFilter, logic: tagLogic });
+    const phased = filterPhotos(dayPhotos, { phase: filter, tags: tagFilter, logic: tagLogic });
     return sort === "newest" ? phased : [...phased].reverse();
-  }, [photos, filter, tagFilter, tagLogic, sort]);
+  }, [dayPhotos, filter, tagFilter, tagLogic, sort]);
 
   const tagCounts = useMemo(() => photoTagCounts(photos), [photos]);
 
@@ -381,8 +395,9 @@ export default function ProjectDetailScreen() {
   });
   const videos = videosQuery.data ?? [];
   const showPhotos = media !== "videos";
-  const filterCount = activeFilterCount({ phase: filter, tags: tagFilter, media });
+  const filterCount = activeFilterCount({ day: siteDay, phase: filter, tags: tagFilter, media });
   const clearFilters = () => {
+    setPickedDay(null);
     setFilter("all");
     setTagFilter([]);
     setMedia("all");
@@ -405,6 +420,21 @@ export default function ProjectDetailScreen() {
       void photosQuery.fetchNextPage();
     }
   }, [sort, photosQuery]);
+
+  /*
+   * A day can be older than the pages loaded so far, so keep reading until all
+   * of it is here. Stops on an error rather than asking a dead connection for
+   * ever; pulling down to refresh starts it again.
+   */
+  const dayIncomplete =
+    pickedSiteDay !== null &&
+    dayPhotos.length < pickedSiteDay.count &&
+    photosQuery.hasNextPage &&
+    !photosQuery.isFetchNextPageError;
+  const { fetchNextPage, isFetchingNextPage } = photosQuery;
+  useEffect(() => {
+    if (dayIncomplete && !isFetchingNextPage) void fetchNextPage();
+  }, [dayIncomplete, isFetchingNextPage, fetchNextPage]);
 
   /** Photos bucketed by capture day, newest day first, each day chunked into rows. */
   const sections = useMemo(() => {
@@ -472,20 +502,12 @@ export default function ProjectDetailScreen() {
 
   const tileSize = (screenWidth - gridSide * 2 - GRID_GAP * (columns - 1)) / columns;
   /*
-   * The header card and the calendar centre on a tablet rather than running
+   * The header card centres on a tablet rather than running
    * a line of status and labels a metre across. The photo grid stays full
    * width: it is a contact sheet, and wider means more photographs. On its
    * side the page spreads instead of centring (see `cardPageInsetFor`).
    */
   const headerInset = layout.cardInset(spacing.xl);
-  const calendarInset = layout.cardInset(spacing.lg);
-
-  /*
-   * What the photo viewer pages through: the day picked on the Calendar tab,
-   * or the grid as filtered and sorted on screen.
-   */
-  const viewerPhotos = calendarPick?.photos ?? filtered;
-  const viewerUrls = calendarPick?.urls ?? urls;
 
   const loadMore = useCallback(() => {
     /*
@@ -798,9 +820,7 @@ export default function ProjectDetailScreen() {
   ]);
 
   const onTab = (next: DetailTab) => {
-    const go = LINKED_TABS[next as LinkedTab];
-    if (go) go(String(id));
-    else setTab(next as InPlaceTab);
+    if (next !== "photos") LINKED_TABS[next](String(id));
   };
 
   return (
@@ -823,11 +843,11 @@ export default function ProjectDetailScreen() {
           />
         ) : (
           <SectionList
-            sections={tab === "photos" && showPhotos ? sections : []}
+            sections={showPhotos ? sections : []}
             keyExtractor={(row) => row.key}
             stickySectionHeadersEnabled={false}
             contentContainerStyle={{ paddingBottom: 140 }}
-            onEndReached={tab === "photos" && showPhotos ? loadMore : undefined}
+            onEndReached={showPhotos ? loadMore : undefined}
             onEndReachedThreshold={0.6}
             // The grid is fixed-height rows, so windowing can be tighter than
             // the default without blank space appearing during a fast scroll.
@@ -837,7 +857,10 @@ export default function ProjectDetailScreen() {
             refreshControl={
               <RefreshControl
                 refreshing={photosQuery.isRefetching && !photosQuery.isFetchingNextPage}
-                onRefresh={() => void photosQuery.refetch()}
+                onRefresh={() => {
+                  void photosQuery.refetch();
+                  void siteDaysQuery.refetch();
+                }}
                 tintColor={theme.colors.primary}
               />
             }
@@ -1012,6 +1035,16 @@ export default function ProjectDetailScreen() {
                     </Pressable>
                   ) : null}
 
+                  {/* When the job was done, from when its photos were taken. */}
+                  {onSite ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
+                      <Calendar size={14} color={theme.colors.primary} strokeWidth={2.25} />
+                      <UIText variant="caption" style={{ flex: 1, fontWeight: "600" }}>
+                        {onSite}
+                      </UIText>
+                    </View>
+                  ) : null}
+
                   {project?.description?.trim() ? (
                     <UIText variant="body" tone="muted" numberOfLines={6}>
                       {project.description.trim()}
@@ -1030,7 +1063,7 @@ export default function ProjectDetailScreen() {
                   />
                 ) : null}
 
-                <ProjectTabs tabs={tabs} value={tab} onChange={onTab} />
+                <ProjectTabs tabs={tabs} value="photos" onChange={onTab} />
 
                 <QueueBanner />
                 {shareError ? (
@@ -1043,152 +1076,141 @@ export default function ProjectDetailScreen() {
                   </UIText>
                 ) : null}
 
-                {tab === "photos" ? (
-                  <View style={{ paddingHorizontal: gridSide, paddingTop: spacing.lg }}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        marginBottom: spacing.md,
-                      }}
-                    >
-                      <UIText variant="heading" style={{ fontWeight: "700" }}>
-                        {photoCount}
-                      </UIText>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.lg }}>
-                        {showPhotos && photos.length > 0 ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={selecting ? "Done selecting" : "Select photos"}
-                            onPress={() => (selecting ? endSelection() : setSelectMode(true))}
-                            hitSlop={12}
-                            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-                          >
-                            <SquareCheckBig
-                              size={16}
-                              strokeWidth={2.25}
-                              color={theme.colors.primary}
-                            />
-                            <UIText
-                              variant="bodyStrong"
-                              tone="primary"
-                              style={{ fontWeight: "700" }}
-                            >
-                              {selecting ? "Done" : "Select"}
-                            </UIText>
-                          </Pressable>
-                        ) : null}
+                <View style={{ paddingHorizontal: gridSide, paddingTop: spacing.lg }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: spacing.md,
+                    }}
+                  >
+                    <UIText variant="heading" style={{ fontWeight: "700" }}>
+                      {photoCount}
+                    </UIText>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.lg }}>
+                      {showPhotos && photos.length > 0 ? (
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={
-                            filterCount > 0 ? `Filter photos, ${filterCount} on` : "Filter photos"
-                          }
-                          accessibilityHint="Before or after, tags, photos or videos, photo size and order"
-                          onPress={() => setFiltersOpen(true)}
+                          accessibilityLabel={selecting ? "Done selecting" : "Select photos"}
+                          onPress={() => (selecting ? endSelection() : setSelectMode(true))}
                           hitSlop={12}
-                          style={({ pressed }) => ({
-                            width: 32,
-                            height: 32,
-                            alignItems: "center",
-                            justifyContent: "center",
-                            borderRadius: radius.pill,
-                            backgroundColor:
-                              filterCount > 0 ? theme.colors.primary : theme.colors.card,
-                            opacity: pressed ? 0.6 : 1,
-                          })}
+                          style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
                         >
-                          <MoreGlyph
-                            size={20}
-                            color={
-                              filterCount > 0
-                                ? theme.colors.primaryForeground
-                                : theme.colors.primary
-                            }
+                          <SquareCheckBig
+                            size={16}
+                            strokeWidth={2.25}
+                            color={theme.colors.primary}
                           />
+                          <UIText variant="bodyStrong" tone="primary" style={{ fontWeight: "700" }}>
+                            {selecting ? "Done" : "Select"}
+                          </UIText>
                         </Pressable>
-                        {/* Newest or oldest first is set in the same menu. */}
-                      </View>
+                      ) : null}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          filterCount > 0 ? `Filter photos, ${filterCount} on` : "Filter photos"
+                        }
+                        accessibilityHint="Days, before or after, tags, photos or videos, photo size and order"
+                        onPress={() => setFiltersOpen(true)}
+                        hitSlop={12}
+                        style={({ pressed }) => ({
+                          width: 32,
+                          height: 32,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          borderRadius: radius.pill,
+                          backgroundColor:
+                            filterCount > 0 ? theme.colors.primary : theme.colors.card,
+                          opacity: pressed ? 0.6 : 1,
+                        })}
+                      >
+                        <MoreGlyph
+                          size={20}
+                          color={
+                            filterCount > 0 ? theme.colors.primaryForeground : theme.colors.primary
+                          }
+                        />
+                      </Pressable>
+                      {/* Newest or oldest first is set in the same menu. */}
                     </View>
+                  </View>
 
-                    {/*
+                  {/*
                       Who has been adding photos here, as the web prints it
                       above its grid. A log of the work, not the crew.
                     */}
-                    {showPhotos && contributorLog ? (
-                      <UIText
-                        variant="caption"
-                        tone="muted"
-                        accessibilityHint="Who has been adding photos here, not who is assigned"
-                        style={{ marginTop: -spacing.sm, marginBottom: spacing.md }}
-                      >
-                        {contributorLog}
-                      </UIText>
-                    ) : null}
+                  {showPhotos && contributorLog ? (
+                    <UIText
+                      variant="caption"
+                      tone="muted"
+                      accessibilityHint="Who has been adding photos here, not who is assigned"
+                      style={{ marginTop: -spacing.sm, marginBottom: spacing.md }}
+                    >
+                      {contributorLog}
+                    </UIText>
+                  ) : null}
 
-                    {/*
+                  {/*
                       Only the filters that are on, each a tap to take off. With
                       none on there is no row at all, and the photos start here.
                     */}
-                    {filterCount > 0 ? (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          flexWrap: "wrap",
-                          gap: spacing.sm,
-                          marginBottom: spacing.md,
-                        }}
-                      >
-                        {filter !== "all" ? (
-                          <Chip
-                            label={phaseFilterLabel(filter)}
-                            icon={X}
-                            selected
-                            onPress={() => setFilter("all")}
-                          />
-                        ) : null}
-                        {tagFilter.map((tag) => (
-                          <Chip
-                            key={tag}
-                            label={tag}
-                            icon={X}
-                            selected
-                            onPress={() => setTagFilter((current) => toggleTag(current, tag))}
-                          />
-                        ))}
-                        {media !== "all" ? (
-                          <Chip
-                            label={media === "photos" ? "Photos only" : "Videos only"}
-                            icon={X}
-                            selected
-                            onPress={() => setMedia("all")}
-                          />
-                        ) : null}
-                      </View>
-                    ) : null}
-
-                    {media !== "photos" && videos.length > 0 ? (
-                      <View style={{ marginBottom: spacing.md }}>
-                        <ProjectVideos videos={videos} />
-                      </View>
-                    ) : null}
-                  </View>
-                ) : tab === "calendar" ? (
-                  <View style={{ paddingVertical: spacing.lg, paddingHorizontal: calendarInset }}>
-                    <ProjectPhotoCalendar
-                      projectId={String(id)}
-                      width={screenWidth - calendarInset * 2}
-                      onOpenPhoto={(photo, _url, day) => {
-                        setCalendarPick(day ?? null);
-                        setLightboxId(photo.id);
+                  {filterCount > 0 ? (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        gap: spacing.sm,
+                        marginBottom: spacing.md,
                       }}
-                    />
-                  </View>
-                ) : null}
+                    >
+                      {siteDay ? (
+                        <Chip
+                          label={siteDayLabel(siteDay, siteDays)}
+                          icon={X}
+                          selected
+                          onPress={() => setPickedDay(null)}
+                        />
+                      ) : null}
+                      {filter !== "all" ? (
+                        <Chip
+                          label={phaseFilterLabel(filter)}
+                          icon={X}
+                          selected
+                          onPress={() => setFilter("all")}
+                        />
+                      ) : null}
+                      {tagFilter.map((tag) => (
+                        <Chip
+                          key={tag}
+                          label={tag}
+                          icon={X}
+                          selected
+                          onPress={() => setTagFilter((current) => toggleTag(current, tag))}
+                        />
+                      ))}
+                      {media !== "all" ? (
+                        <Chip
+                          label={media === "photos" ? "Photos only" : "Videos only"}
+                          icon={X}
+                          selected
+                          onPress={() => setMedia("all")}
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
+
+                  {media !== "photos" && videos.length > 0 ? (
+                    <View style={{ marginBottom: spacing.md }}>
+                      <ProjectVideos videos={videos} />
+                    </View>
+                  ) : null}
+                </View>
               </View>
             }
             ListEmptyComponent={
-              tab !== "photos" ? null : !showPhotos ? (
+              !showPhotos ? (
                 videos.length > 0 ? null : (
                   <EmptyState
                     icon={Video}
@@ -1203,7 +1225,7 @@ export default function ProjectDetailScreen() {
                   title="No photos yet"
                   body="Tap the camera button to take the first photos. They upload on their own, and keep queueing when there is no signal."
                 />
-              ) : (
+              ) : dayIncomplete ? null : (
                 <EmptyState
                   icon={ImageOff}
                   title="Nothing matches these filters"
@@ -1216,7 +1238,7 @@ export default function ProjectDetailScreen() {
               )
             }
             ListFooterComponent={
-              tab === "photos" && showPhotos && photosQuery.isFetchingNextPage ? (
+              showPhotos && photosQuery.isFetchingNextPage ? (
                 <ActivityIndicator
                   style={{ marginVertical: spacing.lg }}
                   color={theme.colors.primary}
@@ -1380,6 +1402,9 @@ export default function ProjectDetailScreen() {
       <PhotoFilterSheet
         visible={filtersOpen}
         onClose={() => setFiltersOpen(false)}
+        days={siteDays}
+        day={siteDay}
+        onDay={setPickedDay}
         phase={filter}
         onPhase={setFilter}
         tags={tagCounts}
@@ -1571,16 +1596,13 @@ export default function ProjectDetailScreen() {
         the photo itself. Opens on the deep-linked photo when there is one.
       */}
       <PhotoViewer
-        photos={viewerPhotos}
-        urls={viewerUrls}
+        photos={filtered}
+        urls={urls}
         photoId={lightboxId}
         onChangePhoto={setLightboxId}
-        onClose={() => {
-          setLightboxId(null);
-          setCalendarPick(null);
-        }}
+        onClose={() => setLightboxId(null)}
         projectId={String(id)}
-        onEndReached={calendarPick ? undefined : loadMore}
+        onEndReached={loadMore}
         inProject
         commentId={deepLinkPhoto ? deepLinkComment : undefined}
       />

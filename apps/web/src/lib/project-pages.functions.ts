@@ -1,3 +1,4 @@
+import type { SigningField } from "@everlumen/shared";
 import { rpcOp } from "./everlumen-api";
 
 export interface DocumentTreeFolder {
@@ -344,3 +345,81 @@ export const generateComprehensiveReport = rpcOp<
     summaryCount: number;
   }
 >("generateComprehensiveReport", { idempotent: true });
+
+// ============================================================
+// Send for signature
+// ============================================================
+
+export interface PageSigner {
+  id: string;
+  role: string;
+  name: string;
+  email: string;
+  status: "waiting" | "sent" | "viewed" | "signed" | "declined";
+  sentAt: string | null;
+  viewedAt: string | null;
+  signedAt: string | null;
+  declineReason: string | null;
+}
+
+export interface PageSigning {
+  id: string;
+  status: "out" | "completed" | "declined" | "cancelled";
+  sentAt: string;
+  completedAt: string | null;
+  signers: PageSigner[];
+}
+
+export const getPageSigning = rpcOp<
+  { pageId: string },
+  { available: boolean; signing: PageSigning | null }
+>("getPageSigning");
+
+export const sendForSignature = rpcOp<
+  {
+    pageId: string;
+    message?: string;
+    signers: { role: string; name: string; email: string }[];
+  },
+  { id: string }
+>("sendForSignature", { idempotent: true });
+
+export const remindSigner = rpcOp<{ signingId: string }, { ok: true; email: string }>(
+  "remindSigner",
+);
+
+export const cancelSigning = rpcOp<{ signingId: string }, { ok: true }>("cancelSigning");
+
+export const getSignedPdf = rpcOp<{ signingId: string }, { pdfBase64: string; filename: string }>(
+  "getSignedPdf",
+);
+
+/** What a signer's private link shows. No account: the token is the key. */
+export interface SigningView {
+  status: "not_found" | "cancelled" | "declined" | "waiting" | "ready" | "signed" | "completed";
+  title?: string;
+  senderName?: string;
+  signerName?: string;
+  role?: string;
+  message?: string | null;
+  contentHtml?: string;
+  headerHtml?: string | null;
+  footerHtml?: string | null;
+  fields?: SigningField[];
+  consent?: string;
+}
+
+export const getSigning = rpcOp<{ token: string }, SigningView>("getSigning");
+
+export const signDocument = rpcOp<
+  { token: string; name: string; agreed: true; answers: Record<string, string> },
+  { status: "signed" | "completed" }
+>("signDocument");
+
+export const declineSigning = rpcOp<{ token: string; reason?: string }, { ok: true }>(
+  "declineSigning",
+);
+
+export const getSigningPdf = rpcOp<{ token: string }, { pdfBase64: string; filename: string }>(
+  "getSigningPdf",
+);

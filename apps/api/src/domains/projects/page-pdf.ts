@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { signatureLines } from "@everlumen/shared";
+import { isFormFieldKind, signatureLines } from "@everlumen/shared";
 import {
   PDFDocument,
   StandardFonts,
@@ -102,6 +102,38 @@ interface Style {
 interface Word {
   text: string;
   style: Style;
+  /** A check box, drawn rather than written: no PDF font here has one. */
+  box?: "on" | "off";
+}
+
+function wordWidth(w: Word, font: PDFFont, size: number): number {
+  return w.box ? size : font.widthOfTextAtSize(sanitizeForWinAnsi(w.text), size);
+}
+
+/** Draw one word with its baseline at `y`. */
+function drawWord(
+  page: PDFPage,
+  w: Word,
+  at: { x: number; y: number; size: number; font: PDFFont; color: ReturnType<typeof rgb> },
+) {
+  if (!w.box) {
+    page.drawText(sanitizeForWinAnsi(w.text), at);
+    return;
+  }
+  const { x, size } = at;
+  const y = at.y - size * 0.1;
+  const side = size * 0.85;
+  page.drawRectangle({ x, y, width: side, height: side, borderColor: MUTED, borderWidth: 0.9 });
+  if (w.box === "off") return;
+  const line = (x1: number, y1: number, x2: number, y2: number) =>
+    page.drawLine({
+      start: { x: x + side * x1, y: y + side * y1 },
+      end: { x: x + side * x2, y: y + side * y2 },
+      thickness: 1.3,
+      color: TEXT,
+    });
+  line(0.2, 0.5, 0.42, 0.22);
+  line(0.42, 0.22, 0.82, 0.8);
 }
 
 const PAGE_W = 612;
@@ -331,11 +363,7 @@ class Layout {
     let line: Word[] = [];
     let lineWidth = 0;
     const spaceAt = (sz: number) => this.fonts.regular.widthOfTextAtSize(" ", sz);
-    const widthOf = (w: Word) =>
-      this.fontFor(w.style).widthOfTextAtSize(
-        sanitizeForWinAnsi(w.text),
-        this.sizeFor(w, opts.size),
-      );
+    const widthOf = (w: Word) => wordWidth(w, this.fontFor(w.style), this.sizeFor(w, opts.size));
 
     const flush = () => {
       if (!line.length) return;
@@ -353,9 +381,8 @@ class Layout {
         const size = this.sizeFor(w, opts.size);
         const font = this.fontFor(w.style);
         const color = w.style.color ?? TEXT;
-        const txt = sanitizeForWinAnsi(w.text);
-        this.page.drawText(txt, { x, y: this.y - lineSize, size, font, color });
-        const width = font.widthOfTextAtSize(txt, size);
+        drawWord(this.page, w, { x, y: this.y - lineSize, size, font, color });
+        const width = wordWidth(w, font, size);
         if (w.style.underline) {
           this.page.drawLine({
             start: { x, y: this.y - lineSize - 1.5 },
@@ -374,8 +401,7 @@ class Layout {
     for (const w of words) {
       const size = this.sizeFor(w, opts.size);
       const font = this.fontFor(w.style);
-      const txt = sanitizeForWinAnsi(w.text);
-      const width = font.widthOfTextAtSize(txt, size);
+      const width = wordWidth(w, font, size);
       const withSpace = lineWidth + (line.length ? spaceAt(size) : 0) + width;
       if (withSpace > opts.width && line.length) {
         flush();
@@ -422,6 +448,10 @@ function collectInlineWords(node: HtmlNode, inherited: Style): Word[] {
   }
   const out: Word[] = [];
   for (const child of node.children) out.push(...collectInlineWords(child, style));
+  // A field marked for somebody: its box, or a line to write on while empty.
+  const kind = node.attrs["data-fill-field"] === undefined ? undefined : node.attrs["data-kind"];
+  if (kind === "check") return [{ text: "", style, box: out.length ? "on" : "off" }];
+  if (isFormFieldKind(kind) && !out.length) return [{ text: "_".repeat(18), style }];
   return out;
 }
 
@@ -485,6 +515,11 @@ async function renderImageRow(
 ) {
   const embedded = await embedImages(layout, imgs);
   if (!embedded.length) return;
+
+  // Initials are small. At a photo's size they would fill the page.
+  if (imgs.every((i) => /\binitials$/i.test(i.attrs.alt ?? ""))) {
+    box = { x: box.x, width: Math.min(box.width, 130 * embedded.length) };
+  }
 
   if (embedded.length === 1) {
     const img = embedded[0];
@@ -757,7 +792,7 @@ async function measureTable(layout: Layout, table: ElementNode): Promise<Measure
       let line: Word[] = [];
       let lineW = 0;
       for (const w of collectInlineWords(cell, emptyStyle)) {
-        const width = layout.fontFor(w.style).widthOfTextAtSize(sanitizeForWinAnsi(w.text), size);
+        const width = wordWidth(w, layout.fontFor(w.style), size);
         if (lineW + width > innerW && line.length) {
           lines.push(line);
           line = [w];
@@ -799,9 +834,8 @@ function drawTableRow(layout: Layout, m: MeasuredTable, row: MeasuredRow) {
       let lx = x + CELL_PAD;
       for (const w of ln) {
         const font = layout.fontFor(w.style);
-        const txt = sanitizeForWinAnsi(w.text);
-        layout.page.drawText(txt, { x: lx, y: cy - size, size, font, color: TEXT });
-        lx += font.widthOfTextAtSize(txt, size) + 3;
+        drawWord(layout.page, w, { x: lx, y: cy - size, size, font, color: TEXT });
+        lx += wordWidth(w, font, size) + 3;
       }
       cy -= size + 4;
     }

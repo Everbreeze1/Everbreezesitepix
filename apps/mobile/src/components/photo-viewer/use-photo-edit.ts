@@ -23,7 +23,7 @@ function patchPages<T extends Paged>(data: T | undefined, id: string, patch: Pho
 /**
  * Write the change into every cache a photo is read from.
  *
- * The viewer can be opened from the project grid, the library or the calendar,
+ * The viewer can be opened from the project grid, the library or a task,
  * and each keeps its own copy of the row. Patching all of them means the tile
  * behind the viewer shows the new tag the moment the viewer closes, rather than
  * after the queue drains and a refetch lands.
@@ -34,16 +34,6 @@ export function patchPhotoCaches(queryClient: QueryClient, id: string, patch: Ph
   );
   queryClient.setQueriesData<Paged>({ queryKey: ["gallery-photos"] }, (data) =>
     patchPages(data, id, patch),
-  );
-  queryClient.setQueriesData<{ photos: PhotoListItem[] }>(
-    { queryKey: ["project-calendar-day"] },
-    (data) =>
-      data?.photos
-        ? {
-            ...data,
-            photos: data.photos.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)),
-          }
-        : data,
   );
   queryClient.setQueriesData<{ photos: PhotoListItem[] }>({ queryKey: ["task-photos"] }, (data) =>
     data?.photos

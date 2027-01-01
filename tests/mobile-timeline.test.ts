@@ -5,7 +5,6 @@ import {
   dayHeading,
   dayInWords,
   daysInMonth,
-  densityOf,
   isFutureMonth,
   isoDate,
   labelsDay,
@@ -146,27 +145,6 @@ describe("monthRange", () => {
     const { to } = monthRange({ year: 2026, month: 11 });
     expect(new Date(to).getFullYear()).toBe(2027);
     expect(new Date(to).getMonth()).toBe(0);
-  });
-});
-
-describe("densityOf", () => {
-  it("is fixed, not relative to the busiest day in view", () => {
-    /*
-     * Relative shading makes a quiet month look exactly like a busy one, which
-     * is the single thing a heat calendar exists to distinguish, and it makes
-     * two months incomparable when you page between them.
-     */
-    expect(densityOf(0)).toBe(0);
-    expect(densityOf(1)).toBe(1);
-    expect(densityOf(4)).toBe(1);
-    expect(densityOf(5)).toBe(2);
-    expect(densityOf(19)).toBe(2);
-    expect(densityOf(20)).toBe(3);
-    expect(densityOf(500)).toBe(3);
-  });
-
-  it("treats a negative count as empty rather than as a level", () => {
-    expect(densityOf(-1)).toBe(0);
   });
 });
 
