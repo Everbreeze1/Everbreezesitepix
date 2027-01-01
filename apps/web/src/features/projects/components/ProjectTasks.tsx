@@ -60,6 +60,7 @@ import { getMyTeam } from "@/lib/teams.functions";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { TaskPhotoChecklist } from "./TaskPhotoChecklist";
+import { TasksFromNoteButton, type NoteTask } from "./TasksFromNote";
 import {
   TASK_PHOTO_ITEMS_TABLE,
   TASK_PHOTO_ITEM_COLUMNS,
@@ -503,6 +504,56 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
   /* Who may hand work out, and who may edit what. Team members keep to their own. */
   const taskViewer = { userId: user?.id ?? null, role: taskRole };
   const canAssign = taskEditRights(taskViewer, null).canAssign;
+  const notePeople = pickableAssignees(
+    members,
+    (m) => m.user_id,
+    taskEditRights(taskViewer, null),
+    taskViewer,
+    null,
+  ).map((m) => ({ id: m.user_id, name: memberName(m) }));
+
+  /** Save the tasks somebody checked after the AI sorted a note into them. */
+  const addFromNote = async (drafts: NoteTask[]): Promise<boolean> => {
+    if (!user?.id) return false;
+    const chosen = new Set(drafts.map((d) => d.assigneeUserId));
+    for (const m of members) {
+      if (!chosen.has(m.user_id) || m.emailConfirmed !== false) continue;
+      if (!(await confirm(unconfirmedAssigneeConfirm(memberName(m))))) return false;
+    }
+    // One statement, so they are all saved or none are.
+    const { data, error } = await supabase
+      .from("tasks" as any)
+      .insert(
+        drafts.map((d) => ({
+          project_id: projectId,
+          created_by: user.id,
+          title: d.title,
+          description: d.description,
+          assignee_user_id: d.assigneeUserId,
+          assignee_email: d.assigneeUserId
+            ? (memberById.get(d.assigneeUserId)?.email ?? null)
+            : null,
+          assigned_by: d.assigneeUserId ? user.id : null,
+          due_date: d.due_date,
+          priority: d.priority,
+          status: "open",
+          completed_at: null,
+          photo_ids: [],
+        })),
+      )
+      .select("id, assignee_user_id");
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
+    ((data ?? []) as any[] as Array<Pick<Task, "id" | "assignee_user_id">>)
+      .filter((t) => t.assignee_user_id)
+      .forEach((t) => notifyTaskChanged(t.id));
+    toast.success(drafts.length === 1 ? "Task added" : `${drafts.length} tasks added`);
+    void load();
+    return true;
+  };
+
   const taskAssigneeName = (t: Task) =>
     t.assignee_user_id
       ? memberName(memberById.get(t.assignee_user_id))
@@ -1458,7 +1509,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
               : "Turn field observations into accountable next steps."}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-border bg-card/70 p-0.5">
             <button
               onClick={() => setView("list")}
@@ -1488,6 +1539,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
               </SelectContent>
             </Select>
           )}
+          <TasksFromNoteButton people={notePeople} onAdd={addFromNote} />
           <Button
             size="sm"
             onClick={() => {

@@ -318,7 +318,7 @@ function limitReached(access: Access): Error {
       : "";
   return Object.assign(
     new Error(
-      `Your company has used all ${access.limit} AI template changes for this month. They start over on the 1st.${more}`,
+      `Your company has used all ${access.limit} AI changes for this month. They start over on the 1st.${more}`,
     ),
     { status: 403 },
   );
@@ -371,8 +371,8 @@ async function release(id: string | null): Promise<void> {
 
 /**
  * Ask the model for one change, holding a slot of the company's monthly limit
- * while it works. Documents and checklists both come through here, so they
- * share one switch, one limit and one ledger.
+ * while it works. Documents, checklists and tasks from a note all come through
+ * here, so they share one switch, one limit and one ledger.
  *
  * `read` turns the answer into the result; `changed` says whether that result
  * is a change. A question back, or "I can't do that", is not one, so it is not

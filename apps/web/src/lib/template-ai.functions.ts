@@ -41,3 +41,16 @@ export const editChecklistWithAi = rpcOp<
     limit: number | null;
   }
 >("editChecklistWithAi", { idempotent: true, timeoutMs: AI_TIMEOUT_MS });
+
+export interface DraftTask {
+  title: string;
+  description: string | null;
+  priority: "low" | "normal" | "high" | "urgent";
+  due_date: string | null;
+}
+
+/** A note sorted into draft tasks. Saves nothing. Same monthly limit. */
+export const draftTasksFromNote = rpcOp<
+  { note: string; today: string },
+  { reply: string; tasks: DraftTask[]; used: number; limit: number | null }
+>("draftTasksFromNote", { idempotent: true, timeoutMs: AI_TIMEOUT_MS });
