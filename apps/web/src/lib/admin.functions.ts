@@ -314,7 +314,10 @@ export const getPlatformUserDetail = rpcOp<{ userId: string }, PlatformUserDetai
 );
 
 export type UserSupportAction =
-  "send_password_reset" | "resend_confirmation" | "suspend" | "reinstate";
+  | "send_password_reset"
+  | "resend_confirmation"
+  | "suspend"
+  | "reinstate";
 
 export const runUserSupportAction = rpcOp<
   { userId: string; action: UserSupportAction; reason: string; origin?: string },

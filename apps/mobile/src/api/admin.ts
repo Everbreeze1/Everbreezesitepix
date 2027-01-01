@@ -222,7 +222,10 @@ export async function getPlatformUserDetail(userId: string): Promise<PlatformUse
 }
 
 export type UserSupportAction =
-  "send_password_reset" | "resend_confirmation" | "suspend" | "reinstate";
+  | "send_password_reset"
+  | "resend_confirmation"
+  | "suspend"
+  | "reinstate";
 
 export async function runUserSupportAction(
   userId: string,
@@ -509,7 +512,9 @@ export async function listAllNotifications(
 }
 
 export type NotificationTarget =
-  { type: "all" } | { type: "team"; teamId: string } | { type: "user"; userId: string };
+  | { type: "all" }
+  | { type: "team"; teamId: string }
+  | { type: "user"; userId: string };
 
 export async function sendAdminNotification(args: {
   title: string;
