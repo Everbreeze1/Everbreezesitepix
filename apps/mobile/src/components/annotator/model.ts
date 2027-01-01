@@ -44,8 +44,15 @@ export type Shape =
   | (ShapeBase & { kind: "pen"; color: string; width: number; points: Point[] })
   | (ShapeBase & { kind: "polyline"; color: string; width: number; points: Point[] })
   | (ShapeBase & { kind: "arrow"; color: string; width: number; from: Point; to: Point })
-  | (ShapeBase & { kind: "rect"; color: string; width: number; from: Point; to: Point })
-  | (ShapeBase & { kind: "ellipse"; color: string; width: number; from: Point; to: Point })
+  | (ShapeBase & {
+      kind: "rect" | "ellipse";
+      color: string;
+      width: number;
+      from: Point;
+      to: Point;
+      /** Painted in solid with `color`, to cover something in the photo. */
+      filled?: boolean;
+    })
   | (ShapeBase & {
       kind: "measure";
       color: string;
@@ -193,6 +200,13 @@ export function getHandles(s: Shape): Handle[] {
     return [{ hit: { kind: "br" }, pos: { x: b.x + b.w, y: b.y + b.h } }];
   }
   return [];
+}
+
+/** Fill a circle or rectangle with its own color, or open it up again. */
+export function toggleFill(shapes: Shape[], id: string): Shape[] {
+  return shapes.map((s) =>
+    s.id === id && (s.kind === "rect" || s.kind === "ellipse") ? { ...s, filled: !s.filled } : s,
+  );
 }
 
 export function shapeContains(s: Shape, p: Point, tol: number): boolean {

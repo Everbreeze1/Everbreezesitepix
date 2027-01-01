@@ -16,6 +16,7 @@ import {
   Circle as CircleIcon,
   Square as SquareIcon,
   Palette,
+  PaintBucket,
   Check,
   Ruler,
 } from "lucide-react";
@@ -60,8 +61,15 @@ type Shape =
   | (ShapeBase & { kind: "pen"; color: string; width: number; points: Point[] })
   | (ShapeBase & { kind: "polyline"; color: string; width: number; points: Point[] })
   | (ShapeBase & { kind: "arrow"; color: string; width: number; from: Point; to: Point })
-  | (ShapeBase & { kind: "rect"; color: string; width: number; from: Point; to: Point })
-  | (ShapeBase & { kind: "ellipse"; color: string; width: number; from: Point; to: Point })
+  | (ShapeBase & {
+      kind: "rect" | "ellipse";
+      color: string;
+      width: number;
+      from: Point;
+      to: Point;
+      /** Painted in solid with `color`, to cover something in the photo. */
+      filled?: boolean;
+    })
   | (ShapeBase & { kind: "measure"; color: string; width: number; from: Point; to: Point })
   | (ShapeBase & { kind: "text"; color: string; size: number; pos: Point; text: string })
   | (ShapeBase & { kind: "sticker"; glyph: string; size: number; pos: Point });
@@ -835,6 +843,19 @@ export function PhotoAnnotator({
     setSelectedId(id);
   };
 
+  const toggleSelectedFill = () => {
+    if (!selected || (selected.kind !== "rect" && selected.kind !== "ellipse")) return;
+    const { id } = selected;
+    pushHistory(shapes);
+    setShapes((s) =>
+      s.map((sh) =>
+        sh.id === id && (sh.kind === "rect" || sh.kind === "ellipse")
+          ? { ...sh, filled: !sh.filled }
+          : sh,
+      ),
+    );
+  };
+
   const addLabelToSelected = () => {
     if (!selected) return;
     const b = getBoundingBox(
@@ -1359,7 +1380,7 @@ export function PhotoAnnotator({
                         4,
                         Math.min(
                           ((selectionBox.x + selectionBox.w) / canvasSize.w) * displaySize.w - 4,
-                          Math.max(0, displaySize.w - 180),
+                          Math.max(0, displaySize.w - 250),
                         ),
                       ),
                       top: Math.max(4, (selectionBox.y / canvasSize.h) * displaySize.h - 40),
@@ -1385,6 +1406,27 @@ export function PhotoAnnotator({
                         Label
                       </button>
                     ) : null}
+                    {(selected.kind === "rect" || selected.kind === "ellipse") && (
+                      <button
+                        type="button"
+                        onClick={toggleSelectedFill}
+                        aria-pressed={!!selected.filled}
+                        title={
+                          selected.filled
+                            ? "Show the photo through this shape again"
+                            : "Fill this shape with its color to cover what is behind it"
+                        }
+                        className={cn(
+                          "flex h-8 items-center gap-1 rounded-full px-2.5 text-xs",
+                          selected.filled
+                            ? "bg-primary text-primary-foreground hover:brightness-110"
+                            : "text-white hover:bg-white/10",
+                        )}
+                      >
+                        <PaintBucket className="h-3.5 w-3.5" />
+                        Fill
+                      </button>
+                    )}
                     {selected.kind === "measure" && (
                       <button
                         type="button"
@@ -2255,6 +2297,7 @@ function drawShape(
   } else if (s.kind === "rect") {
     ctx.beginPath();
     ctx.rect(s.from.x, s.from.y, s.to.x - s.from.x, s.to.y - s.from.y);
+    if (s.filled) fillSolid(ctx, s.color);
     ctx.stroke();
   } else if (s.kind === "ellipse") {
     const cx = (s.from.x + s.to.x) / 2;
@@ -2263,6 +2306,7 @@ function drawShape(
     const ry = Math.abs(s.to.y - s.from.y) / 2;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    if (s.filled) fillSolid(ctx, s.color);
     ctx.stroke();
   } else if (s.kind === "arrow") {
     drawTaperedArrow(ctx, s.from, s.to, s.width, s.color);
@@ -2288,6 +2332,13 @@ function drawShape(
     ctx.fillText(s.glyph, s.pos.x, s.pos.y);
   }
   ctx.restore();
+}
+
+/** Fully opaque on purpose: a filled shape is there to hide what is behind it. */
+function fillSolid(ctx: CanvasRenderingContext2D, color: string) {
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.fill();
 }
 
 /** Tapered arrow: starts skinny at `from`, grows to `width` at `to`, with filled arrowhead. */

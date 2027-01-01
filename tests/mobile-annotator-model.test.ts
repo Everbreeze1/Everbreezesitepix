@@ -30,6 +30,7 @@ import {
   stampDate,
   taperedArrowPath,
   textSizeFor,
+  toggleFill,
   transformShape,
   undoHistory,
   type Shape,
@@ -81,6 +82,39 @@ describe("web parity", () => {
       "Numbers",
     ]);
     expect(textSizeFor(img)).toBe(45);
+  });
+});
+
+describe("filling a shape to hide what is behind it", () => {
+  const filledRect = toggleFill([arrow, rect], "r")[1];
+
+  it("fills and opens only the chosen circle or rectangle", () => {
+    expect(filledRect).toEqual({ ...rect, filled: true });
+    expect(toggleFill([filledRect], "r")[0]).toEqual({ ...rect, filled: false });
+    expect(toggleFill([arrow, rect], "a")).toEqual([arrow, rect]);
+  });
+
+  it("stays filled when moved, resized, rotated, cropped and saved as a draft", () => {
+    const moved = transformShape(filledRect, { kind: "body" }, 10, 10, { x: 0, y: 0 });
+    const sized = transformShape(filledRect, { kind: "br" }, 0, 0, { x: 900, y: 800 });
+    const turned = rotateShapesCW([filledRect], img)[0];
+    const cropped = cropShapes([filledRect], { x: 50, y: 50, w: 900, h: 800 })[0];
+    for (const s of [moved, sized, turned, cropped]) expect(s).toMatchObject({ filled: true });
+    expect(parseShapes(serializeShapes([filledRect]))).toEqual([filledRect]);
+  });
+
+  it("is painted solid on both web and mobile", () => {
+    const canvas = readFileSync(
+      join(__dirname, "../apps/mobile/src/components/AnnotationCanvas.tsx"),
+      "utf8",
+    );
+    expect(canvas.match(/fill=\{s\.filled \? s\.color : "none"\}/g)).toHaveLength(2);
+    const web = readFileSync(
+      join(__dirname, "../apps/web/src/features/photos/components/PhotoAnnotator.tsx"),
+      "utf8",
+    );
+    expect(web.match(/if \(s\.filled\) fillSolid\(ctx, s\.color\);/g)).toHaveLength(2);
+    expect(web).toContain("onClick={toggleSelectedFill}");
   });
 });
 

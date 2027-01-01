@@ -65,6 +65,7 @@ import {
   stickerSizeFor,
   textSizeFor,
   timestampSizeFor,
+  toggleFill,
   toInches,
   toPhotoAfterCrop,
   toPhotoAfterRotate,
@@ -1373,6 +1374,15 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
         ) : selected.kind !== "sticker" ? (
           <BarButton icon="label" label="Label" onPress={addLabelToSelected} />
         ) : null}
+        {selected.kind === "rect" || selected.kind === "ellipse" ? (
+          <BarButton
+            icon="fill"
+            label="Fill"
+            accent={!!selected.filled}
+            on={!!selected.filled}
+            onPress={() => changeShapes((s) => toggleFill(s, selected.id))}
+          />
+        ) : null}
         {selected.kind === "measure" ? (
           <BarButton
             icon="measure"
@@ -1616,17 +1626,21 @@ function BarButton({
   onPress,
   danger,
   accent,
+  on,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   danger?: boolean;
   accent?: boolean;
+  /** For a button that switches something on and off: whether it is on. */
+  on?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={on === undefined ? undefined : { selected: on }}
       onPress={onPress}
       style={[styles.barBtn, accent ? { backgroundColor: ACCENT } : null]}
     >
@@ -1743,8 +1757,12 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 48,
     alignSelf: "center",
+    // Four buttons have to fit beside the tool rail on a narrow phone.
+    maxWidth: "100%",
     flexDirection: "row",
-    gap: 4,
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 2,
     padding: 4,
     borderRadius: 26,
     backgroundColor: "rgba(23,23,23,0.95)",
@@ -1754,9 +1772,9 @@ const styles = StyleSheet.create({
   barBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
     minHeight: 44,
-    paddingHorizontal: 12,
+    paddingHorizontal: 9,
     borderRadius: 22,
   },
   barText: { color: "#fff", fontSize: 13, fontWeight: "600" },
