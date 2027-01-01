@@ -9,6 +9,7 @@ import {
   headline,
   myTaskSections,
   needsYou,
+  finishedLabel,
   placeTask,
   taskCounterpart,
   tasksTabLabel,
@@ -291,6 +292,12 @@ describe("the Tasks tab", () => {
     expect(
       placeTask(rows, task({ id: "b", status: "in_progress" }), true).map((t) => t.status),
     ).toEqual(["open", "in_progress"]);
+  });
+
+  it("says who finished a task, when that was recorded", () => {
+    expect(finishedLabel("2h ago", "Sam")).toBe("Done 2h ago by Sam");
+    expect(finishedLabel("2h ago", null)).toBe("Done 2h ago");
+    expect(finishedLabel(null, "Sam")).toBeNull();
   });
 
   it("says the count aloud", () => {

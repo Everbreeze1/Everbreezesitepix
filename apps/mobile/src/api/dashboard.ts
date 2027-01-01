@@ -18,6 +18,9 @@ import type { DashTask, TaskSide } from "./dashboard-view";
 const TASK_FIELDS =
   "id, project_id, title, status, priority, due_date, created_by, assigned_by, assignee_user_id, assignee_email, completed_at";
 
+/** The history also says who finished each one. */
+const HISTORY_FIELDS = `${TASK_FIELDS}, completed_by` as const;
+
 /** How many finished tasks the history reads, newest first. */
 export const TASK_HISTORY_LIMIT = 100;
 
@@ -36,7 +39,34 @@ export async function listPersonTasks(
   side: TaskSide,
   done: boolean,
 ): Promise<DashTask[]> {
-  let query = supabase.from("tasks").select(TASK_FIELDS);
+  let { data, error } = await readPersonTasks(userId, side, done, done);
+  // Until 20270101120000_task_completed_by.sql is run there is no such column,
+  // and the history shows without the name.
+  if (done && (error?.code === "42703" || error?.code === "PGRST204")) {
+    ({ data, error } = await readPersonTasks(userId, side, done, false));
+  }
+  if (error) throw new Error(error.message);
+  const tasks = data ?? [];
+  if (tasks.length === 0) return tasks;
+
+  /*
+   * A job in the trash keeps its tasks, and the Tasks tab would count them with
+   * no job left to open. Asked as a second query, not an embed, for the reason
+   * given in `listGalleryPhotoPage`. If it fails the tasks still show.
+   */
+  const trashed = await supabase
+    .from("projects")
+    .select("id")
+    .in("id", Array.from(new Set(tasks.map((task) => task.project_id))))
+    .not("deleted_at", "is", null);
+  const gone = new Set(((trashed.data as { id: string }[] | null) ?? []).map((row) => row.id));
+  return tasks.filter((task) => !gone.has(task.project_id));
+}
+
+function readPersonTasks(userId: string, side: TaskSide, done: boolean, withCompleter: boolean) {
+  let query = supabase
+    .from("tasks")
+    .select<string, DashTask>(withCompleter ? HISTORY_FIELDS : TASK_FIELDS);
   query =
     side === "mine"
       ? query.eq("assignee_user_id", userId)
@@ -61,23 +91,7 @@ export async function listPersonTasks(
         // A hard cap, past what the "99+" on the Tasks tab can tell apart.
         .limit(200);
 
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  const tasks = (data as DashTask[] | null) ?? [];
-  if (tasks.length === 0) return tasks;
-
-  /*
-   * A job in the trash keeps its tasks, and the Tasks tab would count them with
-   * no job left to open. Asked as a second query, not an embed, for the reason
-   * given in `listGalleryPhotoPage`. If it fails the tasks still show.
-   */
-  const trashed = await supabase
-    .from("projects")
-    .select("id")
-    .in("id", Array.from(new Set(tasks.map((task) => task.project_id))))
-    .not("deleted_at", "is", null);
-  const gone = new Set(((trashed.data as { id: string }[] | null) ?? []).map((row) => row.id));
-  return tasks.filter((task) => !gone.has(task.project_id));
+  return query;
 }
 
 /** Open tasks assigned to this person: what Home and the Tasks tab's count read. */

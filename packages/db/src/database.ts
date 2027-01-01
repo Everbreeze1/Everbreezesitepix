@@ -2989,6 +2989,7 @@ export type Database = {
           blueprint_application_id: string | null;
           blueprint_origin_inferred: boolean;
           completed_at: string | null;
+          completed_by: string | null;
           created_at: string;
           created_by: string;
           description: string | null;
@@ -3010,6 +3011,7 @@ export type Database = {
           blueprint_application_id?: string | null;
           blueprint_origin_inferred?: boolean;
           completed_at?: string | null;
+          completed_by?: string | null;
           created_at?: string;
           created_by: string;
           description?: string | null;
@@ -3031,6 +3033,7 @@ export type Database = {
           blueprint_application_id?: string | null;
           blueprint_origin_inferred?: boolean;
           completed_at?: string | null;
+          completed_by?: string | null;
           created_at?: string;
           created_by?: string;
           description?: string | null;
