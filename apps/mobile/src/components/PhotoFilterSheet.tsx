@@ -1,19 +1,31 @@
-import { Switch, View } from "react-native";
-import type { MediaFilter, PhotoOrder, PhotoSize, TagLogic } from "@/api/photo-filter-view";
-import { spacing, useTheme } from "@/theme";
+import { View } from "react-native";
+import {
+  PHASE_FILTER_LABELS,
+  type MediaFilter,
+  type PhaseFilter,
+  type PhotoOrder,
+  type PhotoSize,
+  type TagLogic,
+} from "@/api/photo-filter-view";
+import { spacing } from "@/theme";
 import { Button, Chip, Sheet, Text } from "@/ui";
 
 /**
- * The project grid's extra filters, the phone version of the web "Filters"
- * popover: whether to show the photo tags row, whether several tags must all
- * match or any one of them, photos against videos, how big the tiles are and
- * which end of the job comes first.
+ * Everything that narrows or arranges the project grid, behind its dot menu:
+ * before or after, the tags on this job's photos, photos against videos, how
+ * big the tiles are and which end of the job comes first. The phase and tag
+ * rows used to sit over the grid and crowd the photos off a phone.
  */
 export function PhotoFilterSheet({
   visible,
   onClose,
-  showTags,
-  onShowTags,
+  phase,
+  onPhase,
+  tags,
+  selectedTags,
+  onToggleTag,
+  activeCount,
+  onClear,
   logic,
   onLogic,
   media,
@@ -26,8 +38,15 @@ export function PhotoFilterSheet({
 }: {
   visible: boolean;
   onClose: () => void;
-  showTags: boolean;
-  onShowTags: (next: boolean) => void;
+  phase: PhaseFilter;
+  onPhase: (next: PhaseFilter) => void;
+  /** Tags on the loaded photos, most used first. */
+  tags: { tag: string; count: number }[];
+  selectedTags: string[];
+  onToggleTag: (tag: string) => void;
+  /** How many filters are on, for the Clear button. */
+  activeCount: number;
+  onClear: () => void;
   logic: TagLogic;
   onLogic: (next: TagLogic) => void;
   media: MediaFilter;
@@ -38,44 +57,72 @@ export function PhotoFilterSheet({
   order: PhotoOrder;
   onOrder: (next: PhotoOrder) => void;
 }) {
-  const theme = useTheme();
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
       title="Filter photos"
-      footer={<Button label="Done" fullWidth onPress={onClose} />}
-    >
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: spacing.md,
-        }}
-      >
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="bodyStrong">Show photo tags</Text>
-          <Text variant="caption" tone="muted">
-            A row of the tags on these photos, to filter by.
-          </Text>
+      footer={
+        <View style={{ flexDirection: "row", gap: spacing.sm }}>
+          <Button
+            label="Clear"
+            variant="outline"
+            disabled={activeCount === 0}
+            onPress={onClear}
+            style={{ flex: 1 }}
+          />
+          <Button label="Done" onPress={onClose} style={{ flex: 1 }} />
         </View>
-        <Switch
-          accessibilityLabel="Show photo tags"
-          value={showTags}
-          onValueChange={onShowTags}
-          trackColor={{ true: theme.colors.primary, false: theme.colors.border }}
-        />
+      }
+    >
+      <View style={{ gap: spacing.sm }}>
+        <Text variant="overline" tone="muted">
+          SHOW
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+          {PHASE_FILTER_LABELS.map((option) => (
+            <Chip
+              key={option.id}
+              label={option.label}
+              selected={phase === option.id}
+              onPress={() => onPhase(option.id)}
+            />
+          ))}
+        </View>
       </View>
 
       <View style={{ gap: spacing.sm }}>
         <Text variant="overline" tone="muted">
-          FILTER TAGS BY
+          TAGS
         </Text>
-        <View style={{ flexDirection: "row", gap: spacing.sm }}>
-          <Chip label="Any tag (Or)" selected={logic === "or"} onPress={() => onLogic("or")} />
-          <Chip label="Every tag (And)" selected={logic === "and"} onPress={() => onLogic("and")} />
-        </View>
+        {tags.length === 0 ? (
+          <Text variant="caption" tone="muted">
+            None of the loaded photos are tagged yet.
+          </Text>
+        ) : (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+            {tags.map(({ tag, count }) => (
+              <Chip
+                key={tag}
+                label={tag}
+                count={count}
+                selected={selectedTags.includes(tag)}
+                onPress={() => onToggleTag(tag)}
+              />
+            ))}
+          </View>
+        )}
+        {/* Any or every only means something once two tags are picked. */}
+        {selectedTags.length > 1 ? (
+          <View style={{ flexDirection: "row", gap: spacing.sm }}>
+            <Chip label="Match any tag" selected={logic === "or"} onPress={() => onLogic("or")} />
+            <Chip
+              label="Match every tag"
+              selected={logic === "and"}
+              onPress={() => onLogic("and")}
+            />
+          </View>
+        ) : null}
       </View>
 
       <View style={{ gap: spacing.sm }}>
