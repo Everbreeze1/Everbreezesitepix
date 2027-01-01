@@ -75,6 +75,7 @@ import { supabase } from "@/integrations/everlumen/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useConfirm } from "@/hooks/use-confirm";
 import { useTeamMembers } from "@/hooks/use-team-members";
+import { taskEditRights } from "@everlumen/shared/team-permissions";
 import { completionRights, overrideConfirm } from "@/lib/assignment";
 import { formatCalendarDate, isCalendarDateOverdue } from "@everlumen/shared";
 import {
@@ -117,7 +118,7 @@ export function GroupPage() {
   const { groupId } = useParams({ from: "/_app/groups/$groupId" });
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { isManager, members } = useTeamMembers();
+  const { isManager, members, taskRole } = useTeamMembers();
   const confirm = useConfirm();
   const fetchGroup = getProjectGroup;
   const updateGroup = updateProjectGroup;
@@ -859,6 +860,10 @@ export function GroupPage() {
                                   ? "assigned"
                                   : "open";
                             const isEditing = editingTaskId === t.id;
+                            const canRename = taskEditRights(
+                              { userId: user?.id, role: taskRole },
+                              t,
+                            ).canEdit;
                             const progress = taskPhotoProgress(
                               t.photo_ids,
                               photoItems.get(t.id) ?? null,
@@ -888,12 +893,13 @@ export function GroupPage() {
                                   ) : (
                                     <button
                                       type="button"
+                                      disabled={!canRename}
                                       onClick={() => {
                                         setEditingTaskId(t.id);
                                         setEditingTaskTitle(t.title);
                                       }}
-                                      title="Click to rename"
-                                      className={`block w-full truncate text-left font-medium hover:text-primary ${done ? "text-muted-foreground line-through" : ""}`}
+                                      title={canRename ? "Click to rename" : t.title}
+                                      className={`block w-full truncate text-left font-medium ${canRename ? "hover:text-primary" : ""} ${done ? "text-muted-foreground line-through" : ""}`}
                                     >
                                       {t.title}
                                     </button>

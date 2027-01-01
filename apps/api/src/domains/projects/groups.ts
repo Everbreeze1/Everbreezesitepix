@@ -287,7 +287,7 @@ export async function getProjectGroupService(ctx: AuthedContext, data: any) {
       // one from here has to close them rather than stamp a status that the
       // next tick on any photo would roll straight back to in_progress.
       .select(
-        "id, project_id, title, status, priority, due_date, assignee_email, assignee_user_id, assigned_by, photo_ids, updated_at",
+        "id, project_id, created_by, title, status, priority, due_date, assignee_email, assignee_user_id, assigned_by, photo_ids, updated_at",
       )
       .in("project_id", projectIds)
       .order("status", { ascending: true })

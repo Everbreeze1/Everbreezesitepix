@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { TaskViewer } from "@everlumen/shared/team-permissions";
 import { getAdminAccess } from "@/api/admin";
 import { getMyTeam } from "@/api/team";
 import { canAuthorRecords, isManagerRole } from "@/api/record-edit-rules";
@@ -90,4 +91,18 @@ export function useWorkspaceAccess(enabled = true) {
     isLoading: query.isLoading,
     refetch: query.refetch,
   };
+}
+
+/**
+ * Who is asking about a task, for `taskEditRights`. Shares the `my-team` cache.
+ */
+export function useTaskViewer(enabled = true): TaskViewer {
+  const { user } = useAuth();
+  const query = useQuery({
+    queryKey: ["my-team"],
+    queryFn: getMyTeam,
+    enabled: enabled && Boolean(user?.id),
+    staleTime: 30_000,
+  });
+  return { userId: user?.id, role: query.data ? query.data.myRole : undefined };
 }

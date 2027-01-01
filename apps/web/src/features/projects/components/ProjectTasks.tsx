@@ -49,6 +49,7 @@ import {
   isPlausibleCalendarDate,
   todayCalendarDate,
 } from "@everlumen/shared";
+import { pickableAssignees, taskEditRights } from "@everlumen/shared/team-permissions";
 import { notifyTaskChanged } from "@/lib/tasks.functions";
 import { TaskCollaboration } from "./TaskCollaboration";
 import { supabase } from "@/integrations/everlumen/client";
@@ -238,6 +239,8 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
   const [filter, setFilter] = useState<"all" | Status>("all");
   const [view, setView] = useState<"list" | "board">("list");
   const [members, setMembers] = useState<TeamMemberLite[]>([]);
+  /** For `taskEditRights`: null is a solo account, undefined is not known yet. */
+  const [taskRole, setTaskRole] = useState<string | null | undefined>(undefined);
   /** Inline quick-add: most punch-list items are just a sentence. */
   const [quickTitle, setQuickTitle] = useState("");
   const [quickAdding, setQuickAdding] = useState(false);
@@ -377,6 +380,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
         emailConfirmed: typeof m.emailConfirmed === "boolean" ? m.emailConfirmed : null,
       }));
       setMembers(list);
+      setTaskRole(res?.myRole ?? null);
     } catch {
       setMembers([]);
     }
@@ -496,6 +500,9 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
     userId: user?.id ?? null,
     isManager: isManagerRole(user ? (memberById.get(user.id)?.role ?? null) : null),
   };
+  /* Who may hand work out, and who may edit what. Team members keep to their own. */
+  const taskViewer = { userId: user?.id ?? null, role: taskRole };
+  const canAssign = taskEditRights(taskViewer, null).canAssign;
   const taskAssigneeName = (t: Task) =>
     t.assignee_user_id
       ? memberName(memberById.get(t.assignee_user_id))
@@ -853,6 +860,8 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
     return selectedTasks.every((t) => pick(t) === first) ? first : "mixed";
   };
 
+  /** Every ticked task is one this person may re-prioritise and re-date. */
+  const selectionEditable = selectedTasks.every((t) => taskEditRights(taskViewer, t).canEdit);
   const selectionAssignee = sharedValue((t) => t.assignee_user_id);
   const selectionPriority = sharedValue((t) => t.priority);
   const selectionDue = sharedValue((t) => t.due_date);
@@ -1553,118 +1562,124 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
             unassigned would be a lie that costs somebody an accidental
             reassignment.
           */}
-          <Select
-            value={
-              selectionAssignee === "mixed"
-                ? "__mixed__"
-                : selectionAssignee
-                  ? selectionAssignee
-                  : "__none__"
-            }
-            disabled={bulkBusy}
-            onValueChange={(v) => {
-              if (v === "__mixed__") return;
-              void bulkAssign(v === "__none__" ? null : v);
-            }}
-          >
-            <SelectTrigger
-              className="h-8 w-[190px] border-border bg-card text-xs"
-              aria-label={`Assignee for the selected tasks: ${selectionAssigneeLabel}`}
+          {canAssign && (
+            <Select
+              value={
+                selectionAssignee === "mixed"
+                  ? "__mixed__"
+                  : selectionAssignee
+                    ? selectionAssignee
+                    : "__none__"
+              }
+              disabled={bulkBusy}
+              onValueChange={(v) => {
+                if (v === "__mixed__") return;
+                void bulkAssign(v === "__none__" ? null : v);
+              }}
             >
-              <span className="inline-flex min-w-0 items-center gap-1.5">
-                {selectionAssigneeMember ? (
-                  <Avatar className="h-4 w-4 shrink-0">
-                    {selectionAssigneeMember.avatar_url && (
-                      <AvatarImage src={selectionAssigneeMember.avatar_url} alt="" />
-                    )}
-                    <AvatarFallback className="text-[7px]">
-                      {initials(selectionAssigneeMember.full_name, selectionAssigneeMember.email)}
-                    </AvatarFallback>
-                  </Avatar>
-                ) : (
-                  <UserIcon className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span className="truncate">{selectionAssigneeLabel}</span>
-                {selectionAssigneeMember?.emailConfirmed === false && (
-                  <ShieldAlert className="h-3 w-3 shrink-0 text-amber-500" />
-                )}
-              </span>
-            </SelectTrigger>
-            <SelectContent>
-              {/* Only ever rendered so the trigger has something to bind to
-                  when the batch disagrees. Picking it is a no-op. */}
-              {selectionAssignee === "mixed" && (
-                <SelectItem value="__mixed__" disabled>
-                  Mixed - pick one to change them all
-                </SelectItem>
-              )}
-              <SelectItem value="__none__">
-                <span className="inline-flex items-center gap-1.5">
-                  <UserIcon className="h-3.5 w-3.5" /> Unassigned
-                </span>
-              </SelectItem>
-              {members.map((m) => (
-                <SelectItem key={m.user_id} value={m.user_id}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Avatar className="h-4 w-4">
-                      {m.avatar_url && <AvatarImage src={m.avatar_url} alt="" />}
-                      <AvatarFallback className="text-[8px]">
-                        {initials(m.full_name, m.email)}
+              <SelectTrigger
+                className="h-8 w-[190px] border-border bg-card text-xs"
+                aria-label={`Assignee for the selected tasks: ${selectionAssigneeLabel}`}
+              >
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  {selectionAssigneeMember ? (
+                    <Avatar className="h-4 w-4 shrink-0">
+                      {selectionAssigneeMember.avatar_url && (
+                        <AvatarImage src={selectionAssigneeMember.avatar_url} alt="" />
+                      )}
+                      <AvatarFallback className="text-[7px]">
+                        {initials(selectionAssigneeMember.full_name, selectionAssigneeMember.email)}
                       </AvatarFallback>
                     </Avatar>
-                    {memberName(m)}
-                    {m.emailConfirmed === false && (
-                      <ShieldAlert className="h-3 w-3 text-amber-500" />
-                    )}
+                  ) : (
+                    <UserIcon className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">{selectionAssigneeLabel}</span>
+                  {selectionAssigneeMember?.emailConfirmed === false && (
+                    <ShieldAlert className="h-3 w-3 shrink-0 text-amber-500" />
+                  )}
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                {/* Only ever rendered so the trigger has something to bind to
+                  when the batch disagrees. Picking it is a no-op. */}
+                {selectionAssignee === "mixed" && (
+                  <SelectItem value="__mixed__" disabled>
+                    Mixed - pick one to change them all
+                  </SelectItem>
+                )}
+                <SelectItem value="__none__">
+                  <span className="inline-flex items-center gap-1.5">
+                    <UserIcon className="h-3.5 w-3.5" /> Unassigned
                   </span>
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                {members.map((m) => (
+                  <SelectItem key={m.user_id} value={m.user_id}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Avatar className="h-4 w-4">
+                        {m.avatar_url && <AvatarImage src={m.avatar_url} alt="" />}
+                        <AvatarFallback className="text-[8px]">
+                          {initials(m.full_name, m.email)}
+                        </AvatarFallback>
+                      </Avatar>
+                      {memberName(m)}
+                      {m.emailConfirmed === false && (
+                        <ShieldAlert className="h-3 w-3 text-amber-500" />
+                      )}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
 
-          <Select
-            value={selectionPriority === "mixed" ? "__mixed__" : (selectionPriority ?? "normal")}
-            disabled={bulkBusy}
-            onValueChange={(v) => {
-              if (v === "__mixed__") return;
-              void bulkPatch(
-                { priority: v },
-                `${selected.size} set to ${PRIORITY_META[v as Priority].label}`,
-              );
-            }}
-          >
-            <SelectTrigger
-              className="h-8 w-[150px] border-border bg-card text-xs"
-              aria-label={`Priority for the selected tasks: ${
-                selectionPriority === "mixed"
-                  ? "mixed"
-                  : PRIORITY_META[(selectionPriority ?? "normal") as Priority].label
-              }`}
-            >
-              <span className="inline-flex min-w-0 items-center gap-1.5">
-                <Flag className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">
-                  {selectionPriority === "mixed"
-                    ? "Mixed"
-                    : PRIORITY_META[(selectionPriority ?? "normal") as Priority].label}
-                </span>
-              </span>
-            </SelectTrigger>
-            <SelectContent>
-              {selectionPriority === "mixed" && (
-                <SelectItem value="__mixed__" disabled>
-                  Mixed
-                </SelectItem>
-              )}
-              {(["low", "normal", "high", "urgent"] as Priority[]).map((p) => (
-                <SelectItem key={p} value={p}>
-                  {PRIORITY_META[p].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {selectionEditable && (
+            <>
+              <Select
+                value={
+                  selectionPriority === "mixed" ? "__mixed__" : (selectionPriority ?? "normal")
+                }
+                disabled={bulkBusy}
+                onValueChange={(v) => {
+                  if (v === "__mixed__") return;
+                  void bulkPatch(
+                    { priority: v },
+                    `${selected.size} set to ${PRIORITY_META[v as Priority].label}`,
+                  );
+                }}
+              >
+                <SelectTrigger
+                  className="h-8 w-[150px] border-border bg-card text-xs"
+                  aria-label={`Priority for the selected tasks: ${
+                    selectionPriority === "mixed"
+                      ? "mixed"
+                      : PRIORITY_META[(selectionPriority ?? "normal") as Priority].label
+                  }`}
+                >
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <Flag className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      {selectionPriority === "mixed"
+                        ? "Mixed"
+                        : PRIORITY_META[(selectionPriority ?? "normal") as Priority].label}
+                    </span>
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  {selectionPriority === "mixed" && (
+                    <SelectItem value="__mixed__" disabled>
+                      Mixed
+                    </SelectItem>
+                  )}
+                  {(["low", "normal", "high", "urgent"] as Priority[]).map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {PRIORITY_META[p].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-          {/* A bare date input rather than a picker in a popover. The value it
+              {/* A bare date input rather than a picker in a popover. The value it
               produces is already "YYYY-MM-DD", which is exactly what the `date`
               column stores, so nothing between here and Postgres has to guess
               at a timezone. No `min`: backdating a due date is a legitimate
@@ -1674,50 +1689,54 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
               that changes - an uncontrolled date input keeps whatever the
               browser last put in it otherwise, and would go on showing the old
               batch's date over a new one. */}
-          <label
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs"
-            title={
-              selectionDue === "mixed" ? "The selected tasks have different due dates" : undefined
-            }
-          >
-            <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-            <input
-              key={String(selectionDue)}
-              type="date"
-              disabled={bulkBusy}
-              defaultValue={selectionDue && selectionDue !== "mixed" ? selectionDue : ""}
-              /*
-               * `isPlausibleCalendarDate`, not just a truthy check.
-               *
-               * A date input emits a COMPLETE, VALID value on every segment
-               * change, so typing the year 2026 arrives here as 0002, 0020,
-               * 0202 and only then 2026. A truthy check let all four through,
-               * and each one is a bulk write across every selected task
-               * followed by `notifyTaskChanged` per task - so typing a year on
-               * a batch of six sent three rounds of "your task is due" mail
-               * announcing the years 2, 20 and 202 before the real one.
-               *
-               * Found while fixing the same bug on the workspace Schedule,
-               * where the client reported it. This one was worse: that field
-               * writes one row and shows a toast, this one writes N rows and
-               * sends N emails. See packages/shared/src/calendar-date.ts.
-               */
-              onChange={(e) =>
-                isPlausibleCalendarDate(e.target.value) &&
-                void bulkPatch(
-                  { due_date: e.target.value },
-                  `${selected.size} due ${formatCalendarDate(e.target.value)}`,
-                )
-              }
-              className="w-[112px] bg-transparent text-xs outline-none"
-              aria-label="Set a due date on the selected tasks"
-            />
-            {selectionDue === "mixed" && (
-              <span className="font-manrope text-[10px] font-bold text-muted-foreground">
-                Mixed
-              </span>
-            )}
-          </label>
+              <label
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs"
+                title={
+                  selectionDue === "mixed"
+                    ? "The selected tasks have different due dates"
+                    : undefined
+                }
+              >
+                <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                <input
+                  key={String(selectionDue)}
+                  type="date"
+                  disabled={bulkBusy}
+                  defaultValue={selectionDue && selectionDue !== "mixed" ? selectionDue : ""}
+                  /*
+                   * `isPlausibleCalendarDate`, not just a truthy check.
+                   *
+                   * A date input emits a COMPLETE, VALID value on every segment
+                   * change, so typing the year 2026 arrives here as 0002, 0020,
+                   * 0202 and only then 2026. A truthy check let all four through,
+                   * and each one is a bulk write across every selected task
+                   * followed by `notifyTaskChanged` per task - so typing a year on
+                   * a batch of six sent three rounds of "your task is due" mail
+                   * announcing the years 2, 20 and 202 before the real one.
+                   *
+                   * Found while fixing the same bug on the workspace Schedule,
+                   * where the client reported it. This one was worse: that field
+                   * writes one row and shows a toast, this one writes N rows and
+                   * sends N emails. See packages/shared/src/calendar-date.ts.
+                   */
+                  onChange={(e) =>
+                    isPlausibleCalendarDate(e.target.value) &&
+                    void bulkPatch(
+                      { due_date: e.target.value },
+                      `${selected.size} due ${formatCalendarDate(e.target.value)}`,
+                    )
+                  }
+                  className="w-[112px] bg-transparent text-xs outline-none"
+                  aria-label="Set a due date on the selected tasks"
+                />
+                {selectionDue === "mixed" && (
+                  <span className="font-manrope text-[10px] font-bold text-muted-foreground">
+                    Mixed
+                  </span>
+                )}
+              </label>
+            </>
+          )}
 
           <Button
             size="sm"
@@ -1853,6 +1872,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
              the assignee, so who may close the task is a question about the
              values on screen and has to be asked again as they are edited. */
           isManager={viewer.isManager}
+          taskRole={taskRole}
           /* Only an existing task has a breakdown: a task being created has no
              row for its photos to hang off yet, and the photos it is about to
              carry are all outstanding by definition. */
@@ -1914,6 +1934,7 @@ function TaskDialog({
   members,
   seedPhotoIds,
   isManager,
+  taskRole,
   items,
   photoItemsReady,
   pendingPhotos,
@@ -1929,6 +1950,7 @@ function TaskDialog({
   members: TeamMemberLite[];
   seedPhotoIds: string[];
   isManager: boolean;
+  taskRole: string | null | undefined;
   items: Map<string, TaskPhotoItem> | null;
   photoItemsReady: boolean;
   pendingPhotos: Set<string>;
@@ -2004,6 +2026,19 @@ function TaskDialog({
       } satisfies TeamMemberLite,
     ];
   }, [members, assigneeUserId, task?.assignee_email]);
+
+  /* What this person may change here. The database holds the same rule. */
+  const taskViewer = { userId, role: taskRole };
+  const edit = taskEditRights(taskViewer, task);
+  const assigneeChoices = pickableAssignees(
+    assigneeOptions,
+    (m) => m.user_id,
+    edit,
+    taskViewer,
+    task?.assignee_user_id,
+  );
+  const canUnassign = !task?.assignee_user_id || edit.canGiveBack;
+  const assigneeLocked = !edit.canAssign && !edit.canTake && !edit.canGiveBack;
 
   const selectedMember = assigneeOptions.find((m) => m.user_id === assigneeUserId);
   const pendingAssigneeName = assigneeUserId
@@ -2139,6 +2174,26 @@ function TaskDialog({
       photo_ids: photoIds,
     };
     /*
+     * A team member sends only what they may change. An untouched assignee or
+     * due date sent back from a stale dialog would undo a manager's change, and
+     * the database would refuse the whole save over it.
+     */
+    const changes: Partial<typeof payload> = { ...payload };
+    if (task && !edit.canAssign) {
+      delete changes.created_by;
+      if ((task.assignee_user_id ?? "") === assigneeUserId) {
+        delete changes.assignee_user_id;
+        delete changes.assignee_email;
+        delete changes.assigned_by;
+      }
+      if (!edit.canEdit) {
+        delete changes.title;
+        delete changes.description;
+        delete changes.priority;
+        delete changes.due_date;
+      }
+    }
+    /*
      * `select('id')` on both arms, because the id is what the notification
      * dispatch is keyed on. An insert that did not hand back its id was the
      * reason a brand new task assigned to somebody could not be followed up
@@ -2147,7 +2202,7 @@ function TaskDialog({
     const q = task
       ? supabase
           .from("tasks" as any)
-          .update(payload)
+          .update(changes)
           .eq("id", task.id)
           .select("id")
           .single()
@@ -2216,12 +2271,19 @@ function TaskDialog({
         </DialogHeader>
 
         <div className="max-h-[68vh] space-y-4 overflow-y-auto px-6 py-5 sm:px-7">
+          {!edit.canEdit && taskRole !== undefined && (
+            <p className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              Only the person who created this task, an owner or a manager can edit it. You can
+              still update its status, photos and activity.
+            </p>
+          )}
           <div>
             <FieldLabel>Title</FieldLabel>
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Fix gutter at SW corner"
+              disabled={!edit.canEdit}
               className="h-11 rounded-xl text-sm font-medium"
               autoFocus
             />
@@ -2235,6 +2297,7 @@ function TaskDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional details…"
+              disabled={!edit.canEdit}
               rows={3}
               className="rounded-xl text-sm"
             />
@@ -2282,7 +2345,11 @@ function TaskDialog({
 
             <div>
               <FieldLabel>Priority</FieldLabel>
-              <Select value={priority} onValueChange={(v) => setPriority(v as Priority)}>
+              <Select
+                value={priority}
+                onValueChange={(v) => setPriority(v as Priority)}
+                disabled={!edit.canEdit}
+              >
                 <SelectTrigger className="h-11 rounded-xl">
                   <SelectValue />
                 </SelectTrigger>
@@ -2309,6 +2376,7 @@ function TaskDialog({
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
+                disabled={!edit.canEdit}
                 className="h-11 rounded-xl text-sm"
               />
               {/* The shortcuts are computed off the browser's own calendar day,
@@ -2320,6 +2388,7 @@ function TaskDialog({
                   <button
                     key={s.label}
                     type="button"
+                    disabled={!edit.canEdit}
                     onClick={() => setDueDate(dueDate === s.value ? "" : s.value)}
                     className={`rounded-full border-[0.8px] px-2.5 py-1 font-manrope text-[10.5px] font-bold transition ${
                       dueDate === s.value
@@ -2330,7 +2399,7 @@ function TaskDialog({
                     {s.label}
                   </button>
                 ))}
-                {dueDate && (
+                {dueDate && edit.canEdit && (
                   <button
                     type="button"
                     onClick={() => setDueDate("")}
@@ -2344,21 +2413,24 @@ function TaskDialog({
 
             <div>
               <FieldLabel hint="One person holds it. Copy others in below.">Assignee</FieldLabel>
-              {assigneeOptions.length > 0 ? (
+              {assigneeOptions.length > 0 || !edit.canAssign ? (
                 <Select
                   value={assigneeUserId || "__none__"}
+                  disabled={assigneeLocked}
                   onValueChange={(v) => setAssigneeUserId(v === "__none__" ? "" : v)}
                 >
                   <SelectTrigger className="h-11 rounded-xl">
                     <SelectValue placeholder="Unassigned" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">
-                      <span className="inline-flex items-center gap-1.5">
-                        <UserIcon className="h-3.5 w-3.5" /> Unassigned
-                      </span>
-                    </SelectItem>
-                    {assigneeOptions.map((m) => (
+                    {canUnassign && (
+                      <SelectItem value="__none__">
+                        <span className="inline-flex items-center gap-1.5">
+                          <UserIcon className="h-3.5 w-3.5" /> Unassigned
+                        </span>
+                      </SelectItem>
+                    )}
+                    {assigneeChoices.map((m) => (
                       <SelectItem key={m.user_id} value={m.user_id}>
                         <span className="inline-flex items-center gap-1.5">
                           <Avatar className="h-4 w-4">
@@ -2387,6 +2459,11 @@ function TaskDialog({
                   placeholder="who@example.com"
                   className="h-11 rounded-xl text-sm"
                 />
+              )}
+              {!edit.canAssign && taskRole !== undefined && (
+                <p className="mt-1.5 text-[10.5px] leading-4 text-muted-foreground">
+                  Only an owner or manager can assign a task to someone else.
+                </p>
               )}
               {assigneeBlocked && (
                 <p className="mt-1.5 flex items-start gap-1.5 text-[10.5px] leading-4 text-amber-600 dark:text-amber-500">

@@ -30,10 +30,12 @@ export type TaskRow = {
    * offered, and a missing value simply hides it.
    */
   created_by?: string | null;
+  /** Who handed it over. Optional for the same reason. */
+  assigned_by?: string | null;
 };
 
 const TASK_FIELDS =
-  "id, project_id, title, description, status, priority, due_date, completed_at, assignee_user_id, assignee_email, photo_ids, position, updated_at, created_by";
+  "id, project_id, title, description, status, priority, due_date, completed_at, assignee_user_id, assignee_email, photo_ids, position, updated_at, created_by, assigned_by";
 
 export async function listProjectTasks(projectId: string): Promise<TaskRow[]> {
   const { data, error } = await supabase
@@ -133,13 +135,26 @@ export async function createTask(input: CreateTaskInput): Promise<void> {
  * and a queued edit could overwrite each other's fields, because each write
  * carries the whole patch it was given.
  */
-export async function applyTaskEdit(taskId: string, draft: TaskDraft): Promise<void> {
+export async function applyTaskEdit(taskId: string, draft: Partial<TaskDraft>): Promise<void> {
   const { error } = await supabase
     .from("tasks")
     .update(draft as never)
     .eq("id", taskId);
 
   if (error) throw new Error(error.message);
+}
+
+/**
+ * An edit without the assignee when that was left alone.
+ *
+ * Sending it back unchanged would undo a reassignment made since this phone
+ * last loaded the task, and for a team member the server would refuse the whole
+ * edit over it.
+ */
+export function taskEditChanges(task: TaskRow | null, draft: TaskDraft): Partial<TaskDraft> {
+  if (!task || task.assignee_user_id !== draft.assignee_user_id) return draft;
+  const { assignee_user_id: _id, assignee_email: _email, ...rest } = draft;
+  return rest;
 }
 
 /**

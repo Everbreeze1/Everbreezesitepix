@@ -36,6 +36,7 @@ import {
 import { applyPhasePatch, applyWorkflowItemPatch } from "@/api/workflows";
 import {
   isCompletionRefusal,
+  isTaskRuleRefusal,
   PHOTO_IN_PROGRESS_UNAVAILABLE,
   type TaskStatus,
 } from "@/api/task-status";
@@ -122,7 +123,13 @@ function classify(message: string): boolean {
    * assigner, or a manager. That is a rule the queue cannot outlast, and the
    * sentence it raises is the explanation the user needs to see.
    */
-  if (isCompletionRefusal(message) || message === PHOTO_IN_PROGRESS_UNAVAILABLE) return true;
+  if (
+    isCompletionRefusal(message) ||
+    isTaskRuleRefusal(message) ||
+    message === PHOTO_IN_PROGRESS_UNAVAILABLE
+  ) {
+    return true;
+  }
   return (
     lower.includes("row-level security") ||
     lower.includes("violates foreign key") ||
@@ -300,7 +307,8 @@ export type TaskCreatePayload = {
 
 export type TaskEditPayload = {
   taskId: string;
-  draft: TaskDraft;
+  /** Only the fields being changed. */
+  draft: Partial<TaskDraft>;
 };
 
 /**
@@ -593,7 +601,7 @@ const handlers: Record<OutboxKind, Handler> = {
 
   task_edit: async (row) => {
     const payload = JSON.parse(row.payload) as TaskEditPayload;
-    // Carries the whole draft, so replaying it lands on the same values.
+    // Carries values rather than steps, so replaying it lands on the same ones.
     await applyTaskEdit(payload.taskId, payload.draft);
     notifyTaskChanged(payload.taskId);
     refreshMyTasks();

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { pickableAssignees, taskEditRights } from "@everlumen/shared/team-permissions";
 import { useConfirm } from "@/hooks/use-confirm";
 import { useTeamMembers } from "@/hooks/use-team-members";
 import { useAssignableTeammates } from "@/hooks/use-assignable-teammates";
@@ -41,6 +42,7 @@ type Status = "open" | "in_progress" | "done";
 interface Task {
   id: string;
   title: string;
+  created_by: string;
   status: Status;
   assignee_user_id: string | null;
   assigned_by: string | null;
@@ -98,7 +100,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
   const [title, setTitle] = useState("");
   const [assignee, setAssignee] = useState<string>("");
   const [saving, setSaving] = useState(false);
-  const { isManager } = useTeamMembers();
+  const { isManager, taskRole } = useTeamMembers();
   /**
    * Per-photo state for the tasks on this picture, keyed task -> photo.
    *
@@ -124,6 +126,23 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
    */
   const { teammates, isLoading: teammatesLoading } = useAssignableTeammates(contributors);
 
+  /* Team members may only pick themselves. See `taskEditRights`. */
+  const taskViewer = { userId: currentUserId, role: taskRole };
+  const pickerFor = (t: Task | null) => {
+    const edit = taskEditRights(taskViewer, t);
+    return {
+      contributors: pickableAssignees(
+        teammates,
+        (c) => c.userId,
+        edit,
+        taskViewer,
+        t?.assignee_user_id,
+      ),
+      canClear: edit.canGiveBack,
+      readOnly: !edit.canAssign && !edit.canTake && !edit.canGiveBack,
+    };
+  };
+
   useReportPanelCount("tasks", tasks.length);
 
   const contribById = useMemo(() => {
@@ -137,7 +156,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
     const { data, error } = await supabase
       .from("tasks" as any)
       .select(
-        "id, title, status, assignee_user_id, assigned_by, assignee_email, photo_ids, due_date, created_at",
+        "id, title, created_by, status, assignee_user_id, assigned_by, assignee_email, photo_ids, due_date, created_at",
       )
       .eq("project_id", projectId)
       .contains("photo_ids", [photoId])
@@ -215,7 +234,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
       .from("tasks" as any)
       .insert(payload)
       .select(
-        "id, title, status, assignee_user_id, assigned_by, assignee_email, photo_ids, due_date, created_at",
+        "id, title, created_by, status, assignee_user_id, assigned_by, assignee_email, photo_ids, due_date, created_at",
       )
       .single();
     setSaving(false);
@@ -460,7 +479,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
           <AssigneePicker
             value={assignee}
             onChange={setAssignee}
-            contributors={teammates}
+            {...pickerFor(null)}
             loading={teammatesLoading}
             currentUserId={currentUserId}
             compact
@@ -562,7 +581,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
                   <AssigneePicker
                     value={t.assignee_user_id ?? ""}
                     onChange={(v) => void reassign(t, v || null)}
-                    contributors={teammates}
+                    {...pickerFor(t)}
                     loading={teammatesLoading}
                     currentUserId={currentUserId}
                     currentLabel={
@@ -654,6 +673,8 @@ function AssigneePicker({
   currentLabel,
   loading = false,
   currentUserId,
+  canClear,
+  readOnly,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -662,6 +683,9 @@ function AssigneePicker({
   currentLabel?: string;
   loading?: boolean;
   currentUserId?: string;
+  canClear: boolean;
+  /** Shows who holds the task without offering to change it. */
+  readOnly: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -686,6 +710,8 @@ function AssigneePicker({
       <PopoverTrigger asChild>
         <button
           type="button"
+          disabled={readOnly}
+          title={readOnly ? "Only an owner or manager can reassign this task" : undefined}
           className={`flex shrink-0 items-center gap-1.5 rounded-lg border border-sidebar-border bg-sidebar/60 px-2.5 text-xs font-semibold text-sidebar-foreground/80 transition-colors hover:bg-sidebar-foreground/10 ${compact ? "h-9" : "h-7"}`}
           aria-label="Assignee"
         >
@@ -707,7 +733,7 @@ function AssigneePicker({
           {!compact && currentLabel ? (
             <span className="max-w-[92px] truncate">{currentLabel}</span>
           ) : null}
-          <ChevronDown className="h-3 w-3 opacity-60" />
+          {readOnly ? null : <ChevronDown className="h-3 w-3 opacity-60" />}
         </button>
       </PopoverTrigger>
       {/*
@@ -733,7 +759,7 @@ function AssigneePicker({
           autoFocus
         />
         <div className="max-h-56 space-y-0.5 overflow-y-auto">
-          {value && (
+          {value && canClear && (
             <button
               type="button"
               onClick={() => {

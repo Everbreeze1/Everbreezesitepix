@@ -118,7 +118,11 @@ describe("the dialog never says Unassigned about an assigned task", () => {
     expect(CODE).toContain("const assigneeOptions = useMemo");
     expect(CODE).toContain("members.some((m) => m.user_id === assigneeUserId)");
     // Bound to the widened list, not to the raw roster.
-    expect(CODE).toContain("{assigneeOptions.map((m) => (");
+    // Narrowed by role from that same list; the holder always survives it.
+    expect(CODE).toMatch(
+      /const assigneeChoices = pickableAssignees\(\s*assigneeOptions,[\s\S]*?task\?\.assignee_user_id,\s*\)/,
+    );
+    expect(CODE).toContain("{assigneeChoices.map((m) => (");
     expect(CODE).not.toContain("{members.length > 0 ? (");
   });
 

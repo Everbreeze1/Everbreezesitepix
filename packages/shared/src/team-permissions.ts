@@ -55,7 +55,9 @@ export type Capability =
   /** Deleting projects and other irreversible workspace-level actions. */
   | "destructive_actions"
   /** Editing the shared template and blueprint libraries. */
-  | "manage_templates";
+  | "manage_templates"
+  /** Handing a task to somebody else, and editing tasks other people created. */
+  | "assign_tasks";
 
 /**
  * Read this as the spec's table, transposed.
@@ -73,6 +75,7 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
     "view_all_projects",
     "destructive_actions",
     "manage_templates",
+    "assign_tasks",
   ]),
   admin: new Set<Capability>([
     "billing",
@@ -81,6 +84,7 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
     "view_all_projects",
     "destructive_actions",
     "manage_templates",
+    "assign_tasks",
   ]),
   // "Manager can promote a Standard user to lead/sub-manager over their own
   // crew only (no billing or company-wide user management)." So: crew, not
@@ -88,7 +92,12 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
   // can delete a project is not limited in any sense that matters.
   // Managers can author the shared template/checklist/workflow structure, but
   // still cannot manage billing, admins, or destructive workspace actions.
-  manager: new Set<Capability>(["manage_own_crew", "view_all_projects", "manage_templates"]),
+  manager: new Set<Capability>([
+    "manage_own_crew",
+    "view_all_projects",
+    "manage_templates",
+    "assign_tasks",
+  ]),
   standard: new Set<Capability>(["view_all_projects"]),
   restricted: new Set<Capability>(["assigned_projects_only"]),
 };
@@ -275,4 +284,74 @@ export function roleDescriptionForTier(
  */
 export function tierHasJobScoping(tier: BillingTier): boolean {
   return roleAllowedOnTier("restricted", tier);
+}
+
+/** The columns of a task that decide who may change it. */
+export type TaskOwnership = {
+  created_by?: string | null;
+  assignee_user_id: string | null;
+  assignee_email?: string | null;
+  assigned_by?: string | null;
+};
+
+export type TaskViewer = {
+  userId: string | null | undefined;
+  /** `myRole` from `getMyTeam`. Null is a solo account; undefined is not known yet. */
+  role: string | null | undefined;
+};
+
+export type TaskRights = {
+  /** Hand the task to anybody, or take it off them. */
+  canAssign: boolean;
+  /** Change the title, details, priority and due date. */
+  canEdit: boolean;
+  /** Put their own name on a task nobody holds. */
+  canTake: boolean;
+  /** Take their own name back off a task they took themselves. */
+  canGiveBack: boolean;
+};
+
+/**
+ * What this person may change about a task. Pass null for one being created.
+ *
+ * Only owners, admins and managers hand out work. A team member creates tasks,
+ * edits the ones they created, and takes or gives back work for themselves.
+ * Moving a task along, photos and comments are open to everyone and not
+ * answered here. Not knowing the role yet is treated as a team member.
+ *
+ * The database enforces the same rule in `enforce_task_assigner`
+ * (20270101000000_task_assign_managers_only.sql). If one changes, change both.
+ */
+export function taskEditRights(viewer: TaskViewer, task: TaskOwnership | null): TaskRights {
+  const canAssign =
+    viewer.role === null || (viewer.role !== undefined && can(viewer.role, "assign_tasks"));
+  if (canAssign) return { canAssign, canEdit: true, canTake: true, canGiveBack: true };
+
+  const me = viewer.userId;
+  if (!me) return { canAssign, canEdit: false, canTake: false, canGiveBack: false };
+  if (!task) return { canAssign, canEdit: true, canTake: true, canGiveBack: true };
+
+  const mine = task.created_by === me;
+  return {
+    canAssign,
+    canEdit: mine,
+    canTake: !task.assignee_user_id && !task.assignee_email,
+    canGiveBack:
+      task.assignee_user_id === me && (task.assigned_by === me || (!task.assigned_by && mine)),
+  };
+}
+
+/** The people this person may pick for a task: everyone, or whoever holds it and themselves. */
+export function pickableAssignees<T>(
+  people: T[],
+  idOf: (person: T) => string,
+  rights: TaskRights,
+  viewer: TaskViewer,
+  currentId: string | null | undefined,
+): T[] {
+  if (rights.canAssign) return people;
+  return people.filter((person) => {
+    const id = idOf(person);
+    return id === currentId || (rights.canTake && id === viewer.userId);
+  });
 }

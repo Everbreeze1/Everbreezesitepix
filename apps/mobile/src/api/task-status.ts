@@ -89,3 +89,11 @@ export const PHOTO_IN_PROGRESS_UNAVAILABLE =
 export function isCompletionRefusal(message: string): boolean {
   return /can mark this (checklist|task|workflow|photo)/i.test(message);
 }
+
+/**
+ * Whether the database refused an edit or assignment because of who sent it.
+ * Raised by `enforce_task_assigner`, and as final as a completion refusal.
+ */
+export function isTaskRuleRefusal(message: string): boolean {
+  return /can (assign|edit) this task|can change who created this task/i.test(message);
+}
