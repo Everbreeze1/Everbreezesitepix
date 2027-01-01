@@ -14,6 +14,7 @@ import {
 } from "@/lib/template-ai.functions";
 import {
   assembleBlocks,
+  firstDifference,
   joinBlocks,
   nameImages,
   placePhotoSlots,
@@ -39,6 +40,8 @@ interface Turn {
 
 interface Proposal {
   blocks: TemplateBlock[];
+  /** The first block that is not as it was, which is where to look. */
+  at: number;
   gone: { sections: string[]; fields: string[] };
 }
 
@@ -73,6 +76,8 @@ export function useTemplateAi({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  /** Whether any change was kept since the editor opened, for the way out. */
+  const [keptAny, setKeptAny] = useState(false);
   const [kept, setKept] = useState<{ before: string; after: string } | null>(null);
 
   useEffect(() => {
@@ -115,7 +120,11 @@ export function useTemplateAi({
         const blocks = assembleBlocks(res.pieces, current, (html) =>
           placePhotoSlots(images.restore(html), photoSlots),
         );
-        setProposal({ blocks, gone: whatIsGone(original, joinBlocks(blocks), labelFor) });
+        setProposal({
+          blocks,
+          at: firstDifference(splitBlocks(original), blocks),
+          gone: whatIsGone(original, joinBlocks(blocks), labelFor),
+        });
         setKept(null);
       }
       return true;
@@ -133,6 +142,7 @@ export function useTemplateAi({
     const after = applyHtml(joinBlocks(proposal.blocks));
     setProposal(null);
     setKept({ before, after });
+    setKeptAny(true);
   }
 
   function discard() {
@@ -157,6 +167,7 @@ export function useTemplateAi({
     busy,
     error,
     proposal,
+    keptAny,
     send,
     keep,
     discard,

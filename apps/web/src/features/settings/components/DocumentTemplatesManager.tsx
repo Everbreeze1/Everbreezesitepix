@@ -14,6 +14,15 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useProfile } from "@/hooks/use-profile";
 import { Card } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -209,6 +218,8 @@ interface EditorState {
    * and toasted, so a click made out of curiosity left a permanent card behind.
    */
   fresh?: boolean;
+  /** Stays true once saved: this row did not exist before the editor opened. */
+  copied?: boolean;
   /**
    * The name and body as they were the moment the editor opened.
    *
@@ -1581,6 +1592,14 @@ function editSignature(open: EditorState): string {
   return JSON.stringify([open.name, open.body.html, open.body.category ?? null]);
 }
 
+/** What leaving the editor has to ask about after Change with AI. */
+interface AiExit {
+  /** A request is still running. */
+  busy: boolean;
+  /** Keep a change still waiting, and return the document as it then is. */
+  keep: () => string;
+}
+
 export function useDocumentTemplateEditing({
   teamId,
   items,
@@ -1607,14 +1626,71 @@ export function useDocumentTemplateEditing({
   /** What the last failed write tried to save, so a failure is not retried
       on a timer until something changes. */
   const failedSnapshot = useRef<string | null>(null);
-  /** An AI change is on screen, neither kept nor undone. */
-  const aiPending = useRef(false);
+  /** What Change with AI did since the editor opened, for the way out. */
+  const aiExit = useRef<AiExit | null>(null);
+  /** The name, body and trade the editor opened with, to go back to. */
+  const opened = useRef<{ id: string; name: string; body: DocBody } | null>(null);
+  if (!editor) opened.current = null;
+  else if (editor.template && opened.current?.id !== editor.template.id) {
+    opened.current = { id: editor.template.id, name: editor.name, body: editor.body };
+  }
+  const [askOnExit, setAskOnExit] = useState(false);
 
-  /** Leaving now would quietly drop a change that looks like it is there. */
-  function mustDecideOnAi(): boolean {
-    if (!aiPending.current) return false;
-    toast.info("Keep or undo the AI change first", { id: "ai-pending" });
+  /**
+   * After a change with AI, leaving asks whether to save it. Everything typed
+   * by hand is saved as it happens and needs no question, but a change somebody
+   * else wrote is one they may only have been trying out.
+   */
+  function askAboutAi(): boolean {
+    const ai = aiExit.current;
+    if (!ai) return false;
+    if (ai.busy) {
+      toast.info("Still changing your template. One moment.", { id: "ai-pending" });
+      return true;
+    }
+    setAskOnExit(true);
     return true;
+  }
+
+  /** "Save changes": keeps a change still waiting, then leaves as usual. */
+  async function saveAiAndClose() {
+    const html = aiExit.current?.keep();
+    aiExit.current = null;
+    setAskOnExit(false);
+    const open = editorRef.current;
+    if (open && html !== undefined) {
+      const next = { ...open, body: { ...open.body, html } };
+      editorRef.current = next;
+      setEditor(next);
+    }
+    if (await saveNow()) toast.success("Template saved");
+    await closeEditor(true);
+  }
+
+  /** "Discard changes": back to the template as it was when it was opened. */
+  async function discardAndClose() {
+    aiExit.current = null;
+    setAskOnExit(false);
+    const open = editorRef.current;
+    const was = opened.current;
+    if (open && was) {
+      const next = { ...open, name: was.name, body: was.body };
+      editorRef.current = next;
+      setEditor(next);
+      // A copy of an example made for this edit goes with it.
+      if (open.copied && open.template) {
+        if (inFlight.current) await inFlight.current;
+        setEditor(null);
+        const { error } = await supabase
+          .from("document_templates" as any)
+          .delete()
+          .eq("id", open.template.id);
+        if (error) toast.error("Couldn't discard the changes", { description: error.message });
+        await onChanged();
+        return;
+      }
+    }
+    await closeEditor(true);
   }
 
   /** The New template wizard's Save: write the finished template, back to
@@ -1860,6 +1936,7 @@ export function useDocumentTemplateEditing({
       name: copy.name,
       body: copyBody,
       fresh: true,
+      copied: true,
       original: { name: copy.name, html: copyBody.html, category: copyBody.category },
     });
   }
@@ -1882,9 +1959,9 @@ export function useDocumentTemplateEditing({
    * A clean editor still closes on the first press, because adding friction to
    * "I opened this to look at it" is how confirmations start being ignored.
    */
-  async function closeEditor() {
+  async function closeEditor(asked = false) {
     const open = editorRef.current;
-    if (!open || mustDecideOnAi()) return;
+    if (!open || (!asked && askAboutAi())) return;
 
     // A copy made for this edit and never changed is not a template anyone
     // asked for: delete it rather than leave a twin card in the grid.
@@ -1919,7 +1996,7 @@ export function useDocumentTemplateEditing({
 
   /** The header's Save & close. */
   async function saveAndClose() {
-    if (mustDecideOnAi() || !(await saveNow())) return;
+    if (askAboutAi() || !(await saveNow())) return;
     toast.success("Template saved");
     await closeEditor();
   }
@@ -1967,11 +2044,29 @@ export function useDocumentTemplateEditing({
               onSaveNow={() => void saveNow()}
               onDone={() => void saveAndClose()}
               onClose={() => void closeEditor()}
-              aiPending={aiPending}
+              aiExit={aiExit}
             />
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={askOnExit && !!editor} onOpenChange={setAskOnExit}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Save your changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Discarding puts this template back to how it was when you opened it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <Button variant="outline" onClick={() => void discardAndClose()}>
+              Discard changes
+            </Button>
+            <Button onClick={() => void saveAiAndClose()}>Save changes</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 
@@ -2457,7 +2552,7 @@ function DocumentEditorSurface({
   onSaveNow,
   onDone,
   onClose,
-  aiPending,
+  aiExit,
 }: {
   editor: EditorState;
   /*
@@ -2472,8 +2567,8 @@ function DocumentEditorSurface({
   /** Save & close. */
   onDone: () => void;
   onClose: () => void;
-  /** Set while an AI change is waiting for Keep or Undo. */
-  aiPending: RefObject<boolean>;
+  /** Set once Change with AI has changed something, or is about to. */
+  aiExit: RefObject<AiExit | null>;
 }) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [sidePanel, setSidePanel] = useState(true);
@@ -2597,22 +2692,73 @@ function DocumentEditorSurface({
   });
   const aiProposal = ai.proposal;
   useEffect(() => {
-    aiPending.current = !!aiProposal;
-    return () => {
-      aiPending.current = false;
-    };
-  }, [aiPending, aiProposal]);
+    aiExit.current =
+      aiProposal || ai.busy || ai.keptAny
+        ? {
+            busy: ai.busy,
+            keep: () => {
+              if (aiProposal) ai.keep();
+              return pillsToTokens(tiptap?.getHTML() ?? editor.body.html);
+            },
+          }
+        : null;
+  });
+  useEffect(
+    () => () => {
+      aiExit.current = null;
+    },
+    [aiExit],
+  );
+  // Closing the tab gets the browser's own question while one is undecided.
+  useEffect(() => {
+    if (!aiProposal) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [aiProposal]);
   // The request is about the document as it was sent, so hold it still.
   useEffect(() => {
     tiptap?.setEditable(!ai.busy, false);
   }, [tiptap, ai.busy]);
 
-  // A kept change lands while the page is off screen, where nothing can be
-  // measured, so lay the pages out again once it is back.
+  const proposalRef = useRef<HTMLDivElement | null>(null);
+  /** Where the last proposal changed the page, until the page is back. */
+  const changedAt = useRef<number | null>(null);
+
+  /*
+   * The proposal and the page it becomes are different heights, because only
+   * the page has page breaks. Left alone, the same scroll position shows a
+   * different part, and a change that was kept looks like it vanished. So go to
+   * the part that changed: when it is proposed, and again once it is decided.
+   */
   useEffect(() => {
-    if (aiProposal || !tiptap) return;
-    const frame = requestAnimationFrame(() => {
-      if (!tiptap.isDestroyed) refreshPagination(tiptap.view);
+    if (!tiptap) return;
+    if (aiProposal) {
+      changedAt.current = aiProposal.at;
+      const target = proposalRef.current?.children[aiProposal.at];
+      target?.scrollIntoView({ block: "center" });
+      return;
+    }
+    let frame = requestAnimationFrame(() => {
+      if (tiptap.isDestroyed) return;
+      // It landed while the page was off screen, where nothing can be measured.
+      refreshPagination(tiptap.view);
+      const at = changedAt.current;
+      changedAt.current = null;
+      if (at === null) return;
+      // Once the page breaks are in, which takes a frame of its own.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (tiptap.isDestroyed) return;
+          const { doc } = tiptap.state;
+          let pos = 0;
+          for (let i = 0; i < Math.min(at, doc.childCount - 1); i += 1) {
+            pos += doc.child(i).nodeSize;
+          }
+          const el = tiptap.view.nodeDOM(pos);
+          if (el instanceof HTMLElement) el.scrollIntoView({ block: "center" });
+        });
+      });
     });
     return () => cancelAnimationFrame(frame);
   }, [tiptap, aiProposal]);
@@ -2840,6 +2986,7 @@ function DocumentEditorSurface({
                 </div>
                 <div className="doc-page flow-root" style={{ padding: `${PAGE_IN.margin}in` }}>
                   <div
+                    ref={proposalRef}
                     className="doc-preview prose prose-neutral max-w-none prose-headings:font-semibold"
                     // Kept blocks come from the editor and new ones through the
                     // API's sanitiser, so neither is raw.
