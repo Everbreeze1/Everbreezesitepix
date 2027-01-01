@@ -245,12 +245,12 @@ export async function deletePlatformUser(
   reason: string,
   confirmEmail: string,
 ): Promise<number> {
-  const result = await api.rpc<{ orphanedProjects?: number }>(
+  const result = await api.rpc<{ movedProjects?: number }>(
     "deletePlatformUser",
     { userId, reason, confirmEmail },
     { idempotencyKey: randomUUID() },
   );
-  return result?.orphanedProjects ?? 0;
+  return result?.movedProjects ?? 0;
 }
 
 export async function setAdminRole(

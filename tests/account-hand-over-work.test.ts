@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { handOverCompanyWork } from "../apps/api/src/domains/account/hand-over-work";
+import {
+  employerTeamId,
+  handOverCompanyWork,
+} from "../apps/api/src/domains/account/hand-over-work";
 
 /*
  * Deleting a crew member's login must leave the company's jobs behind, and must
@@ -167,5 +170,23 @@ describe("handOverCompanyWork", () => {
     const result = await handOverCompanyWork(fakeClient(db), "crew", "team-a");
     expect(result.projects).toBe(1203);
     expect(db.projects.every((row) => row.created_by === "owner-a")).toBe(true);
+  });
+});
+
+describe("employerTeamId", () => {
+  it("is the team they work on, never one they own", async () => {
+    const db: Db = {
+      team_members: [
+        { id: "1", user_id: "crew", team_id: "team-own", role: "owner" },
+        { id: "2", user_id: "crew", team_id: "team-a", role: "standard" },
+        { id: "3", user_id: "boss", team_id: "team-a", role: "owner" },
+      ],
+    };
+    expect(await employerTeamId(fakeClient(db), "crew")).toBe("team-a");
+    expect(await employerTeamId(fakeClient(db), "boss")).toBeNull();
+  });
+
+  it("throws on a failed read instead of answering no team", async () => {
+    await expect(employerTeamId(fakeClient({}), "crew")).rejects.toThrow("team_members");
   });
 });
