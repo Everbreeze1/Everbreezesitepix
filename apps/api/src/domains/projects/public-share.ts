@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { thumbPathFor } from "@everlumen/shared";
+import { thumbPathFor, uncoveredPhotoIds } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { withTeamCompanyDetails } from "../../lib/company-details";
 import type { AuthedContext } from "../../lib/user-context";
@@ -27,6 +27,7 @@ import type { AuthedContext } from "../../lib/user-context";
  *   - a trashed project takes its link down with it
  *   - trashed photos never reach the page - a photo is often deleted precisely
  *     because someone asked for it to be
+ *   - a photo with a covered copy is left out, and the covered copy shown
  */
 
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
@@ -258,7 +259,7 @@ export async function getPublicProjectShareService(
   // outlives the project it describes - indefinitely.
   if (project.deleted_at) return empty("revoked");
 
-  const [{ data: photoRows, count }, { data: ownProfile }] = await Promise.all([
+  const [{ data: photoRows, count }, { data: ownProfile }, copies] = await Promise.all([
     (admin as any)
       .from("photos")
       .select("id, storage_path, thumb_path, image_url, caption, phase, taken_at, created_at", {
@@ -273,7 +274,25 @@ export async function getPublicProjectShareService(
       .select("company, company_logo_url, company_phone, company_address, watermark_enabled")
       .eq("id", project.created_by)
       .maybeSingle(),
+    // Covering copies first, so no row cap can drop one.
+    (admin as any)
+      .from("photos")
+      .select("id, annotated_from, covers_original")
+      .eq("project_id", project.id)
+      .is("deleted_at", null)
+      .not("annotated_from", "is", null)
+      .order("covers_original", { ascending: false }),
   ]);
+
+  /*
+   * Something in these was covered up on purpose, so a failed lookup must not
+   * publish them. Only a database without the column yet (20270101180000) is
+   * let through: nothing can have been marked as covered there.
+   */
+  if (copies.error && copies.error.code !== "42703" && copies.error.code !== "PGRST204") {
+    throw copies.error;
+  }
+  const uncovered = uncoveredPhotoIds(copies.data ?? []);
 
   type PhotoRow = {
     id: string;
@@ -285,7 +304,9 @@ export async function getPublicProjectShareService(
     taken_at: string | null;
     created_at: string;
   };
-  const rows = ((photoRows as PhotoRow[]) ?? []).filter((r) => r.storage_path || r.image_url);
+  const rows = ((photoRows as PhotoRow[]) ?? []).filter(
+    (r) => (r.storage_path || r.image_url) && !uncovered.has(r.id),
+  );
 
   /*
    * One batched signing call for both sizes, not one per row.
@@ -344,7 +365,8 @@ export async function getPublicProjectShareService(
       state: project.state ?? null,
       zip: project.zip ?? null,
       status: project.status,
-      photoCount: count ?? photos.length,
+      // Past the cap the list is short, so the total has to come from the count.
+      photoCount: (count ?? 0) > MAX_PUBLIC_PHOTOS ? count - uncovered.size : photos.length,
       firstPhotoAt: times.length ? new Date(Math.min(...times)).toISOString() : null,
       lastPhotoAt: times.length ? new Date(Math.max(...times)).toISOString() : null,
     },

@@ -202,6 +202,10 @@ export function getHandles(s: Shape): Handle[] {
   return [];
 }
 
+export function isFilled(s: Shape): boolean {
+  return (s.kind === "rect" || s.kind === "ellipse") && !!s.filled;
+}
+
 /** Fill a circle or rectangle with its own color, or open it up again. */
 export function toggleFill(shapes: Shape[], id: string): Shape[] {
   return shapes.map((s) =>

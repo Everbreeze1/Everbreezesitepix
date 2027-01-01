@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { formatBytes } from "@/hooks/use-storage-usage";
 import { photoObjectPaths } from "@everlumen/shared";
+import { COPY_NOT_LINKED, linkAnnotatedCopy } from "@/lib/annotated-copy";
 import { uploadPhotoThumbnail } from "@/lib/photo-thumbnails";
 import { downloadBlobFile } from "@/lib/download-file";
 import { isOverUploadLimit, overUploadLimitMessage } from "@/lib/upload-limits";
@@ -4328,7 +4329,7 @@ export function ProjectDetailPage() {
               imageUrl={url}
               onClose={() => setAnnotatePhotoId(null)}
               canMeasure={isPro}
-              onSave={async (blob) => {
+              onSave={async (blob, { covers }) => {
                 if (!user || !project) return;
                 try {
                   const path = `${user.id}/${project.id}/${crypto.randomUUID()}.jpg`;
@@ -4338,19 +4339,25 @@ export function ProjectDetailPage() {
                   if (upErr) throw upErr;
                   const thumbPath = await uploadPhotoThumbnail(path, blob);
                   const baseCaption = ph.caption ?? "Photo";
-                  const { error: insErr } = await supabase.from("photos").insert({
-                    project_id: project.id,
-                    uploaded_by: user.id,
-                    storage_path: path,
-                    thumb_path: thumbPath,
-                    size_bytes: blob.size,
-                    caption: baseCaption.startsWith("Annotated:")
-                      ? baseCaption
-                      : `Annotated: ${baseCaption}`,
-                    phase: ph.phase ?? "untagged",
-                  } as any);
+                  const { data: copy, error: insErr } = await supabase
+                    .from("photos")
+                    .insert({
+                      project_id: project.id,
+                      uploaded_by: user.id,
+                      storage_path: path,
+                      thumb_path: thumbPath,
+                      size_bytes: blob.size,
+                      caption: baseCaption.startsWith("Annotated:")
+                        ? baseCaption
+                        : `Annotated: ${baseCaption}`,
+                      phase: ph.phase ?? "untagged",
+                    } as any)
+                    .select("id")
+                    .single();
                   if (insErr) throw insErr;
-                  toast.success("Annotated photo saved");
+                  const linked = await linkAnnotatedCopy(copy.id, ph.id, covers);
+                  if (linked) toast.success("Annotated photo saved");
+                  else toast.warning(COPY_NOT_LINKED, { duration: 10000 });
                   setAnnotatePhotoId(null);
                   await load();
                   invalidatePhotoCaches();

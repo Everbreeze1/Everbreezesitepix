@@ -44,6 +44,7 @@ import {
   getHandles,
   hitTest,
   isAdjusted,
+  isFilled,
   isMeaningful,
   MAX_ZOOM,
   measureEndpointAt,
@@ -124,6 +125,8 @@ export type AnnotatorSaveOutput = {
   height: number;
   /** False when nothing was drawn, rotated, cropped or adjusted. */
   dirty: boolean;
+  /** Part of the photo is hidden behind a filled shape. */
+  covers: boolean;
 };
 
 export type PhotoAnnotatorHandle = {
@@ -1004,6 +1007,7 @@ export const PhotoAnnotator = forwardRef<PhotoAnnotatorHandle, Props>(function P
       width: cur.image.w,
       height: cur.image.h,
       dirty: isDirty || cur.shapes.length > 0,
+      covers: cur.shapes.some(isFilled),
     });
   };
   const mounted = useRef(true);

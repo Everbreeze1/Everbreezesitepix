@@ -108,7 +108,8 @@ interface Props {
   open: boolean;
   imageUrl: string;
   onClose: () => void;
-  onSave: (blob: Blob) => Promise<void> | void;
+  /** `covers`: part of the photo is hidden behind a filled shape. */
+  onSave: (blob: Blob, info: { covers: boolean }) => Promise<void> | void;
   /** Enables the Pro/Team Measurement tool. Starter users don't see it. */
   canMeasure?: boolean;
   /** Tool to auto-select when the annotator opens (e.g. "measure" from camera). */
@@ -242,6 +243,8 @@ export function PhotoAnnotator({
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const textWidthRef = useRef<Map<string, number>>(new Map());
+  /** A filled shape was flattened into the working image by a later crop. */
+  const bakedCoverRef = useRef(false);
 
   const dragRef = useRef<null | {
     shapeId: string;
@@ -269,6 +272,7 @@ export function PhotoAnnotator({
     // parent re-renders with a refreshed signed URL for the same photo - that
     // would wipe in-progress annotations mid-edit.
     setImgReady(false);
+    bakedCoverRef.current = false;
     setShapes([]);
     setDraft(null);
     setPolyDraft(null);
@@ -726,6 +730,7 @@ export function PhotoAnnotator({
       off
         .getContext("2d")!
         .drawImage(c, rect.x, rect.y, rect.w, rect.h, 0, 0, off.width, off.height);
+      if (shapes.some(isFilled)) bakedCoverRef.current = true;
       const dataUrl = off.toDataURL("image/png");
       const img = new Image();
       img.onload = () => {
@@ -1139,7 +1144,7 @@ export function PhotoAnnotator({
         }
       }
       if (!blob) throw new Error("Failed to render annotated image.");
-      await onSave(blob);
+      await onSave(blob, { covers: bakedCoverRef.current || shapes.some(isFilled) });
       toast.success("Saved", { id: savingToast });
     } catch (e: any) {
       toast.error(e?.message ?? "Failed to save annotated photo", { id: savingToast });
@@ -2332,6 +2337,10 @@ function drawShape(
     ctx.fillText(s.glyph, s.pos.x, s.pos.y);
   }
   ctx.restore();
+}
+
+function isFilled(s: Shape): boolean {
+  return (s.kind === "rect" || s.kind === "ellipse") && !!s.filled;
 }
 
 /** Fully opaque on purpose: a filled shape is there to hide what is behind it. */

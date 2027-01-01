@@ -149,7 +149,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
           "Pick a tool: Freehand, Line, Arrow, Circle, Rectangle, Text or Timestamp. Measure is on the Pro and Team plans.",
           "To hide something, draw a Circle or Rectangle over it, then tap Fill. The shape turns solid; change its color any time.",
           "Crop, rotate and adjust sit in the same toolbar.",
-          "Save. The mark-up is stored as a new photo captioned “Annotated: …”, so the original is left untouched. If you covered something up, share the annotated copy: the original still shows it, including on the project’s share link, until you delete it.",
+          "Save. The mark-up is stored as a new photo captioned “Annotated: …”, so the original is left untouched. If you covered something up, the project’s share link shows customers only the covered copy; your team still sees both. Delete the copy and the original shows there again.",
         ],
       },
       {

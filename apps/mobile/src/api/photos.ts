@@ -266,16 +266,32 @@ export async function findQueuedPhotoId(
  *
  * Marking up a copy points back at the first original, not at the copy, so
  * every drawing of one photo is found from that photo.
+ *
+ * `covers` marks a copy that hides part of the photo with a filled shape: the
+ * project's customer link then shows the copy and leaves the original out.
  */
-export async function linkAnnotatedPhoto(copyId: string, sourceId: string): Promise<void> {
-  const { data } = await supabase
+export async function linkAnnotatedPhoto(
+  copyId: string,
+  sourceId: string,
+  covers = false,
+): Promise<void> {
+  const { data, error: readError } = await supabase
     .from("photos")
-    .select("annotated_from")
+    .select("annotated_from, covers_original")
     .eq("id", sourceId)
     .maybeSingle();
+  // The database is older than this app: keep the link, without the mark.
+  const unmarked = readError?.code === "42703" || readError?.code === "PGRST204";
+  if (readError && !unmarked) throw new Error(readError.message);
+  // The original is gone, so there is nothing to link to or to hide.
+  if (!readError && !data) return;
   const { error } = await supabase
     .from("photos")
-    .update({ annotated_from: data?.annotated_from ?? sourceId })
+    .update({
+      annotated_from: data?.annotated_from ?? sourceId,
+      // Drawing on a covered copy keeps what it covers.
+      ...(unmarked ? {} : { covers_original: covers || !!data?.covers_original }),
+    })
     .eq("id", copyId);
   if (error) throw new Error(error.message);
 }
