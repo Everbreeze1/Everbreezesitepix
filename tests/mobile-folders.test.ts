@@ -310,13 +310,13 @@ describe("duplicating a document: the phone and the server agree", () => {
   const service = () =>
     readFileSync(join(process.cwd(), "apps/api/src/domains/projects/pages.ts"), "utf8");
 
-  it("copies the body but not the share token", () => {
+  it("copies the body, unsigned, but not the share token", () => {
     // The claim `duplicateNotice` makes, read from the service rather than
     // remembered: an insert listing exactly what carries over.
     const s = service();
     const at = s.indexOf("export async function duplicateProjectPageService");
     const body = s.slice(at, at + 1400);
-    expect(body).toContain("content_html: source.content_html");
+    expect(body).toContain('content_html: clearSignatures(source.content_html ?? "")');
     expect(body).toContain("header_html: source.header_html");
     expect(body).not.toContain("share_token");
   });

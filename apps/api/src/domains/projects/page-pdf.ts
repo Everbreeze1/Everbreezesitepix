@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { signatureLines } from "@everlumen/shared";
 import {
   PDFDocument,
   StandardFonts,
@@ -1247,7 +1248,7 @@ export async function renderPagePdf(
   resolvedHeaderHtml: string | null,
   resolvedFooterHtml: string | null,
 ): Promise<{ pdfBase64: string; filename: string }> {
-  const nodes = parseHtml(resolvedContentHtml);
+  const nodes = parseHtml(signatureLines(resolvedContentHtml));
 
   const pdf = await PDFDocument.create();
   pdf.setTitle(title.slice(0, 200));

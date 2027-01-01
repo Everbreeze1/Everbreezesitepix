@@ -103,7 +103,9 @@ import {
   deleteTextSnippet,
   type TextSnippet,
 } from "@/lib/text-snippets.functions";
-import { ProjectImage, isPhotoSlot } from "@/lib/tiptap-project-image";
+import { isSignatureSlot, SIGNATURE_SLOT_SRC } from "@everlumen/shared";
+import { SignatureDialog } from "@/features/projects/components/SignatureDialog";
+import { ProjectImage, isPhotoSlot, isSignature } from "@/lib/tiptap-project-image";
 import { findImagePos, emptySlotNearSelection } from "@/lib/tiptap-photo-fill";
 import { DocumentToolbar } from "@/features/projects/components/DocumentToolbar";
 import { FillFieldEditor } from "@/features/projects/components/FillFieldEditor";
@@ -244,6 +246,8 @@ export function ProjectPageEditorPage() {
     open: boolean;
     target: { pos: number; node: ProseMirrorNode } | null;
   }>({ open: false, target: null });
+  /** The signature spot being signed, held the way `picker` holds a photo slot. */
+  const [signing, setSigning] = useState<{ pos: number; node: ProseMirrorNode } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUpdating, setShareUpdating] = useState(false);
   const [snippetsOpen, setSnippetsOpen] = useState(false);
@@ -356,7 +360,8 @@ export function ProjectPageEditorPage() {
           const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
           if (!at || at.inside < 0) return false;
           const node = view.state.doc.nodeAt(at.inside);
-          if (!node || node.type.name !== "image" || !isPhotoSlot(node.attrs)) return false;
+          if (!node || node.type.name !== "image") return false;
+          if (!isPhotoSlot(node.attrs) && !isSignature(node.attrs)) return false;
           event.preventDefault();
           return true;
         },
@@ -371,6 +376,10 @@ export function ProjectPageEditorPage() {
           if (!at || at.inside < 0) return false;
           const node = view.state.doc.nodeAt(at.inside);
           if (!node || node.type.name !== "image") return false;
+          if (isSignature(node.attrs)) {
+            setSigning({ pos: at.inside, node });
+            return true;
+          }
           if (!isPhotoSlot(node.attrs) && !node.attrs["data-photo-id"]) return false;
           setPicker({ open: true, target: { pos: at.inside, node } });
           return true;
@@ -965,6 +974,19 @@ export function ProjectPageEditorPage() {
     queueRefocus();
   }
 
+  /** Put a signature in the spot that was pressed, or empty it again. */
+  function sign(src: string) {
+    const target = signing;
+    setSigning(null);
+    if (!editor || !target) return;
+    const pos = findImagePos(editor.state.doc, target);
+    if (pos === null || !replaceImageAt(pos, { src, alt: target.node.attrs.alt })) {
+      toast.error("That signature spot is no longer in the document");
+      return;
+    }
+    queueRefocus();
+  }
+
   async function loadSnippets() {
     setSnippetsLoading(true);
     try {
@@ -1257,6 +1279,16 @@ export function ProjectPageEditorPage() {
           />
         </div>
       </div>
+
+      <SignatureDialog
+        open={!!signing}
+        who={(signing?.node.attrs.alt as string) || "Signature"}
+        signed={!!signing && !isSignatureSlot(signing.node.attrs)}
+        onSign={sign}
+        onClear={() => sign(SIGNATURE_SLOT_SRC)}
+        onClose={() => setSigning(null)}
+        onCloseAutoFocus={runAfterDialogClose}
+      />
 
       <Dialog
         open={picker.open}

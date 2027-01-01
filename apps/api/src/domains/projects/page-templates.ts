@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clearSignatures } from "@everlumen/shared";
 import type { AuthedContext } from "../../lib/user-context";
 import {
   resolvePageTokens,
@@ -430,7 +431,10 @@ async function templateBodyFromPage(page: {
 }): Promise<{ html: string; fields: string[] }> {
   const sourceValues = await loadTokenValues(page.project_id, page.created_by);
   const html = sanitizePageHtml(
-    valuesToTokens(blankFillFields(stripPhotosToSlots(page.content_html)), sourceValues),
+    valuesToTokens(
+      blankFillFields(clearSignatures(stripPhotosToSlots(page.content_html))),
+      sourceValues,
+    ),
   );
   const fields = Array.from(
     new Set(Array.from(html.matchAll(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi), (m) => m[1].toLowerCase())),

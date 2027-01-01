@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clearSignatures, signatureLines } from "@everlumen/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { withTeamCompanyDetails } from "../../lib/company-details";
@@ -28,10 +29,11 @@ const PHOTO_SLOT_RE = /<img\b[^>]*src="data:image\/svg\+xml[^"]*"[^>]*>/gi;
 /**
  * Drops unfilled photo slots. They are authoring affordances ("click to add"),
  * not deliverable content, so anything a client sees - a shared link or an
- * exported PDF - must never show them.
+ * exported PDF - must never show them. An unsigned signature spot is different:
+ * the reader may be the one who signs, so it becomes a line to sign on.
  */
 export function stripPhotoSlots(html: string): string {
-  return html.replace(PHOTO_SLOT_RE, "");
+  return signatureLines(html).replace(PHOTO_SLOT_RE, "");
 }
 
 /** Rewrites every `<img data-photo-id="...">` tag's `src` to a fresh signed URL - never persist signed URLs, they expire. */
@@ -1007,7 +1009,8 @@ export async function duplicateProjectPageService(
       created_by: ctx.userId,
       revoked_at: new Date().toISOString(), // private until shared, see createProjectPageService
       title,
-      content_html: source.content_html,
+      // A copy is a new document, and nobody has signed it.
+      content_html: clearSignatures(source.content_html ?? ""),
       header_html: source.header_html,
       footer_html: source.footer_html,
     })
