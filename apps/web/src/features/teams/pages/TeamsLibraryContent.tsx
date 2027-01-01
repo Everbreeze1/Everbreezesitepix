@@ -11,6 +11,7 @@ import {
   resendInvite,
   revokeInvite,
   updateMemberRole,
+  updateMemberJobTitle,
 } from "@/features/teams/api";
 import { SubcontractorsPanel } from "@/features/teams/components/SubcontractorsPanel";
 import { useProfile } from "@/hooks/use-profile";
@@ -18,6 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useConfirm } from "@/hooks/use-confirm";
 import { relativeTime } from "@everlumen/shared";
 import {
+  JOB_TITLE_MAX,
   assignableRoles,
   can,
   canManageMember,
@@ -186,6 +188,46 @@ function InviteDialog({
   );
 }
 
+/** A crew member's job title, typed in the roster. Saves on Enter or on leaving the box. */
+function JobTitleInput({
+  name,
+  saved,
+  onSave,
+}: {
+  name: string;
+  saved: string;
+  onSave: (title: string) => Promise<boolean>;
+}) {
+  const [value, setValue] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setValue(saved), [saved]);
+
+  const commit = async () => {
+    const next = value.trim();
+    if (next === saved.trim()) return setValue(saved);
+    setBusy(true);
+    const ok = await onSave(next);
+    setBusy(false);
+    if (!ok) setValue(saved);
+  };
+
+  return (
+    <input
+      aria-label={`Job title for ${name}`}
+      value={value}
+      maxLength={JOB_TITLE_MAX}
+      disabled={busy}
+      placeholder="Add a job title"
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => void commit()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+      className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-[12.5px] text-foreground outline-none placeholder:text-faint focus:border-primary disabled:opacity-60"
+    />
+  );
+}
+
 /* ---- Library page (the mockup's tabbed Teams screen), real data ---- */
 
 export function TeamsLibraryContent() {
@@ -311,6 +353,23 @@ export function TeamsLibraryContent() {
     }
   };
 
+  /** False when it did not save, so the box goes back to what is stored. */
+  const changeJobTitle = async (m: any, title: string): Promise<boolean> => {
+    try {
+      await updateMemberJobTitle({ data: { memberId: m.id, jobTitle: title || null } });
+      toast.success(
+        title
+          ? `${displayName(m)}'s job title is ${title}`
+          : `${displayName(m)}'s job title removed`,
+      );
+      refreshTeam();
+      return true;
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not save the job title");
+      return false;
+    }
+  };
+
   const removeFromTeam = async (m: any) => {
     const ok = await confirm({
       title: `Remove ${displayName(m)}?`,
@@ -424,10 +483,13 @@ export function TeamsLibraryContent() {
       {tab === "crew" && (
         <div className="flex flex-col gap-6">
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <div className="min-w-[640px]">
-              <div className="grid grid-cols-[2.4fr_1.2fr_1fr_1fr_0.8fr] items-center gap-4 border-b border-border bg-muted px-[18px] py-3">
+            <div className="min-w-[780px]">
+              <div className="grid grid-cols-[2.2fr_1.4fr_1.2fr_0.9fr_0.9fr_0.8fr] items-center gap-4 border-b border-border bg-muted px-[18px] py-3">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
                   Name
+                </span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
+                  Job title
                 </span>
                 <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
                   Role
@@ -457,7 +519,7 @@ export function TeamsLibraryContent() {
                 return (
                   <div
                     key={m.user_id}
-                    className="grid grid-cols-[2.4fr_1.2fr_1fr_1fr_0.8fr] items-center gap-4 border-b border-border px-[18px] py-3 last:border-b-0"
+                    className="grid grid-cols-[2.2fr_1.4fr_1.2fr_0.9fr_0.9fr_0.8fr] items-center gap-4 border-b border-border px-[18px] py-3 last:border-b-0"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <div
@@ -473,6 +535,17 @@ export function TeamsLibraryContent() {
                         </div>
                         <div className="truncate text-[11.5px] text-faint">{displayEmail(m)}</div>
                       </div>
+                    </div>
+                    <div className="min-w-0 text-[12.5px] text-muted-foreground">
+                      {editable ? (
+                        <JobTitleInput
+                          name={displayName(m)}
+                          saved={m.profile?.job_title ?? ""}
+                          onSave={(title) => changeJobTitle(m, title)}
+                        />
+                      ) : (
+                        <span className="block truncate">{m.profile?.job_title || "\u2014"}</span>
+                      )}
                     </div>
                     <div className="text-[12.5px] text-muted-foreground">
                       {editable ? (

@@ -388,7 +388,7 @@ export async function getMyTeamService(ctx: AuthedContext) {
     userIds.length
       ? supabaseAdmin
           .from("profiles" as any)
-          .select(`id, email, full_name, avatar_url, ${COMPANY_DETAIL_COLUMNS}`)
+          .select(`id, email, full_name, job_title, avatar_url, ${COMPANY_DETAIL_COLUMNS}`)
           .in("id", userIds)
       : Promise.resolve({ data: [] as any[] }),
     loadEmailConfirmed(supabaseAdmin, userIds),
@@ -396,13 +396,24 @@ export async function getMyTeamService(ctx: AuthedContext) {
 
   const profiles: Record<
     string,
-    { email: string | null; full_name: string | null; avatar_url: string | null }
+    {
+      email: string | null;
+      full_name: string | null;
+      job_title: string | null;
+      avatar_url: string | null;
+    }
   > = Object.fromEntries(
     // Named fields only: everybody's company details came back with the row, and
     // only the owner's may leave here.
     ((profilesResult.data as any[]) ?? []).map((p: any) => [
       p.id,
-      { id: p.id, email: p.email, full_name: p.full_name, avatar_url: p.avatar_url },
+      {
+        id: p.id,
+        email: p.email,
+        full_name: p.full_name,
+        job_title: p.job_title ?? null,
+        avatar_url: p.avatar_url,
+      },
     ]),
   );
 
@@ -844,6 +855,54 @@ export async function removeMemberService(ctx: AuthedContext, data: any) {
     .delete()
     .eq("id", data.memberId);
   if (error) throw new Error(error.message);
+  return { ok: true };
+}
+
+/**
+ * Set a teammate's job title, the one printed on documents they make.
+ *
+ * The title lives on the member's own profile row, which RLS lets nobody else
+ * write, so this goes through the service role. The team and `canManageMember`
+ * checks below are therefore the whole gate.
+ */
+export async function updateMemberJobTitleService(
+  ctx: AuthedContext,
+  data: { memberId: string; jobTitle: string | null },
+) {
+  const supabaseAdmin = getSupabaseAdmin();
+  const [{ data: target }, { data: caller }] = await Promise.all([
+    supabaseAdmin
+      .from("team_members" as any)
+      .select("user_id, team_id, role")
+      .eq("id", data.memberId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from("team_members" as any)
+      .select("team_id, role")
+      .eq("user_id", ctx.userId)
+      .maybeSingle(),
+  ]);
+  if (!target || !caller || (caller as any).team_id !== (target as any).team_id) {
+    throw Object.assign(new Error("Member not found"), { status: 404 });
+  }
+  if (!canManageMember((caller as any).role, (target as any).role)) {
+    throw Object.assign(new Error("Only an owner or manager can set that person's job title."), {
+      status: 403,
+    });
+  }
+
+  const { data: updated, error } = await supabaseAdmin
+    .from("profiles" as any)
+    .update({ job_title: data.jobTitle?.trim() || null })
+    .eq("id", (target as any).user_id)
+    .select("id");
+  if (error) throw new Error(error.message);
+  // An update that matches no row is not an error to PostgREST.
+  if (!updated || (updated as unknown[]).length === 0) {
+    throw Object.assign(new Error("That job title did not save. Reload the team and try again."), {
+      status: 409,
+    });
+  }
   return { ok: true };
 }
 

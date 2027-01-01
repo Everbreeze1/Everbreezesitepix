@@ -29,10 +29,13 @@ import {
  * tasks, comments and the activity feed; the job title is merged into reports
  * as {{job_title}}; the avatar is the circle beside all of it. Changing any of
  * them here changes them on the web, because both write the same profile row.
+ *
+ * A team member sees their job title but does not pick it: the owner or a
+ * manager sets it on the Team page.
  */
 export default function ProfileScreen() {
   const { user } = useAuth();
-  const { isMember } = useAccountOwner();
+  const { isMember, canSetOwnTitle, isKnown } = useAccountOwner();
   const queryClient = useQueryClient();
   const [fullName, setFullName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
@@ -58,7 +61,7 @@ export default function ProfileScreen() {
         userId: user!.id,
         email: user?.email ?? null,
         fullName,
-        jobTitle,
+        ...(canSetOwnTitle ? { jobTitle } : {}),
       }),
     onMutate: () => {
       setError(null);
@@ -110,7 +113,7 @@ export default function ProfileScreen() {
   const profile = query.data;
   const dirty =
     fullName.trim() !== (profile?.full_name ?? "").trim() ||
-    jobTitle.trim() !== (profile?.job_title ?? "").trim();
+    (canSetOwnTitle && jobTitle.trim() !== (profile?.job_title ?? "").trim());
 
   return (
     <Screen scroll bottomInset={spacing.xxl}>
@@ -141,13 +144,18 @@ export default function ProfileScreen() {
         />
         <Field
           label="Job title"
-          value={jobTitle}
+          value={canSetOwnTitle ? jobTitle : (profile?.job_title ?? "")}
+          editable={canSetOwnTitle}
           onChangeText={(next) => {
             setJobTitle(next);
             setSaved(false);
           }}
-          placeholder="Project manager, estimator"
-          hint="Printed on reports that include your title."
+          placeholder={canSetOwnTitle ? "Project manager, estimator" : "Not set yet"}
+          hint={
+            isKnown && !canSetOwnTitle
+              ? "Your owner or manager sets this on the Team page."
+              : "Printed on reports that include your title."
+          }
           autoCapitalize="words"
         />
       </View>

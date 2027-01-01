@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JOB_TITLE_MAX } from "@everlumen/shared/team-permissions";
 import {
   COMPANY_GOAL_IDS,
   HEARD_FROM_IDS,
@@ -115,6 +116,7 @@ import {
   revokeInviteService,
   saveCompanyProfileService,
   updateMemberRoleService,
+  updateMemberJobTitleService,
   setMemberProjectsService,
   getMemberProjectsService,
   getProjectAssigneesService,
@@ -845,6 +847,16 @@ export const rpcRegistry: Record<string, RpcEntry> = {
         })
         .parse(d),
     updateMemberRoleService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  updateMemberJobTitle: authed(
+    (d) =>
+      z
+        .object({
+          memberId: z.string().uuid(),
+          jobTitle: z.string().trim().max(JOB_TITLE_MAX).nullable(),
+        })
+        .parse(d),
+    updateMemberJobTitleService as (ctx: ServiceContext, data: never) => Promise<unknown>,
   ),
   setMemberProjects: authed(
     (d) =>

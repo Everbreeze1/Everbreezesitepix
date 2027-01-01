@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, Share, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  JOB_TITLE_MAX,
   assignableRoles,
   can,
   canManageMember,
@@ -19,6 +20,7 @@ import {
   resendInvite,
   resendMemberConfirmation,
   revokeInvite,
+  updateMemberJobTitle,
   updateMemberRole,
   type MyTeam,
 } from "@/api/team";
@@ -27,8 +29,8 @@ import {
   inviteEmailError,
   isInviteExpired,
   memberActions,
+  memberDetail,
   memberName,
-  memberSubtitle,
   rosterEmptyBody,
   seatSummary,
   seatsUsed,
@@ -58,6 +60,7 @@ import {
   Link,
   LogIn,
   LogOut,
+  Pencil,
   Send,
   Share2,
   Sparkles,
@@ -120,6 +123,7 @@ export default function TeamScreen() {
   const layout = useLayout();
   const [actionsFor, setActionsFor] = useState<TeamMember | null>(null);
   const [roleFor, setRoleFor] = useState<TeamMember | null>(null);
+  const [titleFor, setTitleFor] = useState<TeamMember | null>(null);
   /** The Restricted member whose jobs are being chosen, and the picked set. */
   const [scopeFor, setScopeFor] = useState<TeamMember | null>(null);
   const [scopePicked, setScopePicked] = useState<string[]>([]);
@@ -255,6 +259,12 @@ export default function TeamScreen() {
       const actions: SheetAction[] = [];
       if (allowed.has("change_role")) {
         actions.push({ label: "Change role", icon: Users, onPress: () => setRoleFor(member) });
+        // The same people the server lets set it: whoever may manage them.
+        actions.push({
+          label: member.profile?.job_title ? "Change job title" : "Set job title",
+          icon: Pencil,
+          onPress: () => setTitleFor(member),
+        });
       }
       if (allowed.has("resend_confirmation")) {
         actions.push({
@@ -398,7 +408,7 @@ export default function TeamScreen() {
                     {index > 0 ? <RowDivider /> : null}
                     <ListRow
                       title={memberName(member)}
-                      subtitle={memberSubtitle(member)}
+                      subtitle={memberDetail(member)}
                       right={
                         <View
                           style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}
@@ -579,6 +589,16 @@ export default function TeamScreen() {
           const member = roleFor;
           setRoleFor(null);
           if (member) run.mutate(() => updateMemberRole(member.id, role));
+        }}
+      />
+
+      <JobTitleSheet
+        member={titleFor}
+        onClose={() => setTitleFor(null)}
+        onSave={(title) => {
+          const member = titleFor;
+          setTitleFor(null);
+          if (member) run.mutate(() => updateMemberJobTitle(member.id, title));
         }}
       />
 
@@ -767,6 +787,42 @@ function RolePicker({
           </View>
         ))}
       </ListGroup>
+    </Sheet>
+  );
+}
+
+/** What a team member does here, set for them by whoever manages them. */
+function JobTitleSheet({
+  member,
+  onClose,
+  onSave,
+}: {
+  member: TeamMember | null;
+  onClose: () => void;
+  onSave: (title: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  useEffect(() => setTitle(member?.profile?.job_title ?? ""), [member]);
+
+  return (
+    <Sheet
+      visible={member !== null}
+      onClose={onClose}
+      title={member ? `Job title for ${memberName(member)}` : undefined}
+      subtitle="Printed on reports they make. It does not change what they can see or do."
+    >
+      <View style={{ gap: spacing.lg }}>
+        <Field
+          label="Job title"
+          value={title}
+          onChangeText={(next) => setTitle(next.slice(0, JOB_TITLE_MAX))}
+          placeholder="Lead technician"
+          autoCapitalize="words"
+          returnKeyType="done"
+          onSubmitEditing={() => onSave(title)}
+        />
+        <Button label="Save job title" icon={Check} fullWidth onPress={() => onSave(title)} />
+      </View>
     </Sheet>
   );
 }

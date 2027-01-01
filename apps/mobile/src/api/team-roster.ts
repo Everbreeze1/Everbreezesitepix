@@ -25,6 +25,8 @@ import {
 export type TeamProfile = {
   email: string | null;
   full_name: string | null;
+  /** Missing from a server older than the job title picker. */
+  job_title?: string | null;
   avatar_url: string | null;
 };
 
@@ -82,6 +84,12 @@ export function memberSubtitle(member: Pick<TeamMember, "profile">): string | un
   const email = member.profile?.email?.trim();
   if (!email) return undefined;
   return email === memberName(member) ? undefined : email;
+}
+
+/** The roster row's second line: the job title when there is one, then the address. */
+export function memberDetail(member: Pick<TeamMember, "profile">): string | undefined {
+  const parts = [member.profile?.job_title?.trim(), memberSubtitle(member)].filter(Boolean);
+  return parts.length ? parts.join(" · ") : undefined;
 }
 
 /**

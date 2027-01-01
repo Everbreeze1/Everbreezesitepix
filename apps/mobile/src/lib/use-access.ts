@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { TaskViewer } from "@everlumen/shared/team-permissions";
+import { canSetOwnJobTitle, type TaskViewer } from "@everlumen/shared/team-permissions";
 import { getAdminAccess } from "@/api/admin";
 import { getMyTeam } from "@/api/team";
 import { canAuthorRecords, isManagerRole } from "@/api/record-edit-rules";
@@ -43,6 +43,8 @@ export function useAccountOwner(enabled = true) {
     isOwner,
     /** On a team, as anything but its owner: an invited member. */
     isMember: Boolean(query.data?.myRole) && !isOwner,
+    /** False until the role is known: a team member's job title is set for them. */
+    canSetOwnTitle: canSetOwnJobTitle(query.data ? query.data.myRole : undefined),
     /** The answer has arrived. False while loading and after a failed read. */
     isKnown: query.data !== undefined,
     isLoading: query.isLoading,
