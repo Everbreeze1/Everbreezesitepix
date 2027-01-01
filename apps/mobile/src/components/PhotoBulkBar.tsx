@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { projectDisplayName } from "@everlumen/shared";
 import { formatAddress, listProjects } from "@/api/projects";
 import type { PhotoPhase } from "@/api/photos";
-import { spacing, useTheme } from "@/theme";
+import { radius, spacing, useTheme } from "@/theme";
 import {
+  Camera,
   Download,
+  EllipsisVertical,
   FileArchive,
   FileText,
   FilePlus,
@@ -22,6 +25,7 @@ import {
   Button,
   Chip,
   Field,
+  Icon,
   IconButton,
   ListGroup,
   ListRow,
@@ -29,6 +33,7 @@ import {
   Sheet,
   SkeletonList,
   Text,
+  type LucideIcon,
 } from "@/ui";
 import { useMyPermissions } from "@/lib/use-access";
 import { usePhotoHandOver, type HandOverSelection } from "./PhotoHandOver";
@@ -46,6 +51,9 @@ import { usePhotoHandOver, type HandOverSelection } from "./PhotoHandOver";
  * selected photos in `handOver`. Print is the one web action left out: nobody
  * prints from a job site, and the phone has no print module.
  */
+
+/** iOS will not present a modal while another is still animating out. */
+const MODAL_GAP_MS = 350;
 
 export type PhotoBulkAction =
   | { kind: "phase"; phase: PhotoPhase }
@@ -71,6 +79,7 @@ export function PhotoBulkBar({
   currentProjectId,
   busy: patchBusy = false,
   handOver,
+  atScreenEdge = false,
 }: {
   count: number;
   onCancel: () => void;
@@ -79,14 +88,39 @@ export function PhotoBulkBar({
   busy?: boolean;
   /** The selected photos themselves, for Save, Zip, Share, Report and Document. */
   handOver?: HandOverSelection;
+  /** No tab bar below, so keep the buttons clear of the phone's own home bar. */
+  atScreenEdge?: boolean;
 }) {
   const theme = useTheme();
-  const [sheet, setSheet] = useState<"phase" | "tags" | "move" | null>(null);
+  const insets = useSafeAreaInsets();
+  const [sheet, setSheet] = useState<"more" | "phase" | "tags" | "move" | null>(null);
   const handOverFlow = usePhotoHandOver(handOver);
   const busy = patchBusy || handOverFlow.busy;
   const { can, canTrash } = useMyPermissions();
   // One refused photo refuses the whole write, so the button needs all of them.
   const mayTrash = (handOver?.photos ?? []).every((photo) => canTrash(photo.uploaded_by));
+
+  /** Closes More first: iOS will not open a second sheet while one is leaving. */
+  const afterMore = (next: () => void) => {
+    setSheet(null);
+    setTimeout(next, MODAL_GAP_MS);
+  };
+
+  // Asked first, now that Trash sits beside Share rather than off the edge.
+  const confirmTrash = () => {
+    Alert.alert(
+      count === 1 ? "Move this photo to Trash?" : `Move ${count} photos to Trash?`,
+      "You can restore from Trash for 60 days.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Move to Trash",
+          style: "destructive",
+          onPress: () => onAction({ kind: "trash" }),
+        },
+      ],
+    );
+  };
 
   return (
     <>
@@ -95,7 +129,8 @@ export function PhotoBulkBar({
           {
             gap: spacing.sm,
             paddingHorizontal: spacing.md,
-            paddingVertical: spacing.md,
+            paddingTop: spacing.md,
+            paddingBottom: Math.max(spacing.md, atScreenEdge ? insets.bottom : 0),
             backgroundColor: theme.colors.card,
             borderTopWidth: 1,
             borderTopColor: theme.colors.border,
@@ -123,7 +158,6 @@ export function PhotoBulkBar({
             <Button
               label="Create report"
               icon={FilePlus}
-              size="sm"
               accessibilityHint="Adds the photos to a new or existing report"
               disabled={busy}
               onPress={() => handOverFlow.start("report")}
@@ -131,37 +165,34 @@ export function PhotoBulkBar({
           ) : null}
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: spacing.sm }}
-        >
+        {/*
+          The actions people reach for, as equal tiles that always fit the
+          screen. They used to be small buttons in a row that scrolled sideways,
+          which hid Trash off the edge of a phone (Aj, 2027-01-01). Whatever does
+          not fit here belongs in More, never in a scrolling row.
+        */}
+        <View style={{ flexDirection: "row", gap: spacing.sm }}>
           {handOver ? (
             <>
-              <Button
+              <ActionTile
                 label="Save"
                 icon={Download}
-                size="sm"
-                variant="outline"
                 accessibilityHint="Saves the photos to this phone"
                 disabled={busy}
                 onPress={() => handOverFlow.start("save")}
               />
-              <Button
-                label="Download zip"
+              <ActionTile
+                label="Zip"
+                accessibilityLabel="Download zip"
                 icon={FileArchive}
-                size="sm"
-                variant="outline"
                 accessibilityHint="Puts the originals in one zip file to save or send"
                 disabled={busy}
                 onPress={() => handOverFlow.start("zip")}
               />
               {can("share_links") ? (
-                <Button
+                <ActionTile
                   label="Share"
                   icon={Share2}
-                  size="sm"
-                  variant="outline"
                   accessibilityHint="Sends a link to each photo"
                   disabled={busy}
                   onPress={() => handOverFlow.start("share")}
@@ -169,68 +200,72 @@ export function PhotoBulkBar({
               ) : null}
             </>
           ) : null}
-          <Button
-            label="Phase"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onPress={() => setSheet("phase")}
-          />
-          <Button
-            label="Tag"
-            icon={Tag}
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onPress={() => setSheet("tags")}
-          />
-          {handOver ? (
-            <>
-              <Button
-                label="Document"
-                icon={FileText}
-                size="sm"
-                variant="outline"
-                accessibilityHint="Makes a report, summary or document from these photos"
-                disabled={busy}
-                onPress={() => handOverFlow.start("document")}
-              />
-            </>
-          ) : null}
-          {/*
-            Placed before the destructive one and after the cheap ones, because
-            it is the only button here that costs anything to press.
-          */}
-          <Button
-            label="Write up"
-            icon={Sparkles}
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onPress={() => onAction({ kind: "summarise" })}
-          />
-          <Button
-            label="Move"
-            icon={FolderInput}
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onPress={() => setSheet("move")}
-          />
           {mayTrash ? (
-            <Button
+            <ActionTile
               label="Trash"
               icon={Trash2}
-              size="sm"
-              variant="destructive"
+              destructive
               disabled={busy}
-              onPress={() => onAction({ kind: "trash" })}
+              onPress={confirmTrash}
             />
           ) : null}
-        </ScrollView>
+          <ActionTile
+            label="More"
+            icon={EllipsisVertical}
+            accessibilityHint="Before or after, tags, move, document and write up"
+            disabled={busy}
+            onPress={() => setSheet("more")}
+          />
+        </View>
       </View>
 
       {handOverFlow.ui}
+
+      <Sheet
+        visible={sheet === "more"}
+        onClose={() => setSheet(null)}
+        title={`${count} ${count === 1 ? "photo" : "photos"} selected`}
+      >
+        <ListGroup>
+          <ListRow
+            icon={Camera}
+            title="Before or after"
+            subtitle="Mark when the photos were taken"
+            onPress={() => afterMore(() => setSheet("phase"))}
+          />
+          <RowDivider />
+          <ListRow
+            icon={Tag}
+            title="Add tags"
+            subtitle="Label the photos for searching later"
+            onPress={() => afterMore(() => setSheet("tags"))}
+          />
+          <RowDivider />
+          <ListRow
+            icon={FolderInput}
+            title="Move to another project"
+            onPress={() => afterMore(() => setSheet("move"))}
+          />
+          {handOver ? (
+            <>
+              <RowDivider />
+              <ListRow
+                icon={FileText}
+                title="Make a document"
+                subtitle="A report, summary or document from these photos"
+                onPress={() => afterMore(() => handOverFlow.start("document"))}
+              />
+            </>
+          ) : null}
+          <RowDivider />
+          <ListRow
+            icon={Sparkles}
+            title="Write up"
+            subtitle="AI writes a summary from these photos"
+            onPress={() => afterMore(() => onAction({ kind: "summarise" }))}
+          />
+        </ListGroup>
+      </Sheet>
 
       <PhaseSheet
         visible={sheet === "phase"}
@@ -263,6 +298,62 @@ export function PhotoBulkBar({
         }}
       />
     </>
+  );
+}
+
+/** Icon over label, sharing the row's width evenly with its neighbours. */
+function ActionTile({
+  label,
+  icon,
+  onPress,
+  disabled,
+  destructive = false,
+  accessibilityLabel,
+  accessibilityHint,
+}: {
+  label: string;
+  icon: LucideIcon;
+  onPress: () => void;
+  disabled?: boolean;
+  destructive?: boolean;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+}) {
+  const theme = useTheme();
+  const tone = destructive ? "destructive" : "default";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        minWidth: 0,
+        minHeight: 68,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.xs,
+        borderRadius: radius.lg,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: pressed ? theme.colors.accent : theme.colors.secondary,
+        opacity: disabled ? 0.45 : 1,
+      })}
+    >
+      <Icon icon={icon} size="lg" tone={tone} />
+      <Text
+        variant="caption"
+        tone={tone}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={{ fontWeight: "600" }}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 

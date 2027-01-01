@@ -217,7 +217,9 @@ describe("where the zip is offered", () => {
 
   it("is in the project's actions menu and on the bulk bar", () => {
     expect(src("apps/mobile/app/(app)/project/[id]/index.tsx")).toMatch(/projectZipLayout\(/);
-    expect(src("apps/mobile/src/components/PhotoBulkBar.tsx")).toMatch(/label="Download zip"/);
+    expect(src("apps/mobile/src/components/PhotoBulkBar.tsx")).toMatch(
+      /accessibilityLabel="Download zip"/,
+    );
   });
 
   it("streams into the file and shares it as a zip", () => {
