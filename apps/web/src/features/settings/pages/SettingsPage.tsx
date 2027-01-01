@@ -1074,14 +1074,14 @@ function NotificationsSection() {
         />
         {/*
           Not a preference, a statement of fact.
-          Web push needs a service worker and VAPID keys that this deployment
-          does not have, so nothing sends it. A live switch over a channel with
-          no sender is exactly what this section was rebuilt to stop doing.
+          Push goes to phones signed in to the mobile app, and is turned on
+          there. Browser push needs a service worker and VAPID keys that this
+          deployment does not have, so this switch has nothing to control.
         */}
         <ChannelCard
           icon={Bell}
           title="Push notifications"
-          desc="Not available yet. Assignments arrive by email and in the app."
+          desc="Push alerts come through the Everlumen phone app."
           checked={false}
           disabled
           onChange={() => {}}

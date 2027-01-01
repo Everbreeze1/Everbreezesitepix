@@ -156,9 +156,9 @@ describe("notification preferences", () => {
         SETTINGS.indexOf("function NotificationsSection()"),
         SETTINGS.indexOf("function ChannelCard("),
       );
-      // Push has no service worker and no VAPID keys in this deployment. It is
-      // shown as unavailable rather than as an operable switch.
-      expect(section).toContain("Not available yet");
+      // Browser push has no service worker and no VAPID keys in this deployment.
+      // The card points to the phone app rather than offering a live switch.
+      expect(section).toContain("Push alerts come through the Everlumen phone app.");
       expect(section).toMatch(/disabled\b/);
       // And the rows that used to name things nothing sends are gone.
       for (const dead of ["commentsOnMyPhotos", "repliesToMyComments", "weeklyDigest"]) {
