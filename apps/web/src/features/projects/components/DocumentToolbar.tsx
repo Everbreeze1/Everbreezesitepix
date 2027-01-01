@@ -159,6 +159,7 @@ export function DocumentToolbar({
   onOpenSnippets,
   onAddHeader,
   onAddFooter,
+  compact = false,
   children,
 }: {
   editor: Editor;
@@ -168,8 +169,11 @@ export function DocumentToolbar({
   onOpenSnippets?: () => void;
   onAddHeader?: () => void;
   onAddFooter?: () => void;
+  /** One short row for the template designer: undo first, lists and alignment
+      folded into menus, and no Insert menu (its Add panel covers that). */
+  compact?: boolean;
   /** Extra controls for this editor, kept on the same row (the template
-      designer's Insert field and Add section). */
+      designer's Add button). */
   children?: ReactNode;
 }) {
   // Numbering continues from what's already on the page, so a section added by
@@ -214,25 +218,142 @@ export function DocumentToolbar({
         "bg-primary/15 text-primary ring-1 ring-inset ring-primary/40 hover:bg-primary/20 hover:text-primary",
     );
   const inTable = editor.isActive("table");
+  const menuCls = compact
+    ? "h-9 gap-1 px-2.5 text-sm font-medium hover:bg-muted hover:text-foreground"
+    : "h-8 gap-1 border border-border bg-background px-2 text-xs font-bold shadow-sm hover:bg-muted";
+  const divider = <span className="mx-1.5 h-4 w-px bg-border" />;
+
+  const lists = [
+    {
+      label: "Checklist",
+      shortcut: "Mod+Shift+9",
+      icon: ListChecks,
+      active: editor.isActive("taskList"),
+      run: () => editor.chain().focus().toggleTaskList().run(),
+    },
+    {
+      label: "Bulleted list",
+      shortcut: "Mod+Shift+8",
+      icon: List,
+      active: editor.isActive("bulletList"),
+      run: () => editor.chain().focus().toggleBulletList().run(),
+    },
+    {
+      label: "Numbered list",
+      shortcut: "Mod+Shift+7",
+      icon: ListOrdered,
+      active: editor.isActive("orderedList"),
+      run: () => editor.chain().focus().toggleOrderedList().run(),
+    },
+  ];
+  const alignments = [
+    {
+      label: "Align left",
+      shortcut: "Mod+Shift+L",
+      icon: AlignLeft,
+      active: editor.isActive({ textAlign: "left" }),
+      run: () => editor.chain().focus().setTextAlign("left").run(),
+    },
+    {
+      label: "Align center",
+      shortcut: "Mod+Shift+E",
+      icon: AlignCenter,
+      active: editor.isActive({ textAlign: "center" }),
+      run: () => editor.chain().focus().setTextAlign("center").run(),
+    },
+    {
+      label: "Align right",
+      shortcut: "Mod+Shift+R",
+      icon: AlignRight,
+      active: editor.isActive({ textAlign: "right" }),
+      run: () => editor.chain().focus().setTextAlign("right").run(),
+    },
+  ];
+  /** A set of related controls: side by side, or one menu when compact. */
+  const group = (label: string, items: typeof lists, lit: boolean) => {
+    if (!compact) {
+      return items.map(({ label: name, shortcut, icon: Icon, active, run }) => (
+        <ToolbarButton
+          key={name}
+          label={name}
+          shortcut={shortcut}
+          className={btnCls(active)}
+          onClick={run}
+        >
+          <Icon />
+        </ToolbarButton>
+      ));
+    }
+    const Current = (items.find((i) => i.active) ?? items[label === "List" ? 1 : 0]).icon;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <ToolbarButton label={label} className={cn(btnCls(lit), "flex items-center gap-1")}>
+            <Current />
+            <ChevronDown className="!h-3.5 !w-3.5 opacity-60" />
+          </ToolbarButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {items.map(({ label: name, shortcut, icon: Icon, active, run }) => (
+            <DropdownMenuItem key={name} onClick={run} className={cn(active && "text-primary")}>
+              <Icon className="mr-2 h-4 w-4" /> {name}
+              <span className="ml-auto pl-4 font-mono text-[10px] text-muted-foreground">
+                {keys(shortcut)}
+              </span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
+  const history = (
+    <>
+      <ToolbarButton
+        label="Undo"
+        shortcut="Mod+Z"
+        className={btnCls()}
+        onClick={() => editor.chain().focus().undo().run()}
+      >
+        <Undo2 />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Redo"
+        shortcut="Mod+Shift+Z"
+        className={btnCls()}
+        onClick={() => editor.chain().focus().redo().run()}
+      >
+        <Redo2 />
+      </ToolbarButton>
+    </>
+  );
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1 border-t border-border px-4 py-2 sm:px-6">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-x-0.5 gap-y-1",
+          compact ? "justify-center px-3 py-1.5" : "border-t border-border px-4 py-2 sm:px-6",
+        )}
+      >
+        {compact && (
+          <>
+            {history}
+            {divider}
+          </>
+        )}
         <DropdownMenu>
           <ToolbarHint label="Text style">
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 gap-1 border border-border bg-background px-2 text-xs font-bold shadow-sm hover:bg-muted"
-              >
+              <Button variant="ghost" size="sm" className={menuCls}>
                 {editor.isActive("heading", { level: 1 })
                   ? "Heading 1"
                   : editor.isActive("heading", { level: 2 })
                     ? "Heading 2"
                     : editor.isActive("heading", { level: 3 })
                       ? "Heading 3"
-                      : "Paragraph"}
+                      : compact
+                        ? "Normal text"
+                        : "Paragraph"}
                 <ChevronDown className="opacity-60" />
               </Button>
             </DropdownMenuTrigger>
@@ -263,7 +384,7 @@ export function DocumentToolbar({
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => editor.chain().focus().setParagraph().run()}>
-              <Pilcrow className="mr-2 h-4 w-4" /> Paragraph
+              <Pilcrow className="mr-2 h-4 w-4" /> {compact ? "Normal text" : "Paragraph"}
               <span className="ml-auto pl-4 font-mono text-[10px] text-muted-foreground">
                 {keys("Mod+Alt+0")}
               </span>
@@ -276,11 +397,7 @@ export function DocumentToolbar({
         <DropdownMenu>
           <ToolbarHint label="Font family">
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 gap-1 border border-border bg-background px-2 text-xs font-bold shadow-sm hover:bg-muted"
-              >
+              <Button variant="ghost" size="sm" className={menuCls}>
                 {(editor.getAttributes("textStyle").fontFamily as string | undefined)?.replace(
                   /,.*/,
                   "",
@@ -309,11 +426,7 @@ export function DocumentToolbar({
         <DropdownMenu>
           <ToolbarHint label="Font size">
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 gap-1 border border-border bg-background px-2 text-xs font-bold shadow-sm hover:bg-muted"
-              >
+              <Button variant="ghost" size="sm" className={menuCls}>
                 {(editor.getAttributes("textStyle").fontSize as string | undefined)?.replace(
                   "px",
                   "",
@@ -420,59 +533,17 @@ export function DocumentToolbar({
 
         <span className="mx-1.5 h-4 w-px bg-border" />
 
-        <ToolbarButton
-          label="Checklist"
-          shortcut="Mod+Shift+9"
-          className={btnCls(editor.isActive("taskList"))}
-          onClick={() => editor.chain().focus().toggleTaskList().run()}
-        >
-          <ListChecks />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Bulleted list"
-          shortcut="Mod+Shift+8"
-          className={btnCls(editor.isActive("bulletList"))}
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-        >
-          <List />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Numbered list"
-          shortcut="Mod+Shift+7"
-          className={btnCls(editor.isActive("orderedList"))}
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        >
-          <ListOrdered />
-        </ToolbarButton>
+        {group(
+          "List",
+          lists,
+          lists.some((i) => i.active),
+        )}
 
-        <span className="mx-1.5 h-4 w-px bg-border" />
+        {!compact && divider}
 
-        <ToolbarButton
-          label="Align left"
-          shortcut="Mod+Shift+L"
-          className={btnCls(editor.isActive({ textAlign: "left" }))}
-          onClick={() => editor.chain().focus().setTextAlign("left").run()}
-        >
-          <AlignLeft />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Align center"
-          shortcut="Mod+Shift+E"
-          className={btnCls(editor.isActive({ textAlign: "center" }))}
-          onClick={() => editor.chain().focus().setTextAlign("center").run()}
-        >
-          <AlignCenter />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Align right"
-          shortcut="Mod+Shift+R"
-          className={btnCls(editor.isActive({ textAlign: "right" }))}
-          onClick={() => editor.chain().focus().setTextAlign("right").run()}
-        >
-          <AlignRight />
-        </ToolbarButton>
+        {group("Alignment", alignments, false)}
 
-        <span className="mx-1.5 h-4 w-px bg-border" />
+        {!compact && divider}
 
         <ToolbarButton
           label="Add link"
@@ -578,127 +649,119 @@ export function DocumentToolbar({
           </ToolbarHint>
         )}
 
-        <DropdownMenu>
-          {/* Labelled like Snippets - this is the other shortcut hub, and as a
+        {!compact && (
+          <DropdownMenu>
+            {/* Labelled like Snippets - this is the other shortcut hub, and as a
             bare "+" nobody found what was inside it. */}
-          <ToolbarHint label="Insert a section, photo row, header or footer">
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1 px-2 text-xs font-bold text-primary hover:bg-primary/10 hover:text-primary"
-                aria-label="Insert"
-              >
-                <Plus className="h-4 w-4" /> Insert
-              </Button>
-            </DropdownMenuTrigger>
-          </ToolbarHint>
-          <DropdownMenuContent align="start" className="w-60">
-            <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-              Report section
-            </DropdownMenuLabel>
-            <DropdownMenuItem className="font-bold" onClick={() => onInsertSection(0)}>
-              <LayoutList className="mr-2 h-4 w-4" /> Section (text only)
-            </DropdownMenuItem>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="font-bold">
-                <Images className="mr-2 h-4 w-4" /> Section with photos
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {([2, 3, 4] as const).map((n) => (
-                  <DropdownMenuItem
-                    key={n}
-                    className="font-bold"
-                    onClick={() => onInsertSection(n)}
-                  >
-                    {n} photos per page
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-              Photos
-            </DropdownMenuLabel>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="font-bold">
-                <ImagePlus className="mr-2 h-4 w-4" /> Photo slot row
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {([1, 2, 3, 4] as const).map((n) => (
-                  <DropdownMenuItem
-                    key={n}
-                    className="font-bold"
-                    onClick={() => onInsertPhotoRow(n)}
-                  >
-                    {n} {n === 1 ? "photo" : "photos"}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            {onAddImage && (
-              <DropdownMenuItem className="font-bold" onClick={onAddImage}>
-                <ImagePlus className="mr-2 h-4 w-4" /> Insert a photo now
+            <ToolbarHint label="Insert a section, photo row, header or footer">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-xs font-bold text-primary hover:bg-primary/10 hover:text-primary"
+                  aria-label="Insert"
+                >
+                  <Plus className="h-4 w-4" /> Insert
+                </Button>
+              </DropdownMenuTrigger>
+            </ToolbarHint>
+            <DropdownMenuContent align="start" className="w-60">
+              <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                Report section
+              </DropdownMenuLabel>
+              <DropdownMenuItem className="font-bold" onClick={() => onInsertSection(0)}>
+                <LayoutList className="mr-2 h-4 w-4" /> Section (text only)
               </DropdownMenuItem>
-            )}
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="font-bold">
+                  <Images className="mr-2 h-4 w-4" /> Section with photos
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {([2, 3, 4] as const).map((n) => (
+                    <DropdownMenuItem
+                      key={n}
+                      className="font-bold"
+                      onClick={() => onInsertSection(n)}
+                    >
+                      {n} photos per page
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
 
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => editor.chain().focus().insertContent("<h2>Notes</h2><p></p>").run()}
-            >
-              <Pilcrow className="mr-2 h-4 w-4" /> <span className="font-bold">Notes section</span>
-            </DropdownMenuItem>
-            {/*
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                Photos
+              </DropdownMenuLabel>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="font-bold">
+                  <ImagePlus className="mr-2 h-4 w-4" /> Photo slot row
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {([1, 2, 3, 4] as const).map((n) => (
+                    <DropdownMenuItem
+                      key={n}
+                      className="font-bold"
+                      onClick={() => onInsertPhotoRow(n)}
+                    >
+                      {n} {n === 1 ? "photo" : "photos"}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              {onAddImage && (
+                <DropdownMenuItem className="font-bold" onClick={onAddImage}>
+                  <ImagePlus className="mr-2 h-4 w-4" /> Insert a photo now
+                </DropdownMenuItem>
+              )}
+
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => editor.chain().focus().insertContent("<h2>Notes</h2><p></p>").run()}
+              >
+                <Pilcrow className="mr-2 h-4 w-4" />{" "}
+                <span className="font-bold">Notes section</span>
+              </DropdownMenuItem>
+              {/*
               A page break, for deciding where a printed report turns over.
               Distinct from the horizontal rule above it, which draws a visible
               line and does not break the page.
             */}
-            <DropdownMenuItem
-              onClick={() => editor.chain().focus().insertContent({ type: "pageBreak" }).run()}
-            >
-              <SeparatorHorizontal className="mr-2 h-4 w-4" />
-              <span>
-                <span className="block font-bold">Page break</span>
-                <span className="block text-xs text-muted-foreground">
-                  Starts the next section on a new page in the PDF
+              <DropdownMenuItem
+                onClick={() => editor.chain().focus().insertContent({ type: "pageBreak" }).run()}
+              >
+                <SeparatorHorizontal className="mr-2 h-4 w-4" />
+                <span>
+                  <span className="block font-bold">Page break</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Starts the next section on a new page in the PDF
+                  </span>
                 </span>
-              </span>
-            </DropdownMenuItem>
-            {(onAddHeader || onAddFooter) && <DropdownMenuSeparator />}
-            {onAddHeader && (
-              <DropdownMenuItem className="font-bold" onClick={onAddHeader}>
-                Add header
               </DropdownMenuItem>
-            )}
-            {onAddFooter && (
-              <DropdownMenuItem className="font-bold" onClick={onAddFooter}>
-                Add footer
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {(onAddHeader || onAddFooter) && <DropdownMenuSeparator />}
+              {onAddHeader && (
+                <DropdownMenuItem className="font-bold" onClick={onAddHeader}>
+                  Add header
+                </DropdownMenuItem>
+              )}
+              {onAddFooter && (
+                <DropdownMenuItem className="font-bold" onClick={onAddFooter}>
+                  Add footer
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
 
+        {compact && divider}
         {children}
 
-        <span className="mx-1.5 h-4 w-px bg-border" />
-
-        <ToolbarButton
-          label="Undo"
-          shortcut="Mod+Z"
-          className={btnCls()}
-          onClick={() => editor.chain().focus().undo().run()}
-        >
-          <Undo2 />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Redo"
-          shortcut="Mod+Shift+Z"
-          className={btnCls()}
-          onClick={() => editor.chain().focus().redo().run()}
-        >
-          <Redo2 />
-        </ToolbarButton>
+        {!compact && (
+          <>
+            {divider}
+            {history}
+          </>
+        )}
       </div>
     </TooltipProvider>
   );

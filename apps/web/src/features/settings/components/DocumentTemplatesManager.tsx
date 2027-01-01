@@ -69,10 +69,12 @@ import { Spacer } from "@/lib/tiptap-spacer";
 import { CheckField, FillField, MergeToken } from "@/lib/tiptap-fill-field";
 import {
   FormFieldCard,
-  FormFieldMenu,
+  AddTile,
+  FormFieldPicker,
   stepPastSelectedNode,
 } from "@/features/projects/components/FormFieldMenu";
 import { DocumentToolbar } from "@/features/projects/components/DocumentToolbar";
+import { BlankHint } from "@/lib/tiptap-blank-hint";
 import { TemplateToken, pillsToTokens, tokensToPills } from "@/lib/tiptap-template-token";
 import { Pagination, documentHeading, refreshPagination } from "@/lib/tiptap-pagination";
 import {
@@ -96,7 +98,6 @@ import {
   ArchiveRestore,
   Copy,
   Eye,
-  Save,
   Sparkles,
   FileSignature,
   FileCheck2,
@@ -109,12 +110,14 @@ import {
   Check,
   LayoutTemplate,
   FilePlus2,
-  PanelRightOpen,
-  PanelRightClose,
   MoreHorizontal,
   Monitor,
   X,
   AlertCircle,
+  Heading as HeadingIcon,
+  Image as ImageIcon,
+  ListChecks,
+  Table as TableIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getDocumentTemplate } from "@/lib/project-pages.functions";
@@ -593,12 +596,20 @@ const PAGE_HEADER_PX = 40;
  * of it in points, slightly differently, and shipped no table rules at all -
  * so a template built out of tables, which most of the built-ins are, exported
  * borderless.
+ *
+ * The same sans the rest of the app and the project page editor use, and close
+ * to the Helvetica the API's PDF is set in. It was a serif here only, so a
+ * template was written in one typeface and came out in another.
  */
 const DOC_TYPOGRAPHY = `
-  font-family: ui-serif, Georgia, "Times New Roman", serif;
+  font-family: "Work Sans", Helvetica, Arial, sans-serif;
   font-size: 12pt;
   line-height: 1.6;
 `;
+
+/** The print window is a bare document, so it has to ask for the typeface. */
+const PRINT_FONT_HREF =
+  "https://fonts.googleapis.com/css2?family=Work+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700&display=swap";
 
 const SAMPLE: Record<string, string> = {
   project_name: "Sample project",
@@ -2043,12 +2054,17 @@ export function useDocumentTemplateEditing({
            * no version of that click worth honouring. Escape and Back still
            * leave, and both save first; this just stops the mouse from doing it.
            */
+          // Opening lands on the page as a whole, not with a ring around Back.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).focus();
+          }}
           // Escape puts an open field card away first, not the whole editor.
           onEscapeKeyDown={(e) => {
             if (document.querySelector("[data-form-field-card]")) e.preventDefault();
           }}
           onInteractOutside={(e) => e.preventDefault()}
-          className="max-w-none w-screen h-screen p-0 gap-0 rounded-none border-0 sm:rounded-none [&>button]:hidden"
+          className="max-w-none w-screen h-screen max-h-[100dvh] p-0 gap-0 rounded-none border-0 sm:rounded-none [&>button]:hidden"
           style={{ background: "var(--muted)" }}
         >
           <DialogHeader className="sr-only">
@@ -2228,29 +2244,15 @@ function ChipStyles() {
         display: inline-block;
         padding: 0 8px;
         margin: 0 1px;
-        border-radius: 9999px;
-        background: #e0ecff;
-        color: #1e3a8a;
-        border: 1px solid #a9c6fb;
-        font-size: 0.88em;
-        font-weight: 600;
+        border-radius: 5px;
+        background: #e8f0fe;
+        color: #1e4a9c;
+        font-size: 0.95em;
+        font-weight: 500;
         line-height: 1.5;
         white-space: nowrap;
         cursor: pointer;
         user-select: none;
-      }
-      /* A small sparkle: "this fills itself in", not "type here". */
-      .tiptap-template-field::before {
-        content: "";
-        display: inline-block;
-        width: 0.8em;
-        height: 0.8em;
-        margin-right: 0.3em;
-        vertical-align: -0.05em;
-        background: currentColor;
-        opacity: 0.75;
-        -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z'/></svg>") center / contain no-repeat;
-        mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z'/></svg>") center / contain no-repeat;
       }
       .tiptap-template-field:hover {
         background: #cfe0ff;
@@ -2259,6 +2261,8 @@ function ChipStyles() {
         outline: 2px solid #3b82f6;
         outline-offset: 1px;
       }
+      /* A [blank] to type into later: there, but quieter than the words. */
+      .doc-page .doc-blank { color: #756e62; }
       /* What an AI change added or rewrote, until it is kept. */
       .doc-page .doc-ai-new {
         margin: 0.4em -10px;
@@ -2482,13 +2486,17 @@ function ChipStyles() {
          in charge: headings rendered at body size, lists lost their markers and
          every block lost its margins. An author previewing a template saw
          something that looked nothing like the document it produces. */
-      .doc-page .ProseMirror h1, .doc-page .doc-preview h1 { font-size: 1.85em; font-weight: 700; margin: 0.6em 0 0.35em; letter-spacing: -0.01em; }
-      .doc-page .ProseMirror h2, .doc-page .doc-preview h2 { font-size: 1.35em; font-weight: 700; margin: 1.1em 0 0.35em; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+      .doc-page .ProseMirror > :first-child, .doc-page .doc-preview > :first-child { margin-top: 0; }
+      .doc-page .ProseMirror h1, .doc-page .doc-preview h1 { font-size: 2em; font-weight: 700; line-height: 1.2; margin: 0.6em 0 0.35em; letter-spacing: -0.02em; }
+      .doc-page .ProseMirror h2, .doc-page .doc-preview h2 { font-size: 1.25em; font-weight: 600; margin: 1.4em 0 0.45em; }
       .doc-page .ProseMirror h3, .doc-page .doc-preview h3 { font-size: 1.1em; font-weight: 600; margin: 0.9em 0 0.3em; }
       .doc-page .ProseMirror p, .doc-page .doc-preview p { margin: 0.5em 0; }
       .doc-page .ProseMirror ul, .doc-page .ProseMirror ol,
       .doc-page .doc-preview ul, .doc-page .doc-preview ol { margin: 0.4em 0 0.6em 1.4em; }
       .doc-page .doc-preview ul { list-style: disc; }
+      .doc-page .doc-preview ul[data-type="taskList"] { list-style: none; margin-left: 0; }
+      .doc-page .doc-preview ul[data-type="taskList"] li { display: flex; gap: 0.6em; }
+      .doc-page .doc-preview ul[data-type="taskList"] p { margin: 0; }
       .doc-page .doc-preview ol { list-style: decimal; }
       .doc-page .ProseMirror li, .doc-page .doc-preview li { margin: 0.2em 0; }
       .doc-page .ProseMirror hr, .doc-page .doc-preview hr { border: 0; border-top: 1px solid #e5e7eb; margin: 1.4em 0; }
@@ -2536,14 +2544,14 @@ function ChipStyles() {
       }
       .doc-page .ProseMirror table td, .doc-page .ProseMirror table th,
       .doc-page .doc-preview table td, .doc-page .doc-preview table th {
-        border: 1px solid #d8dce4;
+        border: 1px solid #e2ddd4;
         padding: 0.5em 0.625em;
         vertical-align: top;
         min-width: 3rem;
       }
       .doc-page .ProseMirror table th,
       .doc-page .doc-preview table th {
-        background: #f1f3f7;
+        background: #faf7f2;
         color: #111827;
         font-weight: 700;
         text-align: left;
@@ -2591,7 +2599,8 @@ function DocumentEditorSurface({
   aiExit: RefObject<AiExit | null>;
 }) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
-  const [sidePanel, setSidePanel] = useState(true);
+  /** The Add panel. Closed to begin with, so a template opens as a page. */
+  const [addOpen, setAddOpen] = useState(false);
   const detected = extractFields(editor.body.html);
   const stylePreset = STYLE_PRESETS.find((p) => p.key === editor.body.style) ?? STYLE_PRESETS[0];
   const relevantPlaceholders = useMemo(
@@ -2640,6 +2649,7 @@ function DocumentEditorSurface({
       TableHeader,
       TableCell,
       TemplateToken,
+      BlankHint,
       // Automatic page breaks: a form or photo row that would cross the foot
       // of a page moves to the next one whole, and each new page gets a
       // header - the same rules the PDF export follows.
@@ -2801,10 +2811,23 @@ function DocumentEditorSurface({
       .run();
   }
 
+  /**
+   * A section goes below the block the cursor is in, never into the middle of
+   * it: added at the cursor itself, one landed inside a table cell or split a
+   * paragraph. An empty line is what somebody clears for it, so that is used up.
+   */
   function insertSection(html: string) {
     if (!tiptap) return;
-    stepPastSelectedNode(tiptap);
-    tiptap.chain().focus().insertContent(tokensToPills(html, tokenLabel)).run();
+    const { $to } = tiptap.state.selection;
+    const index = Math.min($to.index(0), tiptap.state.doc.childCount - 1);
+    const block = tiptap.state.doc.child(index);
+    const start = $to.posAtIndex(index, 0);
+    const empty = block.type.name === "paragraph" && block.content.size === 0;
+    insertBlocks(
+      tiptap,
+      empty ? { from: start, to: start + block.nodeSize } : start + block.nodeSize,
+      html,
+    );
   }
 
   /** Continues the document's "Photo N" numbering for a photo grid. */
@@ -2827,25 +2850,30 @@ function DocumentEditorSurface({
     win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(
       title,
     )}</title>
+      <link rel="stylesheet" href="${PRINT_FONT_HREF}">
       <style>
         /* Same page box the editor draws its guides against. */
         @page { size: Letter; margin: ${PAGE_IN.margin}in; }
         body { ${DOC_TYPOGRAPHY} color: #111827; margin: 0; }
         /* Sizes in em off the 12pt base, identical to the editor's rules, so
            the two wrap in the same places. */
-        h1 { font-size: 1.85em; font-weight: 700; margin: 0.6em 0 0.35em; letter-spacing: -0.01em; }
-        h2 { font-size: 1.35em; font-weight: 700; margin: 1.1em 0 0.35em; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+        body > :first-child { margin-top: 0; }
+        h1 { font-size: 2em; font-weight: 700; line-height: 1.2; margin: 0.6em 0 0.35em; letter-spacing: -0.02em; }
+        h2 { font-size: 1.25em; font-weight: 600; margin: 1.4em 0 0.45em; }
         h3 { font-size: 1.1em; font-weight: 600; margin: 0.9em 0 0.3em; }
         p { margin: 0.5em 0; }
         ul, ol { margin: 0.4em 0 0.6em 1.4em; }
         li { margin: 0.2em 0; }
+        ul[data-type="taskList"] { list-style: none; margin-left: 0; padding-left: 0; }
+        ul[data-type="taskList"] li { display: flex; gap: 0.6em; }
+        ul[data-type="taskList"] p { margin: 0; }
         hr { border: 0; border-top: 1px solid #e5e7eb; margin: 1.4em 0; }
         blockquote { margin: 0.8em 0; padding: 0.4em 1em; border-left: 3px solid #93c5fd; background: #f8fafc; color: #334155; border-radius: 0 6px 6px 0; }
         /* Tables had NO rules here at all, so a template made of tables - which
            most of the built-in ones are - printed as unaligned runs of text. */
         table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 1em 0; }
-        td, th { border: 1px solid #d8dce4; padding: 0.5em 0.625em; vertical-align: top; }
-        th { background: #f1f3f7; font-weight: 700; text-align: left; }
+        td, th { border: 1px solid #e2ddd4; padding: 0.5em 0.625em; vertical-align: top; }
+        th { background: #faf7f2; font-weight: 700; text-align: left; }
         table p { margin: 0; }
         img { max-width: 100%; }
         p > img { display: inline-block; vertical-align: top; margin-right: 6px; }
@@ -2867,7 +2895,7 @@ function DocumentEditorSurface({
         .doc-chip { display: inline-block; padding: 0 6pt; border-radius: 999pt; font-size: 0.9em; }
         .doc-chip-filled { background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
         .doc-chip-missing { background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; }
-      </style></head><body>${html}<script>window.onload=()=>{setTimeout(()=>window.print(),200)};</script></body></html>`);
+      </style></head><body>${html}<script>window.onload=()=>{document.fonts.ready.then(()=>setTimeout(()=>window.print(),200))};</script></body></html>`);
     win.document.close();
   }
 
@@ -2877,17 +2905,24 @@ function DocumentEditorSurface({
       {/* Top bar: just what a writer reaches for. Everything about the
           template rather than its words lives under Settings. */}
       <header className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          <ArrowLeft className="mr-1 h-4 w-4" /> Back
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9"
+          onClick={onClose}
+          aria-label="Back"
+          title="Back"
+        >
+          <ArrowLeft className="h-5 w-5" />
         </Button>
-        <div className="mx-1 h-6 w-px bg-border" />
         <Input
           value={editor.name}
           onChange={(e) => {
             const name = e.target.value;
             setEditor((prev) => (prev ? { ...prev, name } : prev));
           }}
-          className="h-9 w-72 max-w-full text-sm font-semibold"
+          // Reads as the page's title, and shows its box once it is used.
+          className="h-9 w-72 min-w-32 max-w-full border-transparent bg-transparent px-2 text-base font-semibold shadow-none [field-sizing:content] hover:border-input focus-visible:border-input supports-[field-sizing:content]:w-auto supports-[field-sizing:content]:max-w-md md:text-base"
           placeholder="Untitled document"
           aria-label="Template name"
         />
@@ -2895,13 +2930,15 @@ function DocumentEditorSurface({
         <div className="ml-auto flex items-center gap-2">
           {ai.status?.available && (
             <Button
-              variant={aiOpen ? "default" : "outline"}
+              variant={aiOpen ? "secondary" : "ghost"}
               size="sm"
+              className="text-sm"
               aria-pressed={aiOpen}
               // While a change waits for an answer, the panel holds the buttons.
               disabled={aiOpen && (!!aiProposal || ai.busy)}
               onClick={() => {
                 setMode("edit");
+                setAddOpen(false);
                 setAiOpen((v) => !v);
               }}
             >
@@ -2909,8 +2946,9 @@ function DocumentEditorSurface({
             </Button>
           )}
           <Button
-            variant={mode === "preview" ? "default" : "outline"}
+            variant={mode === "preview" ? "secondary" : "ghost"}
             size="sm"
+            className="text-sm"
             disabled={!!aiProposal || ai.busy}
             onClick={() => setMode(mode === "edit" ? "preview" : "edit")}
           >
@@ -2926,8 +2964,14 @@ function DocumentEditorSurface({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" aria-label="Template settings">
-                <MoreHorizontal className="mr-1 h-4 w-4" /> Settings
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9"
+                aria-label="Template settings"
+                title="Settings"
+              >
+                <MoreHorizontal className="h-5 w-5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
@@ -2969,14 +3013,6 @@ function DocumentEditorSurface({
                   </DropdownMenuRadioGroup>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
-              <DropdownMenuItem onSelect={() => setSidePanel((v) => !v)}>
-                {sidePanel ? (
-                  <PanelRightClose className="mr-2 h-4 w-4" />
-                ) : (
-                  <PanelRightOpen className="mr-2 h-4 w-4" />
-                )}
-                {sidePanel ? "Hide fields panel" : "Show fields panel"}
-              </DropdownMenuItem>
               <DropdownMenuItem onSelect={exportPdf}>
                 <Download className="mr-2 h-4 w-4" /> Export PDF
               </DropdownMenuItem>
@@ -2987,19 +3023,38 @@ function DocumentEditorSurface({
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button size="sm" onClick={onDone} disabled={saveState === "saving"}>
-            {saveState === "saving" ? (
-              <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-1 h-4 w-4" />
-            )}
-            Save &amp; close
+          <Button size="sm" className="text-sm" onClick={onDone} disabled={saveState === "saving"}>
+            {saveState === "saving" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+            Done
           </Button>
         </div>
       </header>
 
+      {/* One row of tools across the top, off the paper. Project-only actions
+          (insert a project photo, snippets, running header/footer) are left
+          out: a template has no project behind it and uses photo *slots*. */}
+      {tiptap && mode === "edit" && !aiProposal && (
+        <div className="border-b bg-card text-card-foreground">
+          <DocumentToolbar editor={tiptap} compact>
+            <Button
+              size="sm"
+              className="text-sm"
+              variant={addOpen ? "secondary" : "default"}
+              aria-pressed={addOpen}
+              disabled={ai.busy}
+              onClick={() => {
+                setAiOpen(false);
+                setAddOpen((v) => !v);
+              }}
+            >
+              <Plus className="mr-1 h-4 w-4" /> Add
+            </Button>
+          </DocumentToolbar>
+        </div>
+      )}
+
       {/* Body */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="relative flex flex-1 overflow-hidden bg-muted/60">
         {/* Horizontal scroll rather than a squeezed page: below about 900px
             the paper no longer fits, and a narrowed column would put the
             guides in the wrong place - which is worse than a scrollbar. */}
@@ -3049,27 +3104,7 @@ function DocumentEditorSurface({
               </>
             ) : (
               <>
-                <FieldsHint />
                 <div className="doc-page">
-                  {/* Formatting toolbar - the same component the project page
-                    editor uses, so a template can contain everything a real
-                    document can. Project-only actions (insert a project photo,
-                    snippets, running header/footer) are omitted: a template has
-                    no project behind it and uses photo *slots* instead. */}
-                  {tiptap && (
-                    /* `doc-chrome` pins the light palette for everything in here
-                     - see the note beside the class in ChipStyles. The toolbar
-                     sits on the white page, so in dark mode its icons were
-                     near-white on white and its two menu buttons were the app's
-                     dark navy on white. */
-                    <div className="doc-chrome sticky top-0 z-20 -mx-px rounded-t-lg border-b border-gray-200 bg-white/95 shadow-sm backdrop-blur">
-                      <DocumentToolbar editor={tiptap}>
-                        <PlaceholderMenu onInsert={insertPlaceholder} />
-                        <FormFieldMenu editor={tiptap} />
-                        <SectionPicker onInsert={insertSection} nextPhotoIndex={nextPhotoIndex} />
-                      </DocumentToolbar>
-                    </div>
-                  )}
                   {/*
                   The printable box, at the size it prints at. Page breaks are
                   drawn inside it by the Pagination extension: a grey gap
@@ -3105,104 +3140,180 @@ function DocumentEditorSurface({
             }}
           />
         )}
-        {sidePanel && !aiOpen && mode === "edit" && (
-          /*
-           * The fields this kind of template usually needs, plus any the
-           * document already uses. One list, one action: click to put the
-           * field where the cursor is. A tick shows it is already in.
-           */
-          <aside className="hidden w-72 shrink-0 overflow-y-auto border-l bg-card text-card-foreground md:block lg:w-80">
-            <div className="p-4">
-              <div className="mb-1 flex items-center justify-between">
-                <div className="text-base font-semibold text-foreground">Fields</div>
-                <button
-                  className="text-muted-foreground hover:text-foreground"
-                  onClick={() => setSidePanel(false)}
-                  aria-label="Hide fields panel"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <p className="mb-3 text-xs text-muted-foreground">
-                Click a field to add it where your cursor is. Each one fills in from the project
-                when this template is used.
-              </p>
-              <ul className="space-y-1">
-                {sidePanelTokens(relevantPlaceholders, detected).map((token) => {
-                  const used = detected.includes(token);
-                  return (
-                    <li key={token}>
-                      <button
-                        type="button"
-                        onClick={() => insertPlaceholder(token)}
-                        className="flex w-full items-center justify-between gap-2 rounded-md border border-transparent px-2.5 py-2 text-left text-sm text-foreground transition hover:border-primary/30 hover:bg-primary/5"
-                        title={`Insert ${tokenLabel(token)}`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <Plus className="h-3.5 w-3.5 text-primary" />
-                          {tokenLabel(token)}
-                        </span>
-                        {used && (
-                          <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                            <Check className="h-3.5 w-3.5" /> In use
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="mt-4 text-[11px] text-muted-foreground">
-                Need another? Use <span className="font-semibold">Insert field</span> in the toolbar
-                for the full list.
-              </p>
-            </div>
-          </aside>
+        {addOpen && !aiOpen && tiptap && mode === "edit" && (
+          <AddPanel
+            editor={tiptap}
+            fields={sidePanelTokens(relevantPlaceholders, detected)}
+            detected={detected}
+            onField={insertPlaceholder}
+            onSection={insertSection}
+            nextPhotoIndex={nextPhotoIndex}
+            onClose={() => setAddOpen(false)}
+          />
         )}
       </div>
     </div>
   );
 }
 
-function PlaceholderMenu({ onInsert }: { onInsert: (token: string) => void }) {
-  const grouped = PLACEHOLDERS.reduce<Record<string, typeof PLACEHOLDERS>>((acc, p) => {
-    (acc[p.group] ??= []).push(p);
-    return acc;
-  }, {});
+/** The sections most templates want, by their plain names. The rest are one click away. */
+const COMMON_SECTIONS: { label: string; preset: string; icon: typeof Plus }[] = [
+  { label: "Heading", preset: "Heading", icon: HeadingIcon },
+  { label: "Table", preset: "Table", icon: TableIcon },
+  { label: "Checklist", preset: "Checklist", icon: ListChecks },
+  { label: "Change order", preset: "Change order", icon: FileSignature },
+  { label: "Sign-off", preset: "Completion sign-off", icon: FileCheck2 },
+];
+
+/** How many details to offer before "See all". */
+const FIELDS_SHOWN = 8;
+
+/**
+ * Everything that can be put on the page, in one place.
+ *
+ * "i don't know if it's the fonts or the size of the page or all the controls
+ * that we have around the sides."
+ *
+ * There were four toolbar menus (Insert, Insert field, Form field, Add section)
+ * and a Fields panel, and which one held a given thing had to be learned. They
+ * are grouped here by what happens to the thing afterwards: it is just there,
+ * it fills in by itself, or somebody fills it in.
+ */
+function AddPanel({
+  editor,
+  fields,
+  detected,
+  onField,
+  onSection,
+  nextPhotoIndex,
+  onClose,
+}: {
+  editor: Editor;
+  /** The fields this kind of template usually needs, plus any already used. */
+  fields: string[];
+  detected: string[];
+  onField: (token: string) => void;
+  onSection: (html: string) => void;
+  nextPhotoIndex: () => number;
+  onClose: () => void;
+}) {
+  const [allSections, setAllSections] = useState(false);
+  const [allFields, setAllFields] = useState(false);
+  const [photos, setPhotos] = useState(false);
+  const everyField = [...new Set([...fields, ...PLACEHOLDERS.map((p) => p.token)])];
+  const shownFields = allFields ? everyField : fields.slice(0, FIELDS_SHOWN);
+  const addPreset = (label: string) => {
+    const preset = SECTION_PRESETS.find((p) => p.label === label);
+    if (preset) onSection(presetHtml(preset, nextPhotoIndex));
+  };
+  const more = "mt-2 text-sm font-semibold text-primary hover:underline";
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    // Beside the page where there is room, over its edge on a tablet.
+    <aside
+      aria-label="Add to page"
+      className="absolute inset-y-0 right-0 z-20 w-80 max-w-full overflow-y-auto border-l bg-card p-4 text-card-foreground shadow-xl lg:static lg:shrink-0 lg:shadow-none"
+    >
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">Add to page</h2>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-7 gap-1 px-2 text-xs font-bold text-primary hover:bg-primary/10 hover:text-primary"
+          size="icon"
+          className="h-9 w-9"
+          onClick={onClose}
+          aria-label="Close the Add panel"
         >
-          <Sparkles className="h-4 w-4" /> Insert field
-          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+          <X className="h-4 w-4" />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-96 w-60 overflow-y-auto">
-        {Object.entries(grouped).map(([group, list], idx) => (
-          <div key={group}>
-            {idx > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              {group}
-            </DropdownMenuLabel>
-            {list.map((p) => (
-              <DropdownMenuItem
-                key={p.token}
-                onSelect={(e) => {
-                  e.preventDefault();
-                  onInsert(p.token);
-                }}
-              >
-                {p.label}
-              </DropdownMenuItem>
+      </div>
+      <p className="text-sm text-muted-foreground">Click on the page where you want it first.</p>
+
+      <section className="mt-5">
+        <h3 className="mb-2 text-sm font-semibold text-foreground">Sections</h3>
+        {allSections ? (
+          <SectionGrid onInsert={onSection} nextPhotoIndex={nextPhotoIndex} />
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            {COMMON_SECTIONS.slice(0, 1).map((c) => (
+              <AddTile
+                key={c.label}
+                icon={c.icon}
+                label={c.label}
+                onClick={() => addPreset(c.preset)}
+              />
+            ))}
+            <AddTile
+              icon={ImageIcon}
+              label="Photos"
+              aria-expanded={photos}
+              onClick={() => setPhotos((v) => !v)}
+            />
+            {photos && (
+              <div className="col-span-2 flex items-center gap-1.5 rounded-lg bg-muted px-3 py-2 text-sm">
+                <span className="mr-auto text-muted-foreground">How many in a row?</span>
+                {([1, 2, 3, 4] as const).map((n) => (
+                  <Button
+                    key={n}
+                    size="sm"
+                    variant="outline"
+                    className="h-9 w-9 p-0"
+                    aria-label={`${n} ${n === 1 ? "photo" : "photos"} in a row`}
+                    onClick={() => onSection(photoRowHtml(n, nextPhotoIndex()))}
+                  >
+                    {n}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {COMMON_SECTIONS.slice(1).map((c) => (
+              <AddTile
+                key={c.label}
+                icon={c.icon}
+                label={c.label}
+                onClick={() => addPreset(c.preset)}
+              />
             ))}
           </div>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        )}
+        <button type="button" className={more} onClick={() => setAllSections((v) => !v)}>
+          {allSections ? "Show fewer" : "See all sections"}
+        </button>
+      </section>
+
+      <section className="mt-5">
+        <h3 className="text-sm font-semibold text-foreground">Fills in by itself</h3>
+        <p className="mb-2 text-sm text-muted-foreground">
+          Everlumen types these for you from the project and your company details.
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {shownFields.map((token) => {
+            const used = detected.includes(token);
+            return (
+              <button
+                key={token}
+                type="button"
+                onClick={() => onField(token)}
+                title={used ? `${tokenLabel(token)} is already on the page` : undefined}
+                className="flex min-h-9 items-center gap-1 rounded-md bg-blue-100 px-2.5 text-sm font-medium text-blue-900 transition-colors hover:bg-blue-200 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900"
+              >
+                {tokenLabel(token)}
+                {used && <Check className="h-3.5 w-3.5" aria-label="In use" />}
+              </button>
+            );
+          })}
+        </div>
+        {(allFields || everyField.length > shownFields.length) && (
+          <button type="button" className={more} onClick={() => setAllFields((v) => !v)}>
+            {allFields ? "Show fewer" : "See all"}
+          </button>
+        )}
+      </section>
+
+      <section className="mt-5">
+        <h3 className="mb-2 text-sm font-semibold text-foreground">Someone fills in or signs</h3>
+        <FormFieldPicker editor={editor} />
+      </section>
+    </aside>
   );
 }
 
@@ -3240,6 +3351,16 @@ const SECTION_PRESETS: {
     label: "Photo grid",
     thumb: "photos",
     html: (next) => `<h3>Photos</h3>${photoRowHtml(3, next)}<p></p>`,
+  },
+  {
+    label: "Checklist",
+    thumb: "bullets",
+    html: '<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>First item</p></li><li data-type="taskItem" data-checked="false"><p>Second item</p></li><li data-type="taskItem" data-checked="false"><p>Third item</p></li></ul>',
+  },
+  {
+    label: "Table",
+    thumb: "table",
+    html: "<table><tbody><tr><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></tbody></table><p></p>",
   },
   {
     label: "Bulleted list",
@@ -3290,6 +3411,39 @@ const SECTION_PRESETS: {
     ),
   },
 ];
+
+type SectionPreset = (typeof SECTION_PRESETS)[number];
+
+function presetHtml(preset: SectionPreset, nextPhotoIndex: () => number): string {
+  return typeof preset.html === "function" ? preset.html(nextPhotoIndex()) : preset.html;
+}
+
+/** Put blocks at a gap between blocks, or in place of one, and leave the caret in them. */
+function insertBlocks(editor: Editor, where: number | { from: number; to: number }, html: string) {
+  const at = typeof where === "number" ? where : where.from;
+  editor.chain().insertContentAt(where, tokensToPills(html, tokenLabel)).run();
+  // A new heading or paragraph has its sample words selected, so typing
+  // replaces them; anything else just gets the caret beside it.
+  const first = editor.state.doc.nodeAt(at);
+  if (!first) {
+    editor.commands.focus();
+  } else if (first.isTextblock) {
+    editor
+      .chain()
+      .setTextSelection({ from: at + 1, to: at + 1 + first.content.size })
+      .focus()
+      .scrollIntoView()
+      .run();
+  } else {
+    // Its last block, so the next thing added goes below it and not inside.
+    editor
+      .chain()
+      .setTextSelection(Math.min(at + first.nodeSize, editor.state.doc.content.size))
+      .focus()
+      .scrollIntoView()
+      .run();
+  }
+}
 
 /** A grey sketch of a block, drawn with bars and boxes. */
 function SectionSketch({ kind }: { kind: SectionThumb }) {
@@ -3402,41 +3556,7 @@ function SectionSketch({ kind }: { kind: SectionThumb }) {
   }
 }
 
-/** Add section: a grid of sketched blocks rather than a list of names. */
-function SectionPicker({
-  onInsert,
-  nextPhotoIndex,
-}: {
-  onInsert: (html: string) => void;
-  nextPhotoIndex: () => number;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 gap-1 px-2 text-xs font-bold text-primary hover:bg-primary/10 hover:text-primary"
-        >
-          <LayoutTemplate className="h-4 w-4" /> Add section
-          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[23rem] p-3">
-        <SectionGrid
-          onInsert={(html) => {
-            onInsert(html);
-            setOpen(false);
-          }}
-          nextPhotoIndex={nextPhotoIndex}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** The sketched section grid both "Add section" menus share. */
+/** Every section, sketched: the Add panel's full list and the margin "+". */
 function SectionGrid({
   onInsert,
   nextPhotoIndex,
@@ -3445,28 +3565,21 @@ function SectionGrid({
   nextPhotoIndex: () => number;
 }) {
   return (
-    <>
-      <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        Add a section
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        {SECTION_PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            onClick={() =>
-              onInsert(typeof p.html === "function" ? p.html(nextPhotoIndex()) : p.html)
-            }
-            className="group flex flex-col gap-1.5 rounded-lg border border-border bg-background p-2 text-left transition hover:border-primary hover:bg-primary/5"
-          >
-            <div className="h-12 rounded-md border border-slate-200 bg-white p-1.5">
-              <SectionSketch kind={p.thumb} />
-            </div>
-            <span className="text-[11.5px] font-semibold text-foreground">{p.label}</span>
-          </button>
-        ))}
-      </div>
-    </>
+    <div className="grid grid-cols-3 gap-2">
+      {SECTION_PRESETS.map((p) => (
+        <button
+          key={p.label}
+          type="button"
+          onClick={() => onInsert(presetHtml(p, nextPhotoIndex))}
+          className="group flex flex-col gap-1.5 rounded-lg border border-border bg-background p-2 text-left transition hover:border-primary hover:bg-primary/5"
+        >
+          <div className="h-12 rounded-md border border-slate-200 bg-white p-1.5">
+            <SectionSketch kind={p.thumb} />
+          </div>
+          <span className="text-[11.5px] font-semibold text-foreground">{p.label}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -3565,20 +3678,7 @@ function BlockInserter({
 
   function insert(html: string) {
     if (!target) return;
-    const at = Math.min(target.after, editor.state.doc.content.size);
-    editor.chain().insertContentAt(at, tokensToPills(html, tokenLabel)).run();
-    // A new heading or paragraph has its sample words selected, so typing
-    // replaces them; anything else just gets the caret beside it.
-    const first = editor.state.doc.nodeAt(at);
-    if (first?.isTextblock) {
-      editor
-        .chain()
-        .setTextSelection({ from: at + 1, to: at + 1 + first.content.size })
-        .focus()
-        .run();
-    } else {
-      editor.commands.focus();
-    }
+    insertBlocks(editor, Math.min(target.after, editor.state.doc.content.size), html);
     setOpen(false);
     setTarget(null);
   }
@@ -3595,7 +3695,7 @@ function BlockInserter({
             type="button"
             aria-label="Add a section below"
             title="Add a section below"
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-primary/40 bg-white text-primary shadow-sm transition hover:bg-primary hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white shadow-sm transition hover:brightness-95"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -3754,45 +3854,6 @@ function FieldCard({
           <Trash2 className="mr-1 h-3.5 w-3.5" /> Remove
         </Button>
       </div>
-    </div>
-  );
-}
-
-const FIELDS_HINT_KEY = "everlumen:template-fields-hint-dismissed";
-
-/** One line above the page saying what the blue fields are, until dismissed. */
-function FieldsHint() {
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return window.localStorage.getItem(FIELDS_HINT_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  if (hidden) return null;
-  return (
-    <div className="mb-3 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100">
-      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      <span className="flex-1">
-        <span className="font-semibold">Blue fields fill in by themselves</span> with the project
-        and your company details when this template is used. You don't need to type over them. Click
-        one to see where it comes from, or to swap it for your own text.
-      </span>
-      <button
-        type="button"
-        aria-label="Hide this tip"
-        className="opacity-70 hover:opacity-100"
-        onClick={() => {
-          setHidden(true);
-          try {
-            window.localStorage.setItem(FIELDS_HINT_KEY, "1");
-          } catch {
-            // Private mode: the tip just comes back next time.
-          }
-        }}
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
     </div>
   );
 }
