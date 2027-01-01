@@ -213,3 +213,10 @@ export {
   type StageView,
   type WorkflowStepKind,
 } from "./workflow-stages";
+export {
+  COMPANY_DETAIL_COLUMNS,
+  pickCompanyDetails,
+  usesOwnCompanyDetails,
+  withCompanyDetails,
+  type CompanyDetails,
+} from "./company-details";

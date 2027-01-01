@@ -9,6 +9,7 @@ import {
 import { parseRich, planSectionPages, richIsEmpty } from "@everlumen/shared";
 import { sanitizeCaption } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
+import { withTeamCompanyDetails } from "../../lib/company-details";
 import { selectIn } from "../../lib/chunked-in";
 /*
  * The text renderer moved to lib/pdf-rich.ts. It was private to this file, so
@@ -42,7 +43,7 @@ export async function handleReportPdf(token: string): Promise<Response> {
   if (!report) return new Response("Not found", { status: 404 });
   if (report.revoked_at) return new Response("Link disabled", { status: 410 });
 
-  const [{ data: project }, { data: profile }, { data: sectionRows }] = await Promise.all([
+  const [{ data: project }, { data: ownProfile }, { data: sectionRows }] = await Promise.all([
     supabaseAdmin
       .from("projects")
       .select("name, description, street, city, state, zip, status")
@@ -59,6 +60,8 @@ export async function handleReportPdf(token: string): Promise<Response> {
       .eq("report_id", report.id)
       .order("position", { ascending: true }),
   ]);
+
+  const profile = await withTeamCompanyDetails(ownProfile, report.created_by);
 
   const sectionList: any[] = (sectionRows as any[]) ?? [];
   const hasSections = sectionList.length > 0;
@@ -132,10 +135,7 @@ export async function handleReportPdf(token: string): Promise<Response> {
 
   const companyName = (profile as any)?.company || "Everlumen";
   const photosPerPage = Math.min(4, Math.max(1, Number(report.photos_per_page ?? 2))) as
-    | 1
-    | 2
-    | 3
-    | 4;
+    1 | 2 | 3 | 4;
 
   // -------------------- Image cache --------------------
   const imgCache = new Map<string, PDFImage | null>();

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "../../lib/supabase";
+import { withTeamCompanyDetails } from "../../lib/company-details";
 import { isMissingColumn } from "../../lib/postgrest";
 import type { AuthedContext } from "../../lib/user-context";
 import { sanitizePageHtml } from "./sanitize-page-html";
@@ -584,7 +585,7 @@ export async function loadTokenValues(
   createdBy: string,
 ): Promise<Record<string, string | null | undefined>> {
   const admin = getSupabaseAdmin();
-  const [project, profile] = await Promise.all([
+  const [project, ownProfile] = await Promise.all([
     selectWithFallback(
       admin,
       "projects",
@@ -600,6 +601,7 @@ export async function loadTokenValues(
       "full_name, company, company_address, company_phone",
     ),
   ]);
+  const profile = await withTeamCompanyDetails(ownProfile, createdBy);
   const address = project
     ? [project.street, project.city, project.state].filter(Boolean).join(", ")
     : "";

@@ -16,6 +16,7 @@ import {
   Server,
   Sparkles,
   Star,
+  Tag,
   Trash2,
   CloudUpload,
   UserPlus,
@@ -38,7 +39,7 @@ import { usePush } from "@/push/use-push";
 import { api, webAppLink } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { FIELD_APP } from "@/lib/field-app";
-import { useAccountOwner, usePlatformAdmin } from "@/lib/use-access";
+import { useAccountOwner, usePlatformAdmin, useWorkspaceAccess } from "@/lib/use-access";
 import { useQueue } from "@/offline/use-queue";
 import { useTabBack } from "@/lib/navigation";
 import { spacing, useLayout, useTheme } from "@/theme";
@@ -88,6 +89,11 @@ export default function AccountScreen() {
    * row the first one already wrote.
    */
   const push = usePush();
+  /*
+   * Which workspace rows are drawn. Everybody gets Team; the rest belongs to
+   * whoever the server lets change it. See `workspaceAccess`.
+   */
+  const { canRunCompany, canManageTemplates } = useWorkspaceAccess();
   const [health, setHealth] = useState<string | null>(null);
   const [healthy, setHealthy] = useState<boolean | null>(null);
 
@@ -142,7 +148,9 @@ export default function AccountScreen() {
   // The Portfolio row is the owner's, as it is in the menu. See `lib/access.ts`.
   const { isOwner, isMember, isKnown: teamKnown, isLoading: teamLoading } = useAccountOwner();
 
+  // Asked for the staff row only, so nobody else's phone makes the call.
   useEffect(() => {
+    if (!isAdmin) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -165,7 +173,7 @@ export default function AccountScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdmin]);
 
   async function openOnWeb(path: string) {
     const url = webAppLink(path);
@@ -374,44 +382,63 @@ export default function AccountScreen() {
                   <ListRow
                     icon={Users}
                     title="Team"
-                    subtitle="Invite people, set roles"
+                    subtitle={canRunCompany ? "Invite people, set roles" : "Who you work with"}
                     onPress={() => router.push("/team")}
                   />
-                  <RowDivider />
-                  <ListRow
-                    icon={UserPlus}
-                    title="Collaborators"
-                    subtitle="Outside firms, scoped to named jobs"
-                    onPress={() => router.push("/collaborators")}
-                  />
-                  <RowDivider />
-                  <ListRow
-                    icon={Palette}
-                    title="Company"
-                    subtitle="Logo, watermark, contact details, storage"
-                    onPress={() => router.push("/settings/company")}
-                  />
-                  <RowDivider />
-                  <ListRow
-                    icon={Building2}
-                    title="Workspace settings"
-                    subtitle="Business profile, labels"
-                    onPress={() => router.push("/workspace")}
-                  />
-                  <RowDivider />
-                  <ListRow
-                    icon={Star}
-                    title="Review links"
-                    subtitle="Ask clients for a review on shared reports"
-                    onPress={() => router.push("/settings/review-links")}
-                  />
-                  <RowDivider />
-                  <ListRow
-                    icon={LayoutTemplate}
-                    title="Templates"
-                    subtitle="The checklists your crews start from"
-                    onPress={() => router.push("/templates")}
-                  />
+                  {canRunCompany ? (
+                    <>
+                      <RowDivider />
+                      <ListRow
+                        icon={UserPlus}
+                        title="Collaborators"
+                        subtitle="Outside firms, scoped to named jobs"
+                        onPress={() => router.push("/collaborators")}
+                      />
+                      <RowDivider />
+                      <ListRow
+                        icon={Palette}
+                        title="Company"
+                        subtitle="Logo, watermark, contact details, storage"
+                        onPress={() => router.push("/settings/company")}
+                      />
+                      <RowDivider />
+                      <ListRow
+                        icon={Building2}
+                        title="Workspace settings"
+                        subtitle="Business profile, labels"
+                        onPress={() => router.push("/workspace")}
+                      />
+                      <RowDivider />
+                      <ListRow
+                        icon={Star}
+                        title="Review links"
+                        subtitle="Ask clients for a review on shared reports"
+                        onPress={() => router.push("/settings/review-links")}
+                      />
+                    </>
+                  ) : canManageTemplates ? (
+                    <>
+                      {/* A manager keeps the labels, which sit inside Workspace settings. */}
+                      <RowDivider />
+                      <ListRow
+                        icon={Tag}
+                        title="Labels"
+                        subtitle="The shared set everyone tags projects with"
+                        onPress={() => router.push("/labels")}
+                      />
+                    </>
+                  ) : null}
+                  {canManageTemplates ? (
+                    <>
+                      <RowDivider />
+                      <ListRow
+                        icon={LayoutTemplate}
+                        title="Templates"
+                        subtitle="The checklists your crews start from"
+                        onPress={() => router.push("/templates")}
+                      />
+                    </>
+                  ) : null}
                   {isOwner ? (
                     <>
                       <RowDivider />
@@ -484,25 +511,29 @@ export default function AccountScreen() {
                   subtitle="Send it from here, with the recent errors attached"
                   onPress={() => router.push("/report-issue")}
                 />
-                <RowDivider />
                 {/*
-                 * The health probe stays. It is the fastest way to tell "the app is
-                 * broken" apart from "this phone has no route to the API", which is
-                 * the question support actually has to answer first.
+                 * The health probe is for Everlumen staff (Aj, 2026-12-31:
+                 * "somebody that needs to have admin access"). It tells "the app
+                 * is broken" apart from "this phone has no route to the API".
                  */}
-                <ListRow
-                  icon={Server}
-                  title="API status"
-                  subtitle={health ?? "Checking"}
-                  right={
-                    healthy === null ? null : (
-                      <Badge
-                        label={healthy ? "OK" : "Down"}
-                        tone={healthy ? "success" : "danger"}
-                      />
-                    )
-                  }
-                />
+                {isAdmin ? (
+                  <>
+                    <RowDivider />
+                    <ListRow
+                      icon={Server}
+                      title="API status"
+                      subtitle={health ?? "Checking"}
+                      right={
+                        healthy === null ? null : (
+                          <Badge
+                            label={healthy ? "OK" : "Down"}
+                            tone={healthy ? "success" : "danger"}
+                          />
+                        )
+                      }
+                    />
+                  </>
+                ) : null}
               </ListGroup>
             </View>
           </View>

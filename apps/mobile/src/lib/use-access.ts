@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getAdminAccess } from "@/api/admin";
 import { getMyTeam } from "@/api/team";
 import { canAuthorRecords, isManagerRole } from "@/api/record-edit-rules";
-import { isAccountOwner } from "./access";
+import { isAccountOwner, workspaceAccess } from "./access";
 import { useAuth } from "./auth";
 
 /**
@@ -68,5 +68,26 @@ export function useRecordAuthoring(enabled = true) {
     canAuthor: canAuthorRecords(query.data),
     isManager: isManagerRole(query.data?.myRole),
     isLoading: query.isLoading,
+  };
+}
+
+/**
+ * What the signed-in person may change about the workspace. See
+ * `workspaceAccess` for who gets what. Shares the `my-team` cache.
+ */
+export function useWorkspaceAccess(enabled = true) {
+  const { user } = useAuth();
+  const query = useQuery({
+    queryKey: ["my-team"],
+    queryFn: getMyTeam,
+    enabled: enabled && Boolean(user?.id),
+    staleTime: 30_000,
+  });
+  return {
+    ...workspaceAccess(query.data),
+    /** The answer has arrived. False while loading and after a failed read. */
+    isKnown: query.data !== undefined,
+    isLoading: query.isLoading,
+    refetch: query.refetch,
   };
 }

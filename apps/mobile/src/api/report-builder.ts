@@ -1,4 +1,5 @@
 import { AI_TIMEOUT_MS } from "@everlumen/api-client";
+import { withCompanyDetails } from "@everlumen/shared";
 import {
   buildTaskReportSections,
   getReportStarter,
@@ -27,6 +28,7 @@ import {
   type SectionPhoto,
 } from "./report-builder-view";
 import type { ReportRow } from "./report-view";
+import { getMyTeam } from "./team";
 import {
   ATTACHED_SECTION_TITLE,
   sectionPhotosFor,
@@ -108,7 +110,13 @@ export async function getReportLetterhead(
     .eq("id", createdBy)
     .maybeSingle();
   if (error || !data) return null;
-  const row = data as unknown as Record<string, string | null>;
+  // Only the reader's own row is readable, so the author here is the reader,
+  // and the company on their reports is the team's unless they run it.
+  const team = await getMyTeam().catch(() => null);
+  const row = withCompanyDetails(
+    data as unknown as Record<string, string | null>,
+    team?.companyDetails,
+  );
   return {
     authorName: row.full_name ?? null,
     company: {

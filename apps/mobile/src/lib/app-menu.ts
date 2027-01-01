@@ -74,6 +74,12 @@ export type AppMenuItem = {
    * public face, so invited members of any role do not get the row.
    */
   ownerOnly?: boolean;
+  /**
+   * Whoever may change the shared templates (owner, admin, manager). Crew use
+   * a template from inside a job, where the pickers are, and have nothing to
+   * do in the library itself.
+   */
+  templatesOnly?: boolean;
 };
 
 export type AppMenuGroup = {
@@ -100,6 +106,7 @@ export const APP_MENU: AppMenuGroup[] = [
         label: "Templates",
         href: "/blueprints",
         icon: "templates",
+        templatesOnly: true,
         also: ["/checklists", "/document-templates", "/report-templates"],
       },
       { label: "Teams", href: "/team", icon: "team" },
@@ -119,7 +126,7 @@ export const APP_MENU: AppMenuGroup[] = [
       { label: "Daily Pulse", href: "/timeline", icon: "timeline" },
       { label: "Groups", href: "/groups", icon: "groups" },
       { label: "Team activity", href: "/activity", icon: "activity" },
-      { label: "Template library", href: "/templates", icon: "library" },
+      { label: "Template library", href: "/templates", icon: "library", templatesOnly: true },
     ],
   },
   {

@@ -14,6 +14,7 @@ import {
 import { can } from "@everlumen/shared/team-permissions";
 import { getMyTeam } from "@/api/team";
 import { saveCompanyProfile, type CompanyProfilePatch } from "@/api/workspace";
+import { WorkspaceGate } from "@/components/WorkspaceGate";
 import { spacing } from "@/theme";
 import { Building2, PenLine, Tag } from "@/ui/icons";
 import {
@@ -58,6 +59,14 @@ type Editing =
   | null;
 
 export default function WorkspaceScreen() {
+  return (
+    <WorkspaceGate>
+      <Workspace />
+    </WorkspaceGate>
+  );
+}
+
+function Workspace() {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Editing>(null);
   const [draft, setDraft] = useState("");

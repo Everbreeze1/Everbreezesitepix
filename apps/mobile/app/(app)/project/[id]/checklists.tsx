@@ -21,7 +21,7 @@ import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
 import { QueueBanner } from "@/components/QueueBanner";
 import { TemplatePickerSheet } from "@/components/TemplatePickerSheet";
 import { useAuth } from "@/lib/auth";
-import { useRecordAuthoring } from "@/lib/use-access";
+import { useRecordAuthoring, useWorkspaceAccess } from "@/lib/use-access";
 import { spacing, useTheme } from "@/theme";
 import { ClipboardCheck, LayoutTemplate, ListPlus, Plus, RefreshCw, Trash2 } from "@/ui/icons";
 import {
@@ -54,6 +54,7 @@ export default function ProjectChecklistsScreen() {
   const [applyError, setApplyError] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<ChecklistSummary | null>(null);
   const { canAuthor } = useRecordAuthoring();
+  const { canManageTemplates } = useWorkspaceAccess();
 
   /**
    * A blank checklist, as the web's "Blank checklist" makes one: a placeholder
@@ -322,11 +323,15 @@ export default function ProjectChecklistsScreen() {
           ...(canAuthor
             ? [{ label: "Blank checklist", icon: ListPlus, onPress: () => void startBlank() }]
             : []),
-          {
-            label: "Manage templates",
-            icon: LayoutTemplate,
-            onPress: () => router.push("/templates"),
-          },
+          ...(canManageTemplates
+            ? [
+                {
+                  label: "Manage templates",
+                  icon: LayoutTemplate,
+                  onPress: () => router.push("/templates"),
+                },
+              ]
+            : []),
           { label: "Refresh", icon: RefreshCw, onPress: () => void refetch() },
         ]}
       />

@@ -21,6 +21,7 @@ import {
 } from "@/api/company-view";
 import { getMyTeam } from "@/api/team";
 import { SwitchRow } from "@/components/portfolio/SwitchRow";
+import { WorkspaceGate } from "@/components/WorkspaceGate";
 import { useAuth } from "@/lib/auth";
 import { radius, spacing, useLayout, useTheme } from "@/theme";
 import { Building2, Globe, ImagePlus, MapPin, Phone, Save } from "@/ui/icons";
@@ -41,14 +42,22 @@ import {
 /**
  * Company details and branding: the web Settings page's Company section.
  *
- * Everything here is the signed-in person's own profile, as on the web, so the
- * web's rule is the rule here: anybody can set their own company details and
- * logo, and those are what their reports carry. The watermark follows the
- * web's `canUseWatermark` (a Pro or Team workspace). Plan names and storage
- * allowances are shown to the account owner only; an invited member sees what
- * their own photos use and nothing about what the workspace pays for.
+ * For the owner and admins. The fields are the signed-in person's own profile,
+ * as on the web, and the owner's are what everybody else on the team carries on
+ * their reports (`company-details.ts` in packages/shared). The watermark follows
+ * the web's `canUseWatermark` (a Pro or Team workspace). Plan names and storage
+ * allowances are shown to the account owner only; an admin sees what their own
+ * photos use and nothing about what the workspace pays for.
  */
 export default function CompanySettingsScreen() {
+  return (
+    <WorkspaceGate>
+      <CompanySettings />
+    </WorkspaceGate>
+  );
+}
+
+function CompanySettings() {
   const { user } = useAuth();
   const theme = useTheme();
   const layout = useLayout();

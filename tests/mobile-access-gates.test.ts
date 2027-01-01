@@ -58,22 +58,44 @@ describe("the menu", () => {
 
   it("hides Admin from an account owner who is not staff", () => {
     const admin = items.find((item) => item.href === "/admin")!;
-    expect(canSeeGatedItem(admin, { isPlatformAdmin: false, isAccountOwner: true })).toBe(false);
-    expect(canSeeGatedItem(admin, { isPlatformAdmin: true, isAccountOwner: false })).toBe(true);
+    expect(
+      canSeeGatedItem(admin, {
+        isPlatformAdmin: false,
+        isAccountOwner: true,
+        canManageTemplates: true,
+      }),
+    ).toBe(false);
+    expect(
+      canSeeGatedItem(admin, {
+        isPlatformAdmin: true,
+        isAccountOwner: false,
+        canManageTemplates: true,
+      }),
+    ).toBe(true);
   });
 
   it("hides Portfolio from invited members", () => {
     const portfolio = items.find((item) => item.href === "/portfolio")!;
-    expect(canSeeGatedItem(portfolio, { isPlatformAdmin: true, isAccountOwner: false })).toBe(
-      false,
-    );
-    expect(canSeeGatedItem(portfolio, { isPlatformAdmin: false, isAccountOwner: true })).toBe(true);
+    expect(
+      canSeeGatedItem(portfolio, {
+        isPlatformAdmin: true,
+        isAccountOwner: false,
+        canManageTemplates: true,
+      }),
+    ).toBe(false);
+    expect(
+      canSeeGatedItem(portfolio, {
+        isPlatformAdmin: false,
+        isAccountOwner: true,
+        canManageTemplates: true,
+      }),
+    ).toBe(true);
   });
 
   it("filters with both gates", () => {
     const menu = read("apps/mobile/src/components/AppMenu.tsx");
-    expect(menu).toContain(
-      "canSeeGatedItem(item, { isPlatformAdmin: isAdmin, isAccountOwner: isOwner })",
+    expect(menu.replace(/\s+/g, " ")).toContain(
+      "canSeeGatedItem(item, { isPlatformAdmin: isAdmin, isAccountOwner: isOwner, canManageTemplates, })",
     );
   });
 });

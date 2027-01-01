@@ -327,8 +327,12 @@ export default function TeamScreen() {
    * No team at all is a normal starting state, not an error. From here the
    * person can start one (they become its owner, as on the web's Teams page)
    * or join one from an invitation link somebody sent them.
+   *
+   * Asked of the role as well as the team: the team row carries the plan, so
+   * only the owner is sent it, and everybody else would be told to start a
+   * team while standing in one.
    */
-  if (!data?.team) {
+  if (!data?.team && !data?.myRole) {
     return (
       <>
         <Stack.Screen options={{ title: "Team" }} />
@@ -341,7 +345,7 @@ export default function TeamScreen() {
     <>
       <Stack.Screen
         options={{
-          title: data.team.name?.trim() || "Team",
+          title: data?.team?.name?.trim() || "Team",
           /*
            * In the header, not under the list. The action's reach must not
            * shrink as the list grows: below the rows, the cost of creating one
@@ -370,9 +374,12 @@ export default function TeamScreen() {
         bottomInset={spacing.xxl}
       >
         <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.xs }}>
-          <Text variant="caption" tone="muted">
-            {seatSummary(used, limit)}
-          </Text>
+          {/* Seats are what the plan buys, so they are the owner's to see. */}
+          {normaliseRole(myRole) === "owner" ? (
+            <Text variant="caption" tone="muted">
+              {seatSummary(used, limit)}
+            </Text>
+          ) : null}
           {failure ? (
             <Badge label={failure} tone="danger" icon={TriangleAlert} variant="soft" />
           ) : null}
