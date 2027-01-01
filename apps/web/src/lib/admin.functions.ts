@@ -326,7 +326,7 @@ export const runUserSupportAction = rpcOp<
 
 export const deletePlatformUser = rpcOp<
   { userId: string; reason: string; confirmEmail: string },
-  { ok: true; orphanedProjects: number }
+  { ok: true; movedProjects: number; deletedProjects: number }
 >("deletePlatformUser");
 
 export interface TeamBillingDetail {

@@ -271,15 +271,15 @@ function UserDetail() {
               ask({
                 title: "Delete this account",
                 description:
-                  "This cannot be undone. Their projects are not deleted; they stay, attributed to a user who no longer exists.",
+                  "This cannot be undone. Jobs they made for a company they work for move to that company's owner. If they own the company, its jobs are deleted with them.",
                 confirmLabel: "Delete account",
                 destructive: true,
                 confirmEmail: user.email,
                 run: async (reason, typed) => {
-                  const orphaned = await deletePlatformUser(user.id, reason, typed);
+                  const moved = await deletePlatformUser(user.id, reason, typed);
                   void queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
                   setMessage(
-                    orphaned ? `Deleted. ${orphaned} project(s) are now unattributed.` : "Deleted.",
+                    moved ? `Deleted. ${moved} job(s) moved to the company owner.` : "Deleted.",
                   );
                   goBack("/admin/users");
                 },
