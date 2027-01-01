@@ -139,7 +139,14 @@ export function PhotoLightbox({
   const photo = photos[current];
   if (!photo) return null;
 
+  const date = formatPhotoDate(photo.takenAt);
   const hasSidePanel = !!renderSidePanel;
+  /*
+   * The description is never shown above the photo: a voice note can run to
+   * several sentences. The side panel already carries it; a viewer without one
+   * (the project calendar) shows it under the photo so it can still be read.
+   */
+  const note = hasSidePanel ? "" : cleanCaption(photo.caption);
   const sidePanel = hasSidePanel ? (
     <PhotoLightboxPanelBoundary photoId={photo.id}>
       <SidePanelContent photo={photo} renderSidePanel={renderSidePanel!} />
@@ -157,21 +164,12 @@ export function PhotoLightbox({
         {/* Top bar */}
         <div className="flex items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-4 py-2.5 text-sidebar-foreground">
           <div className="min-w-0 flex-1 text-xs text-sidebar-foreground/70">
-            {(() => {
-              const clean = cleanCaption(photo.caption);
-              const date = formatPhotoDate(photo.takenAt);
-              return (
-                <span className="truncate align-middle">
-                  {clean ? (
-                    <span className="mr-2 font-medium text-sidebar-foreground/90">{clean}</span>
-                  ) : null}
-                  {date && <span className="opacity-80">{date}</span>}
-                  <span className="ml-2 opacity-70">
-                    · {current + 1} / {photos.length}
-                  </span>
-                </span>
-              );
-            })()}
+            <span className="block truncate">
+              {date && <span className="opacity-80">{date} · </span>}
+              <span className="opacity-70">
+                {current + 1} / {photos.length}
+              </span>
+            </span>
           </div>
           <div className="flex items-center gap-2">
             {renderActions?.(photo)}
@@ -294,6 +292,12 @@ export function PhotoLightbox({
             </>
           )}
         </div>
+
+        {note && (
+          <p className="max-h-[25dvh] shrink-0 overflow-y-auto whitespace-pre-wrap border-t border-sidebar-border bg-sidebar px-4 py-3 text-sm text-sidebar-foreground/90">
+            {note}
+          </p>
+        )}
       </div>
 
       {/* Side panel: rendered once so comments/tasks don't double-mount on desktop. */}
