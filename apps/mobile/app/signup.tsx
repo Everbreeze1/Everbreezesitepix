@@ -11,9 +11,12 @@ import {
   View,
 } from "react-native";
 import { Redirect, router } from "expo-router";
+import { confirmSignInCode, sendSignUpCode } from "@everlumen/shared";
+import { PhoneCodeForm } from "@/components/PhoneCodeForm";
 import { SocialSignIn } from "@/components/SocialSignIn";
 import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/lib/auth";
+import { supabase } from "@/lib/supabase";
 import { type SocialProvider } from "@/lib/auth-providers";
 import { HIT_TARGET, radius, spacing, typography, useTheme } from "@/theme";
 
@@ -24,6 +27,7 @@ export default function SignUpScreen() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [usingPhone, setUsingPhone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [oauth, setOauth] = useState<SocialProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,66 +149,86 @@ export default function SignUpScreen() {
           Then join or start a team from the web app.
         </Text>
 
-        <View style={{ marginTop: spacing.xxl, gap: spacing.md }}>
-          <TextInput
-            autoCapitalize="words"
-            autoComplete="name"
-            placeholder="Full name"
-            placeholderTextColor={theme.colors.mutedForeground}
-            style={inputStyle}
-            value={fullName}
-            onChangeText={setFullName}
-          />
-          <TextInput
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            placeholder="Email"
-            placeholderTextColor={theme.colors.mutedForeground}
-            style={inputStyle}
-            value={email}
-            onChangeText={setEmail}
-          />
-          <TextInput
-            placeholder="Password"
-            placeholderTextColor={theme.colors.mutedForeground}
-            secureTextEntry
-            autoComplete="new-password"
-            style={inputStyle}
-            value={password}
-            onChangeText={setPassword}
-            onSubmitEditing={() => void onSubmit()}
-          />
-        </View>
+        {usingPhone ? (
+          <View style={{ marginTop: spacing.xxl }}>
+            {/* The app asks for a name and email next: see ConfirmEmailStep. */}
+            <PhoneCodeForm
+              onSend={(phone) => sendSignUpCode(supabase, phone)}
+              onConfirm={(phone, code) => confirmSignInCode(supabase, phone, code)}
+              confirmLabel="Create account"
+            />
+          </View>
+        ) : (
+          <>
+            <View style={{ marginTop: spacing.xxl, gap: spacing.md }}>
+              <TextInput
+                autoCapitalize="words"
+                autoComplete="name"
+                placeholder="Full name"
+                placeholderTextColor={theme.colors.mutedForeground}
+                style={inputStyle}
+                value={fullName}
+                onChangeText={setFullName}
+              />
+              <TextInput
+                autoCapitalize="none"
+                autoComplete="email"
+                keyboardType="email-address"
+                placeholder="Email"
+                placeholderTextColor={theme.colors.mutedForeground}
+                style={inputStyle}
+                value={email}
+                onChangeText={setEmail}
+              />
+              <TextInput
+                placeholder="Password"
+                placeholderTextColor={theme.colors.mutedForeground}
+                secureTextEntry
+                autoComplete="new-password"
+                style={inputStyle}
+                value={password}
+                onChangeText={setPassword}
+                onSubmitEditing={() => void onSubmit()}
+              />
+            </View>
 
-        {error ? (
-          <Text style={[typography.caption, { color: theme.colors.destructive, marginTop: 8 }]}>
-            {error}
-          </Text>
-        ) : null}
+            {error ? (
+              <Text style={[typography.caption, { color: theme.colors.destructive, marginTop: 8 }]}>
+                {error}
+              </Text>
+            ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => void onSubmit()}
-          style={[
-            styles.primary,
-            { backgroundColor: theme.colors.primary, opacity: busy ? 0.7 : 1 },
-          ]}
-        >
-          {busy ? (
-            <ActivityIndicator color={theme.colors.primaryForeground} />
-          ) : (
-            <Text style={[typography.bodyStrong, { color: theme.colors.primaryForeground }]}>
-              Create account
-            </Text>
-          )}
-        </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void onSubmit()}
+              style={[
+                styles.primary,
+                { backgroundColor: theme.colors.primary, opacity: busy ? 0.7 : 1 },
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator color={theme.colors.primaryForeground} />
+              ) : (
+                <Text style={[typography.bodyStrong, { color: theme.colors.primaryForeground }]}>
+                  Create account
+                </Text>
+              )}
+            </Pressable>
+          </>
+        )}
 
         <SocialSignIn
           onSelect={(provider) => void onProvider(provider)}
           pending={oauth}
           disabled={busy || Boolean(oauth)}
+          phone={{
+            active: usingPhone,
+            onToggle: () => {
+              setError(null);
+              setUsingPhone((on) => !on);
+            },
+          }}
         />
 
         <View style={styles.footer}>

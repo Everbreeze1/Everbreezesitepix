@@ -162,7 +162,7 @@ export function buildConfirmationUrl(emailData: {
    */
   const wantsNewToken = action === "email_change" || action === "email_change_new";
   const token =
-    (wantsNewToken ? emailData.token_hash_new : undefined) ?? emailData.token_hash ?? "";
+    (wantsNewToken ? emailData.token_hash_new : undefined) || emailData.token_hash || "";
   const params = new URLSearchParams({
     token_hash: token,
     type: verifyType,
@@ -207,7 +207,14 @@ export async function handleAuthSendEmail(request: Request): Promise<Response> {
     return jsonError(400, "invalid_json", "Invalid JSON");
   }
 
-  const email = body?.user?.email as string | undefined;
+  const currentEmail = body?.user?.email as string | undefined;
+  /*
+   * An account that started from a phone number has no email until its first
+   * one is confirmed. GoTrue calls that an email change too, but there is no
+   * old address to write to, and "confirm your email change" would puzzle
+   * somebody who has only just joined, so it goes out as the sign-up email.
+   */
+  const email = currentEmail || (body?.user?.new_email as string | undefined);
   const emailData = body?.email_data ?? {};
   const emailType = emailData.email_action_type as string | undefined;
 
@@ -257,7 +264,8 @@ export async function handleAuthSendEmail(request: Request): Promise<Response> {
     });
   }
 
-  const EmailTemplate = EMAIL_TEMPLATES[emailType];
+  const isFirstEmail = !currentEmail && emailType === "email_change";
+  const EmailTemplate = EMAIL_TEMPLATES[isFirstEmail ? "signup" : emailType];
   if (!EmailTemplate) {
     return jsonError(400, "unknown_email_type", `Unknown email type: ${emailType}`);
   }
@@ -287,7 +295,7 @@ export async function handleAuthSendEmail(request: Request): Promise<Response> {
   } else {
     messages.push({
       to: recipient,
-      subject: EMAIL_SUBJECTS[emailType] || "Notification",
+      subject: EMAIL_SUBJECTS[isFirstEmail ? "signup" : emailType] || "Notification",
       action: emailType,
     });
   }

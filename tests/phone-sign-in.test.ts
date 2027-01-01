@@ -7,7 +7,11 @@ import {
   phoneAuthErrorMessage,
   phoneSignInReady,
   removePhone,
+  discardPhoneSignUp,
+  sendAddPhoneCode,
+  sendEmailLink,
   sendSignInCode,
+  sendSignUpCode,
 } from "../packages/shared/src/phone-sign-in";
 
 function client(verifiedUserId = "me") {
@@ -70,13 +74,61 @@ describe("when phone sign-in is offered", () => {
 });
 
 describe("the steps", () => {
-  it("never makes an account from a phone number alone", async () => {
+  it("signing in never makes an account", async () => {
     const c = client();
     await sendSignInCode(c, "+14155552671");
     expect(c.auth.signInWithOtp).toHaveBeenCalledWith({
       phone: "+14155552671",
       options: { shouldCreateUser: false },
     });
+  });
+
+  it("signing up makes one", async () => {
+    const c = client();
+    await sendSignUpCode(c, "+14155552671");
+    expect(c.auth.signInWithOtp).toHaveBeenCalledWith({
+      phone: "+14155552671",
+      options: { shouldCreateUser: true },
+    });
+  });
+
+  it("saves the name and asks for the email as the second step", async () => {
+    const c = client();
+    await sendEmailLink(
+      c,
+      " Sam Field ",
+      " Sam@Example.com ",
+      "https://www.everlumen.co/dashboard",
+    );
+    expect(c.auth.updateUser).toHaveBeenCalledWith(
+      { email: "sam@example.com", data: { full_name: "Sam Field" } },
+      { emailRedirectTo: "https://www.everlumen.co/dashboard" },
+    );
+    c.auth.updateUser.mockResolvedValue({
+      error: { message: "A user with this email address has already been registered" },
+    });
+    expect((await sendEmailLink(c, "Sam", "sam@example.com", "x")).error).toMatch(
+      /existing account/,
+    );
+  });
+
+  it("sending the link again later keeps the saved name", async () => {
+    const c = client();
+    await sendEmailLink(c, "", "sam@example.com", "x");
+    expect(c.auth.updateUser.mock.calls[0][0]).toEqual({ email: "sam@example.com" });
+  });
+
+  it("frees the number of an unfinished sign-up", async () => {
+    const c = client();
+    await discardPhoneSignUp(c);
+    expect(c.rpc).toHaveBeenCalledWith("discard_my_unfinished_account", undefined);
+    expect(c.auth.signOut).toHaveBeenCalled();
+  });
+
+  it("still adds a number when the clean-up before it fails", async () => {
+    const c = client();
+    c.rpc.mockRejectedValue(new Error("offline"));
+    expect(await sendAddPhoneCode(c, "+14155552671")).toEqual({ error: null });
   });
 
   it("adds a number to the person who is signed in", async () => {
@@ -95,7 +147,7 @@ describe("the steps", () => {
   it("removes a number and refreshes what the session says", async () => {
     const c = client();
     expect(await removePhone(c)).toEqual({ error: null });
-    expect(c.rpc).toHaveBeenCalledWith("remove_my_phone");
+    expect(c.rpc).toHaveBeenCalledWith("remove_my_phone", undefined);
     expect(c.auth.refreshSession).toHaveBeenCalled();
   });
 });

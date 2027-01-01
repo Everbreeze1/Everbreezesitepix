@@ -1,10 +1,11 @@
 /**
- * Signing in with a phone number, shared by the website and the phone app.
+ * Signing in and signing up with a phone number, shared by the website and the
+ * phone app.
  *
- * The number is a second way into an account that already exists, never an
- * account of its own: team invitations and task emails are matched by email,
- * so a phone-only account could neither be invited nor be told about a task.
- * Somebody adds and confirms their number in Settings first.
+ * A number can be added to an account in Settings, or start a new one. Either
+ * way the account ends up with an email: invitations, task emails and signing
+ * emails are all matched by it. Somebody who signs up by phone is asked for one
+ * next and goes no further until it is confirmed (see `sendEmailLink`).
  *
  * Supabase Auth sends and checks the codes (through Twilio Verify).
  */
@@ -84,7 +85,7 @@ const GENERIC = "We couldn't do that just now. Please try again in a moment.";
 const RULES: Array<{ match: RegExp; copy: string }> = [
   {
     match: /signups? not allowed|otp_disabled|saving new user/,
-    copy: "No account uses that number yet. Sign in with your email, then add your number in Settings.",
+    copy: "No account uses that number yet. Sign up with it, or sign in with your email and add it in Settings.",
   },
   {
     match: /already.*registered|phone_exists/,
@@ -122,7 +123,10 @@ export type PhoneAuthClient = {
       phone: string;
       options: { shouldCreateUser: boolean };
     }): Promise<{ error: unknown }>;
-    updateUser(args: { phone: string }): Promise<{ error: unknown }>;
+    updateUser(
+      args: { phone?: string; email?: string; data?: { full_name: string } },
+      options?: { emailRedirectTo?: string },
+    ): Promise<{ error: unknown }>;
     verifyOtp(args: {
       phone: string;
       token: string;
@@ -134,6 +138,14 @@ export type PhoneAuthClient = {
 };
 
 type Result = { error: string | null };
+
+/** These functions are newer than the generated database types. */
+function callRpc(client: PhoneAuthClient, name: string, args?: Record<string, string>) {
+  const c = client as unknown as {
+    rpc(name: string, args?: Record<string, string>): PromiseLike<{ error: unknown }>;
+  };
+  return c.rpc(name, args);
+}
 
 const result = (error: unknown): Result => ({
   error: error ? phoneAuthErrorMessage(error) : null,
@@ -148,6 +160,59 @@ export async function sendSignInCode(client: PhoneAuthClient, phone: string): Pr
   return result(error);
 }
 
+/**
+ * Text a code that starts a new account. A number that already has one is
+ * simply signed in, which is what somebody who forgot they had joined wants.
+ */
+export async function sendSignUpCode(client: PhoneAuthClient, phone: string): Promise<Result> {
+  const { error } = await client.auth.signInWithOtp({
+    phone,
+    options: { shouldCreateUser: true },
+  });
+  return result(error);
+}
+
+/** Second step of a phone sign-up: save the name, and email a link that confirms the address. */
+export async function sendEmailLink(
+  client: PhoneAuthClient,
+  fullName: string,
+  email: string,
+  emailRedirectTo: string,
+): Promise<Result> {
+  const { error } = await client.auth.updateUser(
+    {
+      email: email.trim().toLowerCase(),
+      // Blank when the link is sent again on a later visit: keep the saved name.
+      ...(fullName.trim() ? { data: { full_name: fullName.trim() } } : {}),
+    },
+    { emailRedirectTo },
+  );
+  if (!error) return { error: null };
+  const e = error as { message?: unknown; code?: unknown };
+  const raw = `${String(e.code ?? "")} ${String(e.message ?? "")}`.toLowerCase();
+  if (/already.*registered|email_exists/.test(raw)) {
+    return {
+      error:
+        'That email already has an account. Choose "Use my existing account" below, sign in with it, then add your number in Settings.',
+    };
+  }
+  if (/rate limit|too many|security purposes|over_email/.test(raw)) {
+    return { error: "We just sent one. Please wait a minute before asking for another." };
+  }
+  if (/invalid/.test(raw)) {
+    return { error: "That email address doesn't look right. Please check it and try again." };
+  }
+  return { error: GENERIC };
+}
+
+/** Throw away a sign-up that has no email yet, which frees its number. */
+export async function discardPhoneSignUp(client: PhoneAuthClient): Promise<Result> {
+  const { error } = await callRpc(client, "discard_my_unfinished_account");
+  if (error) return result(error);
+  await client.auth.signOut({ scope: "local" });
+  return { error: null };
+}
+
 export async function confirmSignInCode(
   client: PhoneAuthClient,
   phone: string,
@@ -159,6 +224,12 @@ export async function confirmSignInCode(
 
 /** Text a code to a number the signed-in person wants to add. */
 export async function sendAddPhoneCode(client: PhoneAuthClient, phone: string): Promise<Result> {
+  // A sign-up that never entered its code must not hold the number. Best
+  // effort: if this fails, Supabase still says the number is taken.
+  await callRpc(client, "release_unconfirmed_phone", { p_phone: phone }).then(
+    () => undefined,
+    () => undefined,
+  );
   const { error } = await client.auth.updateUser({ phone });
   return result(error);
 }
@@ -192,8 +263,7 @@ export async function confirmAddPhoneCode(
 
 /** Stop a number from signing in, for a lost phone or one that changed hands. */
 export async function removePhone(client: PhoneAuthClient): Promise<Result> {
-  const rpc = (client as unknown as { rpc(name: string): PromiseLike<{ error: unknown }> }).rpc;
-  const { error } = await rpc.call(client, "remove_my_phone");
+  const { error } = await callRpc(client, "remove_my_phone");
   if (error) return result(error);
   // The number lives on the session's copy of the user until it is refreshed.
   await client.auth.refreshSession();

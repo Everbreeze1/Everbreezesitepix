@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CircleCheck, ArrowRight, MailCheck, Loader2 } from "lucide-react";
+import { CircleCheck, ArrowRight, MailCheck, Loader2, Mail, Smartphone } from "lucide-react";
+import { confirmSignInCode, sendSignUpCode } from "@everlumen/shared";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useAuthProviders } from "@/hooks/use-auth-providers";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/PasswordInput";
+import { PhoneCodeForm } from "@/components/PhoneCodeForm";
 import { supabase } from "@/integrations/everlumen/client";
 import { useAuth } from "@/hooks/use-auth";
 import heroImg from "@/assets/hero-construction.png";
@@ -47,6 +49,7 @@ function SignupPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [usingPhone, setUsingPhone] = useState(false);
   const [loading, setLoading] = useState(false);
   const [confirmEmailSent, setConfirmEmailSent] = useState(false);
   const [resending, setResending] = useState(false);
@@ -317,79 +320,96 @@ function SignupPage() {
                 Create your account and organize your first project in minutes.
               </p>
 
-              <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="name" className="font-manrope text-sm font-bold text-foreground">
-                    Full name
-                  </Label>
-                  <Input
-                    id="name"
-                    required
-                    autoComplete="name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Jordan Smith"
-                    className="h-[45.6px] rounded-lg border-border font-manrope text-sm placeholder:text-[#9CA3AF]"
+              {usingPhone ? (
+                <div className="mt-8">
+                  {/* The app asks for a name and email next: see ConfirmEmailStep. */}
+                  <PhoneCodeForm
+                    onSend={(phone) => sendSignUpCode(supabase, phone)}
+                    onConfirm={(phone, code) => confirmSignInCode(supabase, phone, code)}
+                    confirmLabel="Create account"
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email" className="font-manrope text-sm font-bold text-foreground">
-                    Work email
-                  </Label>
-                  {/*
+              ) : (
+                <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor="name"
+                      className="font-manrope text-sm font-bold text-foreground"
+                    >
+                      Full name
+                    </Label>
+                    <Input
+                      id="name"
+                      required
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Jordan Smith"
+                      className="h-[45.6px] rounded-lg border-border font-manrope text-sm placeholder:text-[#9CA3AF]"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor="email"
+                      className="font-manrope text-sm font-bold text-foreground"
+                    >
+                      Work email
+                    </Label>
+                    {/*
                 autoComplete/inputMode/autoCapitalize are what let a password
                 manager save the credential and what gives a phone the email
                 keyboard. Without autoCapitalize="none" iOS capitalises the
                 first letter, which is one of the ways " A@B.com" gets typed in
                 the first place.
               */}
-                  <Input
-                    id="email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    inputMode="email"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    className="h-[45.6px] rounded-lg border-border font-manrope text-sm placeholder:text-[#9CA3AF]"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label
-                    htmlFor="password"
-                    className="font-manrope text-sm font-bold text-foreground"
-                  >
-                    Password
-                  </Label>
-                  {/* "new-password" is what prompts a manager to offer to generate
+                    <Input
+                      id="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      inputMode="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      className="h-[45.6px] rounded-lg border-border font-manrope text-sm placeholder:text-[#9CA3AF]"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor="password"
+                      className="font-manrope text-sm font-bold text-foreground"
+                    >
+                      Password
+                    </Label>
+                    {/* "new-password" is what prompts a manager to offer to generate
                   and save one; "current-password" here would make it autofill
                   an existing credential instead. */}
-                  <PasswordInput
-                    id="password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 8 characters"
-                    className="h-[45.6px] rounded-lg border-border font-manrope text-sm placeholder:text-[#9CA3AF]"
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="h-12 w-full gap-2 rounded-lg bg-primary font-manrope text-sm font-bold text-primary-foreground hover:bg-primary/90"
-                >
-                  {loading ? "Creating accountâ€¦" : "Create account"}
-                  {!loading && <ArrowRight className="h-4 w-4" />}
-                </Button>
-              </form>
+                    <PasswordInput
+                      id="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="At least 8 characters"
+                      className="h-[45.6px] rounded-lg border-border font-manrope text-sm placeholder:text-[#9CA3AF]"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={loading}
+                    className="h-12 w-full gap-2 rounded-lg bg-primary font-manrope text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                  >
+                    {loading ? "Creating accountâ€¦" : "Create account"}
+                    {!loading && <ArrowRight className="h-4 w-4" />}
+                  </Button>
+                </form>
+              )}
 
-              {social.any && (
+              {(social.any || social.phone) && (
                 <>
                   <div className="mt-7 flex items-center gap-3">
                     <div className="h-px flex-1 bg-border" />
@@ -400,6 +420,21 @@ function SignupPage() {
                   </div>
 
                   <div className="mt-7 grid gap-2.5">
+                    {social.phone && (
+                      <Button
+                        type="button"
+                        onClick={() => setUsingPhone((on) => !on)}
+                        variant="outline"
+                        className="h-10 w-full rounded-lg border-[#DAE2EA] bg-[#F9FCFF] font-manrope text-sm font-bold text-[#0B1C2C] shadow-sm hover:bg-[#F0F5FB]"
+                      >
+                        {usingPhone ? (
+                          <Mail className="mr-2 h-4 w-4" />
+                        ) : (
+                          <Smartphone className="mr-2 h-4 w-4" />
+                        )}
+                        {usingPhone ? "Continue with email" : "Continue with phone number"}
+                      </Button>
+                    )}
                     {social.has("google") && (
                       <Button
                         type="button"

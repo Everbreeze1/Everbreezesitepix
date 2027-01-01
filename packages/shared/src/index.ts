@@ -264,13 +264,16 @@ export {
   cleanPhoneCode,
   confirmAddPhoneCode,
   confirmSignInCode,
+  discardPhoneSignUp,
   formatPhone,
   normalizePhone,
   phoneAuthErrorMessage,
   phoneSignInReady,
   removePhone,
   sendAddPhoneCode,
+  sendEmailLink,
   sendSignInCode,
+  sendSignUpCode,
   type PhoneAuthSettings,
 } from "./phone-sign-in";
 export {

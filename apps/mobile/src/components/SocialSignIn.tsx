@@ -31,8 +31,7 @@ export type SocialSignInProps = {
   /** Disables every button, for when something else on the screen is busy. */
   disabled?: boolean;
   /**
-   * Sign in only: offers the phone number button, and says which form is up.
-   * Left out on sign up, because an account always starts with an email.
+   * Offers the phone number button, and says which form is up.
    */
   phone?: { active: boolean; onToggle: () => void };
 };
