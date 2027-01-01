@@ -54,6 +54,7 @@ import {
   LayoutList,
   Images,
   Lock,
+  PenLine,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DAILY_LOG_INTERNAL_NOTICE } from "@/features/projects/components/ProjectDailyLog";
@@ -105,6 +106,12 @@ import {
 } from "@/lib/text-snippets.functions";
 import { emptySlotFor, isSignatureSlot } from "@everlumen/shared";
 import { FormFieldMenu } from "@/features/projects/components/FormFieldMenu";
+import {
+  SendForSignatureDialog,
+  SigningStatus,
+  isPageLocked,
+  usePageSigning,
+} from "@/features/projects/components/SendForSignature";
 import { SignatureDialog } from "@/features/projects/components/SignatureDialog";
 import { ProjectImage, isPhotoSlot, isSignature } from "@/lib/tiptap-project-image";
 import { findImagePos, emptySlotNearSelection } from "@/lib/tiptap-photo-fill";
@@ -250,6 +257,10 @@ export function ProjectPageEditorPage() {
   /** The signature spot being signed, held the way `picker` holds a photo slot. */
   const [signing, setSigning] = useState<{ pos: number; node: ProseMirrorNode } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  /** Out for signature, or signed: the database refuses changes, so the editor does too. */
+  const { data: signature, refetch: refetchSignature } = usePageSigning(pageId);
+  const locked = isPageLocked(signature);
   const [shareUpdating, setShareUpdating] = useState(false);
   const [snippetsOpen, setSnippetsOpen] = useState(false);
   const [snippets, setSnippets] = useState<TextSnippet[]>([]);
@@ -368,6 +379,8 @@ export function ProjectPageEditorPage() {
           return true;
         },
         click: (view: EditorView, event: MouseEvent) => {
+          // Out for signature, or signed: nothing in it can be changed.
+          if (!view.editable) return false;
           // Dragging a text selection that happens to end on a photo is not a
           // click on that photo. A click leaves either a collapsed caret or a
           // NodeSelection on the image itself; a range of text means the user
@@ -415,6 +428,7 @@ export function ProjectPageEditorPage() {
     editorProps,
   });
 
+  const signatureStatus = signature?.signing?.status ?? null;
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -458,7 +472,16 @@ export function ProjectPageEditorPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageId, editor]);
+  }, [pageId, editor, signatureStatus]);
+
+  /*
+   * Locking and unlocking both reload the document. What was sent has its
+   * fields filled in, and sending moves the row on, so the copy on screen is
+   * out of date either way.
+   */
+  useEffect(() => {
+    editor?.setEditable(!locked, false);
+  }, [editor, locked]);
 
   /** How long the signed URLs below stay valid. */
   const PHOTO_URL_TTL_SECONDS = 3600;
@@ -708,6 +731,11 @@ export function ProjectPageEditorPage() {
     } finally {
       setShareUpdating(false);
     }
+  }
+
+  /** The stored document is what gets sent, so it has to match the screen first. */
+  async function openSend() {
+    if (await flushPendingSave()) setSendOpen(true);
   }
 
   async function copyShareLink() {
@@ -1097,6 +1125,7 @@ export function ProjectPageEditorPage() {
             <Input
               ref={titleInputRef}
               value={title}
+              readOnly={locked}
               onChange={(e) => {
                 markDirty();
                 setTitle(e.target.value);
@@ -1124,7 +1153,7 @@ export function ProjectPageEditorPage() {
                 Last updated {new Date(updatedAt).toLocaleString()}
               </span>
             ) : null}
-            <Button size="sm" onClick={handleSave}>
+            <Button size="sm" onClick={handleSave} disabled={locked}>
               {saving ? (
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
               ) : savedByHand ? (
@@ -1150,6 +1179,12 @@ export function ProjectPageEditorPage() {
               <Share2 className="mr-1.5 h-3.5 w-3.5" />
               {revoked ? "Share" : "Shared"}
             </Button>
+            {signature?.available && !locked && (
+              <Button size="sm" variant="outline" onClick={() => void openSend()}>
+                <PenLine className="mr-1.5 h-3.5 w-3.5" />
+                Send for signature
+              </Button>
+            )}
             <DropdownMenu onOpenChange={(o) => o && void ensureLibrary()}>
               <DropdownMenuTrigger asChild>
                 <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="More actions">
@@ -1199,25 +1234,27 @@ export function ProjectPageEditorPage() {
           </div>
         </div>
 
-        <DocumentToolbar
-          editor={editor}
-          onAddImage={() =>
-            // Explicitly "put a photo here", not "fill that slot" - no target,
-            // so this can't silently fill a box the user is no longer looking at.
-            setPicker({ open: true, target: null })
-          }
-          onOpenSnippets={openSnippets}
-          onAddHeader={() => {
-            markDirty();
-            setShowHeader(true);
-          }}
-          onAddFooter={() => {
-            markDirty();
-            setShowFooter(true);
-          }}
-        >
-          <FormFieldMenu editor={editor} />
-        </DocumentToolbar>
+        {!locked && (
+          <DocumentToolbar
+            editor={editor}
+            onAddImage={() =>
+              // Explicitly "put a photo here", not "fill that slot" - no target,
+              // so this can't silently fill a box the user is no longer looking at.
+              setPicker({ open: true, target: null })
+            }
+            onOpenSnippets={openSnippets}
+            onAddHeader={() => {
+              markDirty();
+              setShowHeader(true);
+            }}
+            onAddFooter={() => {
+              markDirty();
+              setShowFooter(true);
+            }}
+          >
+            <FormFieldMenu editor={editor} />
+          </DocumentToolbar>
+        )}
       </div>
 
       {/*
@@ -1242,53 +1279,68 @@ export function ProjectPageEditorPage() {
         </div>
       )}
 
+      <SigningStatus signing={signature?.signing ?? null} onChanged={refetchSignature} />
+
       <div className="mx-auto max-w-[850px] px-4 py-8 sm:px-0">
         <div className="rounded-sm border border-border bg-card p-10 shadow-sm sm:p-14">
-          <RunningBlock
-            kind="header"
-            tokens={tokenValues}
-            enabled={showHeader}
-            value={headerHtml}
-            onChange={(v) => {
-              markDirty();
-              setHeaderHtml(v);
-            }}
-            onEnable={() => {
-              markDirty();
-              setShowHeader(true);
-            }}
-            onRemove={() => {
-              markDirty();
-              setShowHeader(false);
-              setHeaderHtml("");
-            }}
-          />
+          <fieldset disabled={locked} className={locked ? "pointer-events-none" : undefined}>
+            <RunningBlock
+              kind="header"
+              tokens={tokenValues}
+              enabled={showHeader}
+              value={headerHtml}
+              onChange={(v) => {
+                markDirty();
+                setHeaderHtml(v);
+              }}
+              onEnable={() => {
+                markDirty();
+                setShowHeader(true);
+              }}
+              onRemove={() => {
+                markDirty();
+                setShowHeader(false);
+                setHeaderHtml("");
+              }}
+            />
+          </fieldset>
 
           <EditorContent editor={editor} />
           {/* Tap a highlighted blank to fill it in, by typing or speaking. */}
-          <FillFieldEditor editor={editor} />
+          {!locked && <FillFieldEditor editor={editor} />}
 
-          <RunningBlock
-            kind="footer"
-            tokens={tokenValues}
-            enabled={showFooter}
-            value={footerHtml}
-            onChange={(v) => {
-              markDirty();
-              setFooterHtml(v);
-            }}
-            onEnable={() => {
-              markDirty();
-              setShowFooter(true);
-            }}
-            onRemove={() => {
-              markDirty();
-              setShowFooter(false);
-              setFooterHtml("");
-            }}
-          />
+          <fieldset disabled={locked} className={locked ? "pointer-events-none" : undefined}>
+            <RunningBlock
+              kind="footer"
+              tokens={tokenValues}
+              enabled={showFooter}
+              value={footerHtml}
+              onChange={(v) => {
+                markDirty();
+                setFooterHtml(v);
+              }}
+              onEnable={() => {
+                markDirty();
+                setShowFooter(true);
+              }}
+              onRemove={() => {
+                markDirty();
+                setShowFooter(false);
+                setFooterHtml("");
+              }}
+            />
+          </fieldset>
         </div>
       </div>
+
+      <SendForSignatureDialog
+        open={sendOpen}
+        onOpenChange={setSendOpen}
+        pageId={pageId}
+        title={title}
+        html={html}
+        onSent={refetchSignature}
+      />
 
       <SignatureDialog
         open={!!signing}

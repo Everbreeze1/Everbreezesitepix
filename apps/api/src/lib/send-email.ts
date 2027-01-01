@@ -16,6 +16,7 @@ export type SendEmailInput = {
    */
   fromName?: string;
   replyTo?: string;
+  attachments?: { filename: string; contentBase64: string }[];
 };
 
 /** The name recipients should see in their inbox, not the mailbox it came from. */
@@ -110,6 +111,14 @@ export async function sendEmail(input: SendEmailInput): Promise<{ id: string }> 
       html: input.html,
       text: input.text,
       ...(replyTo ? { reply_to: replyTo } : {}),
+      ...(input.attachments?.length
+        ? {
+            attachments: input.attachments.map((a) => ({
+              filename: a.filename,
+              content: a.contentBase64,
+            })),
+          }
+        : {}),
     }),
   });
 

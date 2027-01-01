@@ -906,6 +906,29 @@ span[data-fill-field][data-kind="check"]:not(:empty)::after {
 .tiptap[contenteditable="true"] span[data-fill-field][data-kind="check"] {
   cursor: pointer;
 }
+/* ---- Signing a document -----
+   The places that belong to the person signing. Everyone else's stay plain. */
+.sign-here {
+  cursor: pointer;
+  outline: 2px solid color-mix(in oklab, var(--primary) 70%, transparent);
+  outline-offset: 2px;
+  scroll-margin: 6rem;
+}
+.sign-here:focus-visible {
+  outline: 3px solid var(--primary);
+}
+span.sign-here:not([data-kind="check"]) {
+  display: inline-block;
+  min-width: 7rem;
+  min-height: 1.6em;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+}
+span.sign-here[data-hint]:empty::before {
+  content: attr(data-hint);
+  color: var(--muted-foreground);
+}
 /* ---- Template preview -----------------------------------------------------
    The "Use in a project" step renders the template with this project's values
    already in place, so the user chooses against the finished document instead
