@@ -38,6 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { PhoneSignInCard } from "@/features/settings/components/PhoneSignInCard";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useAuth } from "@/hooks/use-auth";
 import { useProfile } from "@/hooks/use-profile";
@@ -800,6 +801,8 @@ function AccountSection() {
           </Button>
         </div>
       </div>
+
+      <PhoneSignInCard />
 
       <div className="rounded-2xl border border-border bg-card/[0.55] p-5">
         <div className="flex items-center gap-3">

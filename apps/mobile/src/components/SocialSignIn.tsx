@@ -2,11 +2,14 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import {
-  fetchEnabledProviders,
+  fetchSignInMethods,
   PROVIDER_LABEL,
+  type SignInMethods,
   type SocialProvider,
 } from "@/lib/auth-providers";
 import { HIT_TARGET, radius, spacing, typography, useTheme } from "@/theme";
+import { Icon } from "@/ui";
+import { Mail, Smartphone } from "@/ui/icons";
 
 /**
  * The "or continue with" block, shared by sign in and sign up.
@@ -27,16 +30,23 @@ export type SocialSignInProps = {
   pending?: SocialProvider | null;
   /** Disables every button, for when something else on the screen is busy. */
   disabled?: boolean;
+  /**
+   * Sign in only: offers the phone number button, and says which form is up.
+   * Left out on sign up, because an account always starts with an email.
+   */
+  phone?: { active: boolean; onToggle: () => void };
 };
 
-export function SocialSignIn({ onSelect, pending, disabled }: SocialSignInProps) {
+export function SocialSignIn({ onSelect, pending, disabled, phone }: SocialSignInProps) {
   const theme = useTheme();
-  const [providers, setProviders] = useState<SocialProvider[]>([]);
+  const [methods, setMethods] = useState<SignInMethods>({ social: [], phone: false });
+  const providers = methods.social;
+  const showPhone = methods.phone && phone !== undefined;
 
   useEffect(() => {
     let cancelled = false;
-    void fetchEnabledProviders().then((list) => {
-      if (!cancelled) setProviders(list);
+    void fetchSignInMethods().then((found) => {
+      if (!cancelled) setMethods(found);
     });
     return () => {
       cancelled = true;
@@ -44,7 +54,7 @@ export function SocialSignIn({ onSelect, pending, disabled }: SocialSignInProps)
   }, []);
 
   // Nothing enabled means nothing rendered, not an empty divider.
-  if (providers.length === 0) return null;
+  if (providers.length === 0 && !showPhone) return null;
 
   return (
     <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
@@ -53,6 +63,27 @@ export function SocialSignIn({ onSelect, pending, disabled }: SocialSignInProps)
         <Text style={[typography.caption, { color: theme.colors.mutedForeground }]}>or</Text>
         <View style={[styles.rule, { backgroundColor: theme.colors.border }]} />
       </View>
+
+      {showPhone ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={disabled}
+          onPress={phone.onToggle}
+          style={[
+            styles.social,
+            {
+              backgroundColor: theme.colors.card,
+              borderColor: theme.colors.border,
+              opacity: disabled ? 0.7 : 1,
+            },
+          ]}
+        >
+          <Icon icon={phone.active ? Mail : Smartphone} size="md" />
+          <Text style={[typography.bodyStrong, { color: theme.colors.foreground }]}>
+            {phone.active ? "Continue with email" : "Continue with phone number"}
+          </Text>
+        </Pressable>
+      ) : null}
 
       {providers.map((provider) => (
         <Pressable

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { phoneSignInReady, type PhoneAuthSettings } from "@everlumen/shared";
 import {
   EVERLUMEN_SUPABASE_URL,
   EVERLUMEN_SUPABASE_PUBLISHABLE_KEY,
@@ -27,18 +28,19 @@ import {
  */
 export type SocialProvider = "google" | "apple";
 
-const CACHE_KEY = "everlumen:authProviders";
+/** Everything remembered between pages: the social buttons, and phone codes. */
+type SignInMethod = SocialProvider | "phone";
 
-type Settings = { external?: Record<string, boolean> };
+const CACHE_KEY = "everlumen:authProviders";
 
 export function useAuthProviders() {
   // Seed from sessionStorage so the buttons don't flash in and out on every
   // navigation between /login and /signup.
-  const [enabled, setEnabled] = useState<SocialProvider[] | null>(() => {
+  const [enabled, setEnabled] = useState<SignInMethod[] | null>(() => {
     if (typeof sessionStorage === "undefined") return null;
     try {
       const raw = sessionStorage.getItem(CACHE_KEY);
-      return raw ? (JSON.parse(raw) as SocialProvider[]) : null;
+      return raw ? (JSON.parse(raw) as SignInMethod[]) : null;
     } catch {
       return null;
     }
@@ -56,9 +58,10 @@ export function useAuthProviders() {
           headers: { apikey: EVERLUMEN_SUPABASE_PUBLISHABLE_KEY },
         });
         if (!res.ok) throw new Error(`settings ${res.status}`);
-        const json = (await res.json()) as Settings;
+        const json = (await res.json()) as PhoneAuthSettings;
         const ext = json.external ?? {};
-        const list = (["google", "apple"] as SocialProvider[]).filter((p) => ext[p] === true);
+        const list: SignInMethod[] = (["google", "apple"] as const).filter((p) => ext[p] === true);
+        if (phoneSignInReady(json)) list.push("phone");
         if (cancelled) return;
         setEnabled(list);
         try {
@@ -77,9 +80,9 @@ export function useAuthProviders() {
   }, []);
 
   return {
-    /** null while unknown - render nothing rather than guessing. */
-    providers: enabled,
     has: (p: SocialProvider) => !!enabled?.includes(p),
-    any: !!enabled && enabled.length > 0,
+    any: !!enabled?.some((method) => method !== "phone"),
+    /** Signing in with a texted code is switched on for this project. */
+    phone: !!enabled?.includes("phone"),
   };
 }

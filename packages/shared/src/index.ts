@@ -231,3 +231,18 @@ export {
   SIGNATURE_SIZE,
   SIGNATURE_SLOT_SRC,
 } from "./signature";
+export {
+  PHONE_CODE_LENGTH,
+  PHONE_RESEND_SECONDS,
+  cleanPhoneCode,
+  confirmAddPhoneCode,
+  confirmSignInCode,
+  formatPhone,
+  normalizePhone,
+  phoneAuthErrorMessage,
+  phoneSignInReady,
+  removePhone,
+  sendAddPhoneCode,
+  sendSignInCode,
+  type PhoneAuthSettings,
+} from "./phone-sign-in";

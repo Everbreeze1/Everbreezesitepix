@@ -1,0 +1,180 @@
+/**
+ * Signing in with a phone number, shared by the website and the phone app.
+ *
+ * The number is a second way into an account that already exists, never an
+ * account of its own: team invitations and task emails are matched by email,
+ * so a phone-only account could neither be invited nor be told about a task.
+ * Somebody adds and confirms their number in Settings first.
+ *
+ * Supabase Auth sends and checks the codes (through Twilio Verify).
+ */
+
+/** Twilio Verify's default, and what the sign-in copy promises. */
+export const PHONE_CODE_LENGTH = 6;
+
+/** Supabase refuses a second code to the same person inside this window. */
+export const PHONE_RESEND_SECONDS = 60;
+
+/**
+ * What somebody typed, as the `+1...` form Supabase wants, or null when it is
+ * not a complete US or Canadian number. Only those are offered: texts abroad
+ * cost many times more and are what toll-fraud scripts go looking for.
+ */
+export function normalizePhone(input: string): string | null {
+  const trimmed = input.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (trimmed.startsWith("+") && !digits.startsWith("1")) return null;
+  const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  return /^[2-9]\d{2}[2-9]\d{6}$/.test(local) ? `+1${local}` : null;
+}
+
+/** "(555) 234-5678". Supabase stores the number without its plus sign. */
+export function formatPhone(stored: string | null | undefined): string {
+  const e164 = normalizePhone(stored ?? "");
+  if (!e164) return stored ?? "";
+  const d = e164.slice(2);
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+}
+
+/** Digits only, no longer than a code: a pasted "123 456" still works. */
+export function cleanPhoneCode(input: string): string {
+  return input.replace(/\D/g, "").slice(0, PHONE_CODE_LENGTH);
+}
+
+/** The part of Supabase's public `/auth/v1/settings` answer that matters here. */
+export type PhoneAuthSettings = {
+  external?: Record<string, boolean>;
+  phone_autoconfirm?: boolean;
+};
+
+/**
+ * Whether to offer phone sign-in at all.
+ *
+ * Off until the provider is switched on in Supabase, so this can ship first.
+ * It also stays off while "phone confirmations" is off, because then a number
+ * is attached without a code and anybody could claim somebody else's.
+ */
+export function phoneSignInReady(settings: PhoneAuthSettings): boolean {
+  return settings.external?.phone === true && settings.phone_autoconfirm === false;
+}
+
+const GENERIC = "We couldn't do that just now. Please try again in a moment.";
+
+const RULES: Array<{ match: RegExp; copy: string }> = [
+  {
+    match: /signups? not allowed|otp_disabled|saving new user/,
+    copy: "No account uses that number yet. Sign in with your email, then add your number in Settings.",
+  },
+  {
+    match: /already.*registered|phone_exists/,
+    copy: "That number is already used by another account.",
+  },
+  {
+    match: /rate limit|too many|security purposes|over_sms|max.*attempts/,
+    copy: "Too many codes just now. Please wait a minute and try again.",
+  },
+  {
+    match: /expired|invalid.*(token|otp|code)|(token|otp|code).*invalid|incorrect/,
+    copy: "That code is wrong or has expired. Check it, or ask for a new one.",
+  },
+  {
+    match: /invalid.*phone|phone.*invalid|phone number format|not a valid phone/,
+    copy: "That phone number doesn't look right. Please check it and try again.",
+  },
+  {
+    match: /network|failed to fetch/,
+    copy: "No connection. Check your signal and try again.",
+  },
+];
+
+/** Plain words for a phone sign-in failure; provider detail is never shown. */
+export function phoneAuthErrorMessage(error: unknown): string {
+  const e = (error ?? {}) as { message?: unknown; code?: unknown };
+  const raw = `${String(e.code ?? "")} ${String(e.message ?? "")}`.toLowerCase();
+  return RULES.find((rule) => rule.match.test(raw))?.copy ?? GENERIC;
+}
+
+/** The slice of a Supabase client these steps use. */
+export type PhoneAuthClient = {
+  auth: {
+    signInWithOtp(args: {
+      phone: string;
+      options: { shouldCreateUser: boolean };
+    }): Promise<{ error: unknown }>;
+    updateUser(args: { phone: string }): Promise<{ error: unknown }>;
+    verifyOtp(args: {
+      phone: string;
+      token: string;
+      type: "sms" | "phone_change";
+    }): Promise<{ data: { user: { id: string } | null }; error: unknown }>;
+    refreshSession(): Promise<{ error: unknown }>;
+    signOut(args: { scope: "local" }): Promise<{ error: unknown }>;
+  };
+};
+
+type Result = { error: string | null };
+
+const result = (error: unknown): Result => ({
+  error: error ? phoneAuthErrorMessage(error) : null,
+});
+
+/** Text a sign-in code to a number already on an account. */
+export async function sendSignInCode(client: PhoneAuthClient, phone: string): Promise<Result> {
+  const { error } = await client.auth.signInWithOtp({
+    phone,
+    options: { shouldCreateUser: false },
+  });
+  return result(error);
+}
+
+export async function confirmSignInCode(
+  client: PhoneAuthClient,
+  phone: string,
+  code: string,
+): Promise<Result> {
+  const { error } = await client.auth.verifyOtp({ phone, token: code, type: "sms" });
+  return result(error);
+}
+
+/** Text a code to a number the signed-in person wants to add. */
+export async function sendAddPhoneCode(client: PhoneAuthClient, phone: string): Promise<Result> {
+  const { error } = await client.auth.updateUser({ phone });
+  return result(error);
+}
+
+/**
+ * Confirm a number being added.
+ *
+ * Supabase finds the account by the pending number, not by who is signed in,
+ * and answers with that account's session. The database clears older claims on
+ * the same number (see the phone_sign_in migration); this is the second check,
+ * so nobody is ever left signed in as somebody else.
+ */
+export async function confirmAddPhoneCode(
+  client: PhoneAuthClient,
+  userId: string,
+  phone: string,
+  code: string,
+): Promise<Result> {
+  const { data, error } = await client.auth.verifyOtp({
+    phone,
+    token: code,
+    type: "phone_change",
+  });
+  if (error) return result(error);
+  if (data.user?.id !== userId) {
+    await client.auth.signOut({ scope: "local" });
+    return { error: "We couldn't add that number. Please sign in again and retry." };
+  }
+  return { error: null };
+}
+
+/** Stop a number from signing in, for a lost phone or one that changed hands. */
+export async function removePhone(client: PhoneAuthClient): Promise<Result> {
+  const rpc = (client as unknown as { rpc(name: string): PromiseLike<{ error: unknown }> }).rpc;
+  const { error } = await rpc.call(client, "remove_my_phone");
+  if (error) return result(error);
+  // The number lives on the session's copy of the user until it is refreshed.
+  await client.auth.refreshSession();
+  return { error: null };
+}

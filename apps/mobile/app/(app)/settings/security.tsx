@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { changeMyEmail, changeMyPassword, passwordProblem, MIN_PASSWORD } from "@/api/profile";
+import { PhoneSignInSection } from "@/components/PhoneSignInSection";
 import { useAuth } from "@/lib/auth";
 import { spacing } from "@/theme";
 import { KeyRound, Lock, Mail } from "@/ui/icons";
@@ -94,6 +95,8 @@ export default function SecurityScreen() {
             onPress={() => emailMutation.mutate()}
           />
         </View>
+
+        <PhoneSignInSection />
 
         <View style={{ gap: spacing.md }}>
           <SectionHeader title="Password" />

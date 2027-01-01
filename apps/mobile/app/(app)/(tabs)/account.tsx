@@ -277,7 +277,7 @@ export default function AccountScreen() {
                 <RowDivider />
                 <ListRow
                   icon={KeyRound}
-                  title="Email and password"
+                  title="Sign-in details"
                   subtitle="How you sign in"
                   onPress={() => router.push("/settings/security")}
                 />
