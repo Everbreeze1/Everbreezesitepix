@@ -88,6 +88,16 @@ import { restrictToVerticalAxis } from "@/components/builder/builder-tokens";
 import { useAutosave } from "@/components/builder/use-autosave";
 import { STARTER_TEMPLATES } from "@/features/settings/components/checklist-starters";
 import {
+  ChecklistAiButton,
+  ChecklistAiPanel,
+  ChecklistAiReview,
+  AiExitDialog,
+  aiIsBusy,
+  useChecklistAi,
+  useScrollToChange,
+} from "@/features/settings/components/ChecklistAi";
+import { checklistSignature } from "@/lib/checklist-ai";
+import {
   CONDITION_TINTS,
   SEVERITY_TINTS,
   TYPE_META,
@@ -139,6 +149,17 @@ interface TemplateItem {
 /** Every column a `TemplateItem` needs, so each select returns the same shape. */
 const TEMPLATE_ITEM_COLUMNS =
   "id, template_id, position, label, required, item_type, description, unit, photo_required";
+
+/** What an item says and where it sits: everything that gets written back. */
+const ITEM_FIELDS = [
+  "position",
+  "label",
+  "required",
+  "item_type",
+  "description",
+  "unit",
+  "photo_required",
+] as const;
 
 const TABLES = {
   templates: "checklist_templates",
@@ -414,14 +435,31 @@ function ChecklistTemplatesBuilder({
     setPane("editor");
   };
 
-  const backToList = () => {
+  const closeToList = () => {
     void save.flush();
     setPane("list");
+  };
+
+  /** After an AI change, leaving asks whether to save it. */
+  const backToList = () => {
+    if (aiIsBusy(ai)) return;
+    const was = opened.current;
+    const changed =
+      !!selected &&
+      !!was &&
+      checklistSignature(selected.name, selectedItems) !== checklistSignature(was.name, was.items);
+    if (ai.proposal || (ai.keptAny && changed)) setAskOnExit(true);
+    else closeToList();
   };
 
   /* The mockup's explicit Save, over an autosave base: flush whatever is
    * debounced and report through the same status line as every other save. */
   const saveChecklist = async () => {
+    if (aiIsBusy(ai)) return;
+    if (ai.proposal) {
+      setAskOnExit(true);
+      return;
+    }
     await save.flush();
     toast.success("Checklist saved");
   };
@@ -759,6 +797,112 @@ function ChecklistTemplatesBuilder({
     await shiftDown(displaced);
   };
 
+  /* ----------------------------------------------------------------- AI */
+
+  /**
+   * Make the open checklist read exactly like `next`, in the database and here.
+   *
+   * New rows go in before old ones come out, so a failure part way leaves
+   * something extra to delete rather than something lost. Used for keeping an
+   * AI change and for putting the old list back, where a removed row returns
+   * as a new one.
+   */
+  const replaceItems = async (name: string, next: TemplateItem[]): Promise<boolean> => {
+    if (!selected) return false;
+    const templateId = selected.id;
+    await save.flush();
+    const current = new Map(selectedItems.map((i) => [i.id, i]));
+    const target = next.map((item, position) => ({ ...item, template_id: templateId, position }));
+    const added = target.filter((i) => !current.has(i.id));
+    const moved = target.filter((i) => {
+      const was = current.get(i.id);
+      return was && ITEM_FIELDS.some((f) => was[f] !== i[f]);
+    });
+    const kept = new Set(target.map((i) => i.id));
+    const removed = [...current.keys()].filter((id) => !kept.has(id));
+    const fields = (i: TemplateItem) => Object.fromEntries(ITEM_FIELDS.map((f) => [f, i[f]]));
+    let inserted: TemplateItem[] = [];
+
+    const ok = await save.runImmediate(async () => {
+      if (added.length) {
+        const { data, error } = await supabase
+          .from(TABLES.items as any)
+          .insert(added.map((i) => ({ template_id: templateId, ...fields(i) })))
+          .select(TEMPLATE_ITEM_COLUMNS);
+        if (error) throw error;
+        inserted = ((data as any[]) ?? []) as TemplateItem[];
+      }
+      const results = await Promise.all(
+        moved.map((i) =>
+          supabase
+            .from(TABLES.items as any)
+            .update(fields(i))
+            .eq("id", i.id),
+        ),
+      );
+      const bad = results.find((r: any) => r?.error);
+      if (bad) throw (bad as any).error;
+      if (removed.length) {
+        const { error } = await supabase
+          .from(TABLES.items as any)
+          .delete()
+          .in("id", removed);
+        if (error) throw error;
+      }
+    });
+    if (!ok) {
+      await load();
+      return false;
+    }
+    setItems((xs) => [
+      ...xs.filter((x) => x.template_id !== templateId),
+      ...target.filter((i) => current.has(i.id)),
+      ...inserted,
+    ]);
+    if (name.trim() && name !== selected.name) updateTemplate(templateId, { name });
+    return true;
+  };
+
+  const [aiOpen, setAiOpen] = useState(false);
+  const ai = useChecklistAi<TemplateItem>({
+    name: selected?.name ?? "",
+    items: selectedItems,
+    trade: selected?.category ?? ownTrade,
+    blank: (item) => ({ id: "", template_id: "", position: 0, description: null, ...item }),
+    apply: replaceItems,
+    resetKey: pane === "editor" ? (selectedId ?? undefined) : undefined,
+  });
+  const listRef = useRef<HTMLDivElement>(null);
+  useScrollToChange(ai.proposal, listRef);
+
+  /** The name and items the open checklist had when it opened, to go back to. */
+  const opened = useRef<{ id: string; name: string; items: TemplateItem[] } | null>(null);
+  useEffect(() => {
+    if (pane !== "editor") opened.current = null;
+    // Not before its items are here: a list that looks empty while it loads is
+    // not one to go back to.
+    else if (!loading && selected && opened.current?.id !== selected.id) {
+      opened.current = { id: selected.id, name: selected.name, items: selectedItems };
+    }
+  }, [pane, loading, selected, selectedItems]);
+
+  const [askOnExit, setAskOnExit] = useState(false);
+  const saveAiAndClose = async () => {
+    setAskOnExit(false);
+    if (ai.proposal && !(await ai.keep())) return;
+    toast.success("Checklist saved");
+    closeToList();
+  };
+  const discardAndClose = async () => {
+    setAskOnExit(false);
+    const was = opened.current;
+    if (was && !(await replaceItems(was.name, was.items))) return;
+    closeToList();
+  };
+  const aiEmpty = !selectedItems.some((i) => i.label.trim());
+  /** The request is about the list as it was sent, so hold it still. */
+  const aiLocked = ai.busy || !!ai.proposal;
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -884,6 +1028,7 @@ function ChecklistTemplatesBuilder({
                 onChange={(e) => updateTemplate(selected.id, { name: e.target.value })}
                 placeholder="Checklist name"
                 aria-label="Checklist name"
+                disabled={aiLocked}
                 className="text-2xl font-bold leading-tight tracking-[-0.01em] text-foreground"
               />
               <QuietTextarea
@@ -897,6 +1042,9 @@ function ChecklistTemplatesBuilder({
               />
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {!aiOpen && (
+                <ChecklistAiButton ai={ai} empty={aiEmpty} onClick={() => setAiOpen(true)} />
+              )}
               <Button variant="outline" size="sm" onClick={backToList}>
                 Cancel
               </Button>
@@ -905,7 +1053,12 @@ function ChecklistTemplatesBuilder({
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="Template actions">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Template actions"
+                    disabled={aiLocked}
+                  >
                     <MoreHorizontal className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -996,106 +1149,131 @@ function ChecklistTemplatesBuilder({
             </div>
           )}
 
-          <div className="mt-8">
-            <div className={REFERENCE_EYEBROW}>Items</div>
-            <div className="mt-2.5 overflow-hidden rounded-[12px] border border-border bg-card">
-              {selectedItems.length === 0 ? (
-                <div className="px-4 py-10 text-center">
-                  <p className="text-sm font-semibold text-foreground">No items yet</p>
-                  <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-                    Most checklists already exist somewhere - a spec, an email, a punch list. Paste
-                    it in and every line becomes an item.
-                  </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-2">
-                    <Button size="sm" onClick={() => setBulkOpen(true)}>
+          <div ref={listRef} className="mt-8 flex flex-col gap-5 lg:flex-row lg:items-start">
+            {aiOpen && ai.status?.available && (
+              <div className="w-full shrink-0 lg:sticky lg:top-4 lg:order-2 lg:w-auto">
+                <ChecklistAiPanel
+                  ai={ai}
+                  empty={aiEmpty}
+                  kept="Kept and saved."
+                  onClose={() => setAiOpen(false)}
+                />
+              </div>
+            )}
+            {ai.proposal ? (
+              <div className="min-w-0 flex-1">
+                <ChecklistAiReview proposal={ai.proposal} />
+              </div>
+            ) : (
+              <fieldset
+                disabled={ai.busy}
+                className={cn("min-w-0 flex-1", ai.busy && "opacity-60")}
+              >
+                <div>
+                  <div className={REFERENCE_EYEBROW}>Items</div>
+                  <div className="mt-2.5 overflow-hidden rounded-[12px] border border-border bg-card">
+                    {selectedItems.length === 0 ? (
+                      <div className="px-4 py-10 text-center">
+                        <p className="text-sm font-semibold text-foreground">No items yet</p>
+                        <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
+                          Most checklists already exist somewhere - a spec, an email, a punch list.
+                          Paste it in and every line becomes an item.
+                        </p>
+                        <div className="mt-4 flex flex-wrap justify-center gap-2">
+                          <Button size="sm" onClick={() => setBulkOpen(true)}>
+                            <ListPlus className="mr-1.5 h-4 w-4" />
+                            Paste a list
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => void addItem()}>
+                            <Plus className="mr-1.5 h-4 w-4" />
+                            Add one item
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        modifiers={[restrictToVerticalAxis]}
+                        onDragEnd={handleDragEnd}
+                      >
+                        <SortableContext
+                          items={selectedItems.map((i) => i.id)}
+                          strategy={verticalListSortingStrategy}
+                        >
+                          <ul className="divide-y divide-border">
+                            {selectedItems.map((it, idx) => (
+                              <ItemRow
+                                key={it.id}
+                                index={idx}
+                                item={it}
+                                autoFocus={focusItemId === it.id}
+                                onFocused={() => setFocusItemId(null)}
+                                onChange={(patch) => updateItem(it.id, patch)}
+                                onDelete={() => void deleteItem(it.id)}
+                                onDuplicate={() => void duplicateItem(it)}
+                                onAddAfter={() => void addItem(it.item_type, { after: it })}
+                              />
+                            ))}
+                          </ul>
+                        </SortableContext>
+                      </DndContext>
+                    )}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void addItem()}
+                      className="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-[13px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                    >
+                      <Plus className="h-4 w-4 shrink-0" />
+                      Add item…
+                    </button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-10"
+                      onClick={() => setBulkOpen(true)}
+                    >
                       <ListPlus className="mr-1.5 h-4 w-4" />
                       Paste a list
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => void addItem()}>
-                      <Plus className="mr-1.5 h-4 w-4" />
-                      Add one item
-                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-10 w-10 shrink-0 text-muted-foreground"
+                          aria-label="Add an item with a specific answer type"
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-60">
+                        <DropdownMenuLabel className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                          Add with answer type
+                        </DropdownMenuLabel>
+                        {TYPE_ORDER.map((t) => {
+                          const m = TYPE_META[t];
+                          const I = m.icon;
+                          return (
+                            <DropdownMenuItem key={t} onClick={() => void addItem(t)}>
+                              <I className="mr-2 h-4 w-4" />
+                              <span className="flex-1">
+                                {m.label}
+                                <span className="block text-[11px] text-muted-foreground">
+                                  {m.hint}
+                                </span>
+                              </span>
+                            </DropdownMenuItem>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </div>
-              ) : (
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  modifiers={[restrictToVerticalAxis]}
-                  onDragEnd={handleDragEnd}
-                >
-                  <SortableContext
-                    items={selectedItems.map((i) => i.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    <ul className="divide-y divide-border">
-                      {selectedItems.map((it, idx) => (
-                        <ItemRow
-                          key={it.id}
-                          index={idx}
-                          item={it}
-                          autoFocus={focusItemId === it.id}
-                          onFocused={() => setFocusItemId(null)}
-                          onChange={(patch) => updateItem(it.id, patch)}
-                          onDelete={() => void deleteItem(it.id)}
-                          onDuplicate={() => void duplicateItem(it)}
-                          onAddAfter={() => void addItem(it.item_type, { after: it })}
-                        />
-                      ))}
-                    </ul>
-                  </SortableContext>
-                </DndContext>
-              )}
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void addItem()}
-                className="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-[13px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-              >
-                <Plus className="h-4 w-4 shrink-0" />
-                Add item…
-              </button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-10"
-                onClick={() => setBulkOpen(true)}
-              >
-                <ListPlus className="mr-1.5 h-4 w-4" />
-                Paste a list
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-10 w-10 shrink-0 text-muted-foreground"
-                    aria-label="Add an item with a specific answer type"
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuLabel className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                    Add with answer type
-                  </DropdownMenuLabel>
-                  {TYPE_ORDER.map((t) => {
-                    const m = TYPE_META[t];
-                    const I = m.icon;
-                    return (
-                      <DropdownMenuItem key={t} onClick={() => void addItem(t)}>
-                        <I className="mr-2 h-4 w-4" />
-                        <span className="flex-1">
-                          {m.label}
-                          <span className="block text-[11px] text-muted-foreground">{m.hint}</span>
-                        </span>
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+              </fieldset>
+            )}
           </div>
         </div>
       ) : (
@@ -1207,6 +1385,13 @@ function ChecklistTemplatesBuilder({
       )}
 
       {/* ---------------------------------------------------------- dialogs */}
+
+      <AiExitDialog
+        open={askOnExit}
+        onOpenChange={setAskOnExit}
+        onDiscard={() => void discardAndClose()}
+        onSave={() => void saveAiAndClose()}
+      />
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -1430,6 +1615,7 @@ function ItemRow({
 
   return (
     <li
+      data-ai-row
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(

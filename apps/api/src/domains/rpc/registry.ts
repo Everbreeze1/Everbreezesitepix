@@ -14,6 +14,7 @@ import {
   editTemplateWithAiService,
   getTemplateAiStatusService,
 } from "../ai/template-edit";
+import { editChecklistWithAiInputSchema, editChecklistWithAiService } from "../ai/checklist-edit";
 import { transcribeVoiceNoteInputSchema, transcribeVoiceNoteService } from "../ai/voice-note";
 import {
   createPhotoCommentInputSchema,
@@ -1588,6 +1589,12 @@ export const rpcRegistry: Record<string, RpcEntry> = {
   editTemplateWithAi: authed(
     (d) => editTemplateWithAiInputSchema.parse(d),
     editTemplateWithAiService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+    { idempotent: true },
+  ),
+  // The same for a checklist template. Shares its limit and its switch.
+  editChecklistWithAi: authed(
+    (d) => editChecklistWithAiInputSchema.parse(d),
+    editChecklistWithAiService as (ctx: ServiceContext, data: never) => Promise<unknown>,
     { idempotent: true },
   ),
   // What "Use in a project" asks before it creates anything: the body, plus

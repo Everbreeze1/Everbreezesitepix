@@ -2700,7 +2700,7 @@ function DocumentEditorSurface({
         ? {
             busy: ai.busy,
             keep: () => {
-              if (aiProposal) ai.keep();
+              if (aiProposal) void ai.keep();
               return pillsToTokens(tiptap?.getHTML() ?? editor.body.html);
             },
           }
