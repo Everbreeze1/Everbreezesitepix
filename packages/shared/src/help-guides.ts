@@ -649,7 +649,9 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
           "Under it, choose per event: tasks assigned to me, comments and mentions, tasks I am copied in on, and work I assigned is done.",
           "The in-app bell always shows everything. Invitations, password resets and other account email are always sent.",
         ],
-        tips: ["Push notifications are not available yet."],
+        tips: [
+          "Push alerts come through the Everlumen phone app. Sign in on your phone and allow notifications when asked.",
+        ],
       },
       {
         id: "trash",
