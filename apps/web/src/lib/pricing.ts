@@ -175,7 +175,7 @@ export const PLANS: PlanPricing[] = [
        * things `MIN_TIER` in packages/shared/src/team-permissions.ts holds back
        * to this tier: the Manager row, and scoping a person to named jobs.
        */
-      "Advanced roles & permissions: Manager tier, job-scoped access",
+      "Managers, your own positions, and job-scoped access",
       // The tier's stated upgrade reason: on Pro, a one-day sub costs a full
       // seat. Enforced in RLS (20260910000000_subcontractor_access.sql), not
       // just hidden in the UI.

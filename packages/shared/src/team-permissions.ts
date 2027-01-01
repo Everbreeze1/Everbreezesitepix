@@ -21,7 +21,7 @@
  */
 
 /**
- * `member` is the historical name for what the spec calls Standard. Rows in
+ * `member` is the historical name for `standard`, which people read as Technician. Rows in
  * `team_members` still carry it, so it stays in the type and normalises to
  * `standard` rather than being migrated - a data migration that rewrites a role
  * column is a much bigger risk than one extra branch in a lookup.
@@ -59,10 +59,70 @@ export type Capability =
   /** Handing a task to somebody else, and editing tasks other people created. */
   | "assign_tasks"
   /** Opening and editing the Portfolio, the company's public website. */
-  | "manage_portfolio";
+  | "manage_portfolio"
+  /** Creating a job. */
+  | "create_projects"
+  /** Putting people on a job. */
+  | "assign_crew"
+  /** Sending a contract to be signed. */
+  | "send_contracts"
+  /** Turning on a link that somebody outside the company can open. */
+  | "share_links"
+  /** Moving anybody's photos, videos and jobs to Trash, not only your own. */
+  | "trash_anything";
+
+/**
+ * The switches of a custom position, in the order the editor lists them.
+ *
+ * Billing, company settings, deleting for good and managing admins are left out
+ * on purpose: they stay with the owner and admins. The database refuses them
+ * too, in `team_positions_permissions_check` (20270104000000_team_positions.sql).
+ */
+export const POSITION_SWITCHES = [
+  {
+    id: "view_all_projects",
+    label: "See all jobs",
+    hint: "Off: they see only the jobs they are put on.",
+  },
+  { id: "create_projects", label: "Create jobs" },
+  { id: "assign_tasks", label: "Assign tasks to other people" },
+  { id: "assign_crew", label: "Put people on jobs" },
+  { id: "send_contracts", label: "Send contracts for signature" },
+  { id: "share_links", label: "Share links with customers" },
+  {
+    id: "trash_anything",
+    label: "Move anyone's photos and jobs to Trash",
+    hint: "Off: only their own.",
+  },
+  { id: "manage_templates", label: "Edit templates and labels" },
+  { id: "manage_portfolio", label: "Run the Portfolio" },
+  { id: "manage_own_crew", label: "Invite and manage technicians" },
+] as const satisfies ReadonlyArray<{ id: Capability; label: string; hint?: string }>;
+
+export type PositionPermission = (typeof POSITION_SWITCHES)[number]["id"];
+
+export const POSITION_PERMISSIONS = POSITION_SWITCHES.map((s) => s.id) as [
+  PositionPermission,
+  ...PositionPermission[],
+];
+
+/** The longest name a custom position may have. */
+export const POSITION_NAME_MAX = 40;
+
+/** What everybody who runs work has, on top of the lists below. */
+const EVERYDAY_LEAD: Capability[] = [
+  "create_projects",
+  "assign_crew",
+  "send_contracts",
+  "share_links",
+  "trash_anything",
+];
 
 /**
  * Read this as the spec's table, transposed.
+ *
+ * `built_in_permissions()` in 20270104000000_team_positions.sql is the same
+ * table for the database. If one changes, change both.
  *
  * `owner` and `admin` are deliberately identical here. They differ in exactly
  * one way, and it is not a capability: an owner cannot be removed or re-roled,
@@ -79,6 +139,7 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
     "manage_templates",
     "assign_tasks",
     "manage_portfolio",
+    ...EVERYDAY_LEAD,
   ]),
   admin: new Set<Capability>([
     "billing",
@@ -89,6 +150,7 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
     "manage_templates",
     "assign_tasks",
     "manage_portfolio",
+    ...EVERYDAY_LEAD,
   ]),
   // "Manager can promote a Standard user to lead/sub-manager over their own
   // crew only (no billing or company-wide user management)." So: crew, not
@@ -102,9 +164,10 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
     "manage_templates",
     "assign_tasks",
     "manage_portfolio",
+    ...EVERYDAY_LEAD,
   ]),
-  standard: new Set<Capability>(["view_all_projects"]),
-  restricted: new Set<Capability>(["assigned_projects_only"]),
+  standard: new Set<Capability>(["view_all_projects", "create_projects", "share_links"]),
+  restricted: new Set<Capability>(["assigned_projects_only", "share_links"]),
 };
 
 /** Historical `member` rows are Standard. */
@@ -114,17 +177,75 @@ export function normaliseRole(role: StoredTeamRole | string | null | undefined):
 }
 
 /**
+ * Somebody on a team: their role, and what they may do if the server said.
+ *
+ * `permissions` is the server's own answer and wins over the role, which is how
+ * a custom position counts. Without it (an older server, or a saved answer from
+ * before positions) the role decides.
+ */
+export type TeamAccess = {
+  role: StoredTeamRole | string | null | undefined;
+  permissions?: readonly string[] | null;
+};
+
+/** A plain role, or a person with a position. */
+export type Actor = StoredTeamRole | string | TeamAccess | null | undefined;
+
+const toAccess = (actor: Actor): TeamAccess =>
+  typeof actor === "object" && actor !== null ? actor : { role: actor };
+
+/** The signed-in person, out of `getMyTeam`. Null and no team stay role null. */
+export function myAccess(
+  team: { myRole?: string | null; myPermissions?: readonly string[] | null } | null | undefined,
+): TeamAccess {
+  return { role: team?.myRole, permissions: team?.myPermissions };
+}
+
+/**
  * The single question every gate should ask.
  *
  * Deny is the default: an unrecognised role normalises to `standard`, which is
  * the least privileged role that can still use the product. A role we do not
  * recognise must never fall through to admin.
  */
-export function can(
-  role: StoredTeamRole | string | null | undefined,
+export function can(actor: Actor, capability: Capability): boolean {
+  const { role, permissions } = toAccess(actor);
+  return permissions
+    ? permissions.includes(capability)
+    : MATRIX[normaliseRole(role)].has(capability);
+}
+
+/**
+ * `can`, for a screen that knows only what `getMyTeam` said.
+ *
+ * No answer yet is a no. No role is a solo account, which owns everything.
+ */
+export function iCan(
+  team: { myRole?: string | null; myPermissions?: readonly string[] | null } | null | undefined,
   capability: Capability,
 ): boolean {
-  return MATRIX[normaliseRole(role)].has(capability);
+  if (!team) return false;
+  return !team.myRole || can(myAccess(team), capability);
+}
+
+/** Everything this person may do. */
+export function permissionsOf(actor: Actor): Capability[] {
+  const { role, permissions } = toAccess(actor);
+  return permissions ? ([...permissions] as Capability[]) : [...MATRIX[normaliseRole(role)]];
+}
+
+/**
+ * May they move this to Trash, or bring it back? Their own always, anybody
+ * else's with `trash_anything`. `team` is the answer from `getMyTeam`.
+ *
+ * The database enforces it in `enforce_trash_rights`.
+ */
+export function canTrash(
+  team: Parameters<typeof iCan>[0],
+  ownerId: string | null | undefined,
+  myId: string | null | undefined,
+): boolean {
+  return (!!myId && ownerId === myId) || iCan(team, "trash_anything");
 }
 
 /**
@@ -190,23 +311,36 @@ export function assignableRoles(
 }
 
 /**
- * May `actor` change or remove `target`?
+ * May `actor` change `target`, or give somebody that position?
  *
  * The owner row is immune to everyone, including itself, which is what stops a
  * workspace from ending up with no one who can pay the bill. A Manager reaches
- * only Standard and Restricted - never another Manager, and never an Admin -
- * which is the whole of "own crew only".
+ * only crew - never another Manager, and never an Admin - and never somebody who
+ * may do a thing the Manager may not. Passing a position's permissions as the
+ * target answers the same question about handing that position out.
  */
-export function canManageMember(
-  actorRole: StoredTeamRole | string,
-  targetRole: StoredTeamRole | string,
-): boolean {
-  const actor = normaliseRole(actorRole);
-  const target = normaliseRole(targetRole);
-  if (target === "owner") return false;
-  if (actor === "owner" || actor === "admin") return true;
-  if (actor === "manager") return target === "standard" || target === "restricted";
-  return false;
+export function canManageMember(actor: Actor, target: Actor): boolean {
+  const targetRole = normaliseRole(toAccess(target).role);
+  if (targetRole === "owner") return false;
+  if (can(actor, "manage_users")) return true;
+  if (!can(actor, "manage_own_crew")) return false;
+  if (targetRole !== "standard" && targetRole !== "restricted") return false;
+  // Being limited to some jobs is not a power, so it is not compared.
+  return permissionsOf(target).every((p) => p === "assigned_projects_only" || can(actor, p));
+}
+
+/** The role a custom position is stored under. The database derives the same. */
+export function roleForPosition(permissions: readonly string[]): "standard" | "restricted" {
+  return permissions.includes("view_all_projects") ? "standard" : "restricted";
+}
+
+/** A person's permissions as the database works them out for a position. */
+export function positionAccess(permissions: readonly string[]): TeamAccess {
+  const role = roleForPosition(permissions);
+  return {
+    role,
+    permissions: role === "restricted" ? [...permissions, "assigned_projects_only"] : permissions,
+  };
 }
 
 /** Human label for a role, used in the roster and the invite dialog. */
@@ -214,8 +348,8 @@ export const ROLE_LABEL: Record<TeamRole, string> = {
   owner: "Owner",
   admin: "Admin",
   manager: "Manager",
-  standard: "Standard",
-  restricted: "Restricted",
+  standard: "Technician",
+  restricted: "Technician, assigned jobs only",
 };
 
 /**
@@ -229,51 +363,41 @@ export const ROLE_LABEL: Record<TeamRole, string> = {
 export const ROLE_DESCRIPTION: Record<TeamRole, string> = {
   owner: "Full control, including billing. Cannot be removed.",
   admin: "Full control, including billing, team and every project.",
-  manager: "Runs their own crew and sees every project. No billing, no admins.",
-  standard: "Works on every project. Cannot manage the team or billing.",
+  manager: "Runs jobs and crew, assigns tasks and sends contracts. No billing, no admins.",
+  standard: "Works on every job. Cannot assign tasks, manage the team or see billing.",
   restricted: "Sees only the jobs you assign them. Nothing else in the workspace.",
 };
 
-/*
- * ===========================================================================
- * HOW A TIER TALKS ABOUT ITS ROLES
- * ===========================================================================
- * The matrix above is the same on every plan; the vocabulary is not.
- *
- * Team ships a hierarchy, so its middle seat has a name that distinguishes it
- * from the one above and the one below: Standard. Pro ships two levels, so the
- * seat below Admin is just the Member - calling it "Standard" there implies a
- * Manager and a Restricted it does not have, and invites exactly the question
- * ("standard compared to what?") the flat design exists to avoid.
- *
- * Both funcs take the tier so no screen has to remember the rule, and both
- * fall back to the canonical label for roles a tier cannot hold - a Pro team
- * that still has a legacy Manager row must render it as a Manager rather than
- * as nothing.
- */
-
-/** The base seat's name on this tier. Team calls it Standard, flatter tiers Member. */
-export function roleLabelForTier(
-  role: StoredTeamRole | string | null | undefined,
-  tier: BillingTier,
-): string {
-  const r = normaliseRole(role);
-  if (r === "standard" && tier !== "team") return "Member";
-  return ROLE_LABEL[r];
+/** One line on what a custom position allows, for the picker. */
+export function describePosition(permissions: readonly string[]): string {
+  const has = (id: PositionPermission) => permissions.includes(id);
+  const extras = POSITION_SWITCHES.filter((s) => s.id !== "view_all_projects" && has(s.id)).map(
+    (s) => s.label.charAt(0).toLowerCase() + s.label.slice(1),
+  );
+  const jobs = has("view_all_projects") ? "Sees all jobs." : "Sees only the jobs they are put on.";
+  return extras.length ? `${jobs} Can ${extras.join(", ")}.` : jobs;
 }
 
-/** The one-liner for this role as this tier's customers experience it. */
-export function roleDescriptionForTier(
-  role: StoredTeamRole | string | null | undefined,
-  tier: BillingTier,
+/** The name of somebody's position: the custom one they hold, or the built-in one. */
+export function positionLabel(
+  member: { role?: string | null; position?: { name: string } | null } | null | undefined,
 ): string {
-  const r = normaliseRole(role);
-  if (r === "standard" && tier !== "team") {
-    // Says the level out loud. On a flat plan "one level below the Admin" is
-    // the entire permission model, so it is the sentence worth spending.
-    return "One level below Admin. Works on every project, but cannot manage the team or billing.";
-  }
-  return ROLE_DESCRIPTION[r];
+  return member?.position?.name || ROLE_LABEL[normaliseRole(member?.role)];
+}
+
+/**
+ * The job title printed for somebody who has none typed in: their position.
+ * An owner or admin prints nothing, as before, because "Admin" says nothing to
+ * a customer.
+ */
+export function positionJobTitle(
+  member: { role?: string | null; position?: { name: string } | null } | null | undefined,
+): string | null {
+  if (!member?.role) return null;
+  if (member.position?.name) return member.position.name;
+  const role = normaliseRole(member.role);
+  if (role === "owner" || role === "admin") return null;
+  return role === "manager" ? "Manager" : "Technician";
 }
 
 /**
@@ -306,10 +430,11 @@ export type PortfolioAccess = "open" | "locked" | "none";
  * role is a solo account, which owns itself.
  */
 export function portfolioAccessFor(
-  role: StoredTeamRole | string | null,
+  actor: StoredTeamRole | string | TeamAccess | null,
   planIncludesIt: boolean,
 ): PortfolioAccess {
-  if (role !== null && !can(role, "manage_portfolio")) return "none";
+  const { role } = toAccess(actor);
+  if (role !== null && !can(actor, "manage_portfolio")) return "none";
   if (planIncludesIt) return "open";
   return role === null || role === "owner" ? "locked" : "none";
 }
@@ -352,6 +477,8 @@ export type TaskViewer = {
   userId: string | null | undefined;
   /** `myRole` from `getMyTeam`. Null is a solo account; undefined is not known yet. */
   role: string | null | undefined;
+  /** `myPermissions` from `getMyTeam`. */
+  permissions?: readonly string[] | null;
 };
 
 export type TaskRights = {
@@ -378,7 +505,7 @@ export type TaskRights = {
  */
 export function taskEditRights(viewer: TaskViewer, task: TaskOwnership | null): TaskRights {
   const canAssign =
-    viewer.role === null || (viewer.role !== undefined && can(viewer.role, "assign_tasks"));
+    viewer.role === null || (viewer.role !== undefined && can(viewer, "assign_tasks"));
   if (canAssign) return { canAssign, canEdit: true, canTake: true, canGiveBack: true };
 
   const me = viewer.userId;
@@ -411,7 +538,7 @@ export const JOB_TITLE_MAX = 80;
  * (20270103210000_job_title_by_managers.sql). If one changes, change both.
  */
 export function canSetOwnJobTitle(role: StoredTeamRole | string | null | undefined): boolean {
-  return role === null || (role !== undefined && can(role, "manage_own_crew"));
+  return role === null || ["owner", "admin", "manager"].includes(role ?? "");
 }
 
 /** The people this person may pick for a task: everyone, or whoever holds it and themselves. */
@@ -428,3 +555,46 @@ export function pickableAssignees<T>(
     return id === currentId || (rights.canTake && id === viewer.userId);
   });
 }
+
+/** One line of the position picker, built in or made up by the company. */
+export type PositionOption = {
+  role: TeamRole;
+  positionId: string | null;
+  label: string;
+  description: string;
+};
+
+/**
+ * What the signed-in person may give somebody, from `getMyTeam`.
+ *
+ * The server works it out, because only the owner can read the plan. A server
+ * from before positions does not say, so then it comes from the role and plan.
+ */
+export function positionOptions(
+  team:
+    | {
+        myRole?: string | null;
+        myPermissions?: readonly string[] | null;
+        plan?: string | null;
+        positionOptions?: PositionOption[];
+      }
+    | null
+    | undefined,
+): PositionOption[] {
+  if (!team?.myRole) return [];
+  if (team.positionOptions) return team.positionOptions;
+  return assignableRoles((team.plan as BillingTier) ?? "starter", { assignmentsEnforced: true })
+    .filter((role) => canManageMember(myAccess(team), role))
+    .map((role) => ({
+      role,
+      positionId: null,
+      label: ROLE_LABEL[role],
+      description: ROLE_DESCRIPTION[role],
+    }));
+}
+
+/** Tells two options apart: the position when there is one, otherwise the role. */
+export const positionKey = (o: {
+  role: string | null | undefined;
+  positionId?: string | null;
+}): string => o.positionId ?? normaliseRole(o.role);

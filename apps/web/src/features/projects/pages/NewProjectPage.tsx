@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { supabase } from "@/integrations/everlumen/client";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
 import { useSubscriptionGate } from "@/hooks/use-subscription-gate";
@@ -60,6 +61,7 @@ export function NewProjectPage() {
   const { user } = useAuth();
   const { isTeam } = useSubscription();
   const { guard } = useSubscriptionGate();
+  const { can, known } = useMyPermissions();
   const navigate = useNavigate();
   const search = useSearch({ from: "/_app/projects/new" });
   const qc = useQueryClient();
@@ -582,6 +584,17 @@ export function NewProjectPage() {
    * address was found for them rather than wondering why a form pre-filled
    * itself.
    */
+  if (known && !can("create_projects")) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-20 text-center">
+        <h1 className="text-lg font-semibold">Your position does not create jobs</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Ask an owner or manager to create it and put you on it.
+        </p>
+      </div>
+    );
+  }
+
   if (step === "blueprint") {
     return (
       <div className="min-h-[calc(100dvh-3.5rem)] bg-background md:min-h-[calc(100dvh-4rem)]">

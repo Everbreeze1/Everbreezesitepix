@@ -1,5 +1,5 @@
 import { Alert, View } from "react-native";
-import { can } from "@everlumen/shared/team-permissions";
+import { iCan } from "@everlumen/shared/team-permissions";
 import { TRADE_CHOICES } from "@/api/template-library-view";
 import { spacing } from "@/theme";
 import { Chip, Text } from "@/ui";
@@ -13,9 +13,8 @@ import { Chip, Text } from "@/ui";
  * Whether this account may change the shared library: the web's rule, where a
  * solo user with no team owns everything they can see.
  */
-export function canManageLibrary(myRole: string | null | undefined, loaded: boolean): boolean {
-  if (!loaded) return false;
-  return !myRole || can(myRole, "manage_templates");
+export function canManageLibrary(team: Parameters<typeof iCan>[0], loaded: boolean): boolean {
+  return loaded && iCan(team, "manage_templates");
 }
 
 /** The trade a template files under, as wrapping chips. */

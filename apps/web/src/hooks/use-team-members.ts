@@ -9,6 +9,8 @@ export interface TeamMemberLite {
   email: string | null;
   avatar_url: string | null;
   role: string | null;
+  /** A position the company made up, when they hold one. */
+  position?: { id: string; name: string } | null;
 }
 
 /**
@@ -51,6 +53,7 @@ export function useTeamMembers() {
     email: m.profile?.email ?? null,
     avatar_url: m.profile?.avatar_url ?? null,
     role: m.role ?? null,
+    position: m.position ?? null,
   }));
   members.sort((a, b) =>
     (a.full_name ?? a.email ?? "").localeCompare(b.full_name ?? b.email ?? ""),
@@ -76,6 +79,9 @@ export function useTeamMembers() {
     isManager: isManagerRole(myRole),
     /** For `taskEditRights`: null is a solo account, undefined is not known yet. */
     taskRole: q.data ? (q.data.myRole ?? null) : undefined,
+    taskPermissions: (q.data as any)?.myPermissions as string[] | null | undefined,
+    /** The whole answer, for `iCan`. Undefined until it is in. */
+    myTeam: q.data as any,
     /** Pending invitees. They have no auth user yet, so they are NOT assignable. */
     pendingInvites: ((q.data as any)?.invites ?? []) as Array<{
       id: string;

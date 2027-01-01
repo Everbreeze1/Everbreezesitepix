@@ -63,6 +63,7 @@ import {
   type PhotoListItem,
   type PhotoPage,
 } from "@/api/photos";
+import { useMyPermissions } from "@/lib/use-access";
 import { mergeTags, phasePatch, trashPhotos, type PhotoPatch } from "@/api/photo-edit";
 import { formatAddress, getProject, type ProjectListItem } from "@/api/projects";
 import {
@@ -217,6 +218,7 @@ function chunk(photos: PhotoListItem[], size: number): PhotoRow[] {
 }
 
 export default function ProjectDetailScreen() {
+  const { can, canTrash } = useMyPermissions();
   /*
    * Grid width from the LIVE screen width.
    *
@@ -1493,17 +1495,23 @@ export default function ProjectDetailScreen() {
             name, address and photos, no sign-in. The phone shares the link
             itself, which is what a customer standing next to the tech needs.
           */
-          { label: "Share public link", icon: Share2, onPress: () => void shareProject() },
+          ...(can("share_links")
+            ? [{ label: "Share public link", icon: Share2, onPress: () => void shareProject() }]
+            : []),
           /*
             The web's QR code dialog, as its own screen: the code for this same
             link, drawn big enough to scan off the phone.
           */
-          {
-            label: "QR code",
-            icon: QrCode,
-            onPress: () =>
-              router.push({ pathname: "/project/[id]/qr", params: { id: String(id) } }),
-          },
+          ...(can("share_links")
+            ? [
+                {
+                  label: "QR code",
+                  icon: QrCode,
+                  onPress: () =>
+                    router.push({ pathname: "/project/[id]/qr", params: { id: String(id) } }),
+                },
+              ]
+            : []),
           /*
             The web's "Export photos as ZIP": every photo on the job, not just
             the pages the grid has loaded, in one folder named after the job.
@@ -1529,7 +1537,7 @@ export default function ProjectDetailScreen() {
             on a job that was never shared invites somebody to press it and
             wonder what they just did.
           */
-          ...(shareLive
+          ...(shareLive && can("share_links")
             ? [
                 {
                   label: "Stop sharing this job",
@@ -1561,32 +1569,37 @@ export default function ProjectDetailScreen() {
             icon: History,
             onPress: () => router.push(`/project/${id}/trash`),
           },
-          {
-            /*
-             * Trashing leaves the screen, because staying on the detail view of
-             * a project that is no longer in the list reads as the delete
-             * having failed.
-             */
-            label: "Delete this project",
-            icon: Trash2,
-            destructive: true,
-            onPress: () =>
-              Alert.alert(
-                "Delete this project?",
-                "It goes to Trash and can be recovered for 60 days.",
-                [
-                  { text: "Cancel", style: "cancel" as const },
-                  {
-                    text: "Delete",
-                    style: "destructive" as const,
-                    onPress: () => {
-                      void patchProject("deleted", trashProjectPatch());
-                      goBack("/projects");
-                    },
-                  },
-                ],
-              ),
-          },
+          // A job belongs to whoever created it; owners and managers can trash any.
+          ...(canTrash(project?.owner_id)
+            ? [
+                {
+                  /*
+                   * Trashing leaves the screen, because staying on the detail view of
+                   * a project that is no longer in the list reads as the delete
+                   * having failed.
+                   */
+                  label: "Delete this project",
+                  icon: Trash2,
+                  destructive: true,
+                  onPress: () =>
+                    Alert.alert(
+                      "Delete this project?",
+                      "It goes to Trash and can be recovered for 60 days.",
+                      [
+                        { text: "Cancel", style: "cancel" as const },
+                        {
+                          text: "Delete",
+                          style: "destructive" as const,
+                          onPress: () => {
+                            void patchProject("deleted", trashProjectPatch());
+                            goBack("/projects");
+                          },
+                        },
+                      ],
+                    ),
+                },
+              ]
+            : []),
         ]}
       />
 

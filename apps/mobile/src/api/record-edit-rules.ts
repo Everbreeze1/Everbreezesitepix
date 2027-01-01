@@ -1,5 +1,5 @@
 import { isMissingRequiredPhoto } from "@everlumen/shared";
-import { can } from "@everlumen/shared/team-permissions";
+import { iCan } from "@everlumen/shared/team-permissions";
 import { isShareLive, shareUrl } from "./share-links";
 
 /**
@@ -27,6 +27,8 @@ export type AuthoringTeam = {
   plan: string | null;
   isActive: boolean;
   isInternal?: boolean;
+  myPermissions?: string[] | null;
+  canEditTemplates?: boolean;
 };
 
 /**
@@ -40,7 +42,9 @@ export type AuthoringTeam = {
  */
 export function canAuthorRecords(team: AuthoringTeam | null | undefined): boolean {
   if (!team) return false;
-  const roleAllows = !team.myRole || can(team.myRole, "manage_templates");
+  // Only the owner can read the plan, so for a manager the server says it.
+  if (team.canEditTemplates) return true;
+  const roleAllows = iCan(team, "manage_templates");
   const tier = team.isInternal ? "team" : team.plan;
   const isPro = team.isActive && (tier === "pro" || tier === "team");
   return isPro && roleAllows;

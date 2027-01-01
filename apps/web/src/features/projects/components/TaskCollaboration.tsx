@@ -96,9 +96,9 @@ const ROLE_LABEL: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   manager: "Manager",
-  standard: "Standard",
-  member: "Standard",
-  restricted: "Restricted",
+  standard: "Technician",
+  member: "Technician",
+  restricted: "Technician, assigned jobs only",
 };
 
 /**

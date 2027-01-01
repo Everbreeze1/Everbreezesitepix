@@ -127,12 +127,12 @@ describe("invitation links", () => {
 
   it("tells an invitee what they can do, never what the workspace pays for", () => {
     for (const role of ["admin", "manager", "standard", "restricted"]) {
-      const summary = teamInviteSummary(role, "team", "Acme");
+      const summary = teamInviteSummary({ role }, "Acme");
       const text = `${summary.roleLabel} ${summary.access} ${summary.manage}`.toLowerCase();
       expect(text).not.toMatch(/\b(plan|tier|billing|starter|pro)\b/);
     }
-    expect(teamInviteSummary("restricted", "team", "Acme").access).toMatch(/puts you on/);
-    expect(teamInviteSummary("standard", "team", "Acme").access).toMatch(/all of Acme/);
+    expect(teamInviteSummary({ role: "restricted" }, "Acme").access).toMatch(/puts you on/);
+    expect(teamInviteSummary({ role: "standard" }, "Acme").access).toMatch(/all of Acme/);
   });
 
   it("uses the web's accept ops", () => {

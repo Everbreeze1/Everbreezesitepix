@@ -2,10 +2,9 @@ import { Crown, Lock, Shield, User as UserIcon, UserCog } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
+  ROLE_DESCRIPTION,
   normaliseRole,
-  roleDescriptionForTier,
-  roleLabelForTier,
-  type BillingTier,
+  positionLabel,
   type TeamRole,
 } from "@everlumen/shared/team-permissions";
 
@@ -19,9 +18,8 @@ import {
  * as "there's no way to see what role a member currently has", which was fair:
  * a permission you cannot see is a permission you cannot audit.
  *
- * The label is tier-aware, because the tiers genuinely name the base seat
- * differently: Team runs a hierarchy and calls it Standard, Pro is flat and
- * calls it Member. `roleLabelForTier` owns that rule so no screen re-derives it.
+ * Somebody on a position the company made up shows that position's name, in
+ * the colour of the built-in one it is stored under.
  *
  * Colour carries meaning and is never the only thing that does: each badge has
  * its own icon and its own word, so it reads the same to somebody who cannot
@@ -53,20 +51,21 @@ const STYLE: Record<TeamRole, { className: string; Icon: typeof Shield }> = {
 
 export function RoleBadge({
   role,
-  tier,
+  position,
   size = "sm",
   className,
 }: {
   role: string | null | undefined;
-  tier: BillingTier;
+  /** The custom position they hold, if any. */
+  position?: { name: string } | null;
   /** `xs` for inline use inside a list row, `sm` for the roster. */
   size?: "xs" | "sm";
   className?: string;
 }) {
   const r = normaliseRole(role);
   const { className: tone, Icon } = STYLE[r];
-  const label = roleLabelForTier(r, tier);
-  const description = roleDescriptionForTier(r, tier);
+  const label = positionLabel({ role, position });
+  const description = position ? "A position your company made." : ROLE_DESCRIPTION[r];
 
   return (
     <TooltipProvider delayDuration={150}>

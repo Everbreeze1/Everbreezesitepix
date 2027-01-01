@@ -83,6 +83,7 @@ import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/comp
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/everlumen/client";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePrompt } from "@/hooks/use-prompt";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -257,6 +258,7 @@ export function ProjectPageEditorPage() {
   /** The signature spot being signed, held the way `picker` holds a photo slot. */
   const [signing, setSigning] = useState<{ pos: number; node: ProseMirrorNode } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const { can } = useMyPermissions();
   const [sendOpen, setSendOpen] = useState(false);
   /** Out for signature, or signed: the database refuses changes, so the editor does too. */
   const { data: signature, refetch: refetchSignature } = usePageSigning(pageId);
@@ -1171,15 +1173,17 @@ export function ProjectPageEditorPage() {
               )}
               Export PDF
             </Button>
-            <Button
-              size="sm"
-              variant={revoked ? "outline" : "default"}
-              onClick={() => setShareOpen(true)}
-            >
-              <Share2 className="mr-1.5 h-3.5 w-3.5" />
-              {revoked ? "Share" : "Shared"}
-            </Button>
-            {signature?.available && !locked && (
+            {can("share_links") && (
+              <Button
+                size="sm"
+                variant={revoked ? "outline" : "default"}
+                onClick={() => setShareOpen(true)}
+              >
+                <Share2 className="mr-1.5 h-3.5 w-3.5" />
+                {revoked ? "Share" : "Shared"}
+              </Button>
+            )}
+            {signature?.available && !locked && can("send_contracts") && (
               <Button size="sm" variant="outline" onClick={() => void openSend()}>
                 <PenLine className="mr-1.5 h-3.5 w-3.5" />
                 Send for signature

@@ -97,3 +97,12 @@ export function isCompletionRefusal(message: string): boolean {
 export function isTaskRuleRefusal(message: string): boolean {
   return /can (assign|edit) this task|can change who created this task/i.test(message);
 }
+
+/**
+ * Whether the database refused because of the sender's position, in the words of
+ * 20270104000000_team_positions.sql. Waiting cannot change the answer, and the
+ * sentence is the explanation the person needs to see.
+ */
+export function isPositionRefusal(message: string): boolean {
+  return /^(Your position cannot |Only an owner or |Only the person who )/.test(message);
+}

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useConfirm } from "@/hooks/use-confirm";
 import {
   deleteWalkthroughSummary,
@@ -68,6 +69,7 @@ export function SummaryDetailPage() {
   const [createdAt, setCreatedAt] = useState<string>("");
   const [copied, setCopied] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const { can } = useMyPermissions();
   /** A share token is being issued or cleared - both are one round trip. */
   const [minting, setMinting] = useState(false);
 
@@ -287,10 +289,12 @@ export function SummaryDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => void onShare()}>
-            <Share2 className="mr-1.5 h-3.5 w-3.5" />
-            {shareToken ? "Shared" : "Share"}
-          </Button>
+          {can("share_links") && (
+            <Button size="sm" onClick={() => void onShare()}>
+              <Share2 className="mr-1.5 h-3.5 w-3.5" />
+              {shareToken ? "Shared" : "Share"}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"

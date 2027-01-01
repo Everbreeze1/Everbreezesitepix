@@ -159,9 +159,13 @@ describe("inviteBlockedReason", () => {
     expect(inviteBlockedReason("admin", 4, 5)).toBeNull();
   });
 
-  it("stops a manager, who can re-role their crew but not add to it", () => {
-    expect(inviteBlockedReason("manager", 1, 5)).toContain("owner or admin");
-    expect(inviteBlockedReason("standard", 1, 5)).toContain("owner or admin");
+  it("lets a manager invite, and leaves the seat count to the server", () => {
+    // Only the owner is sent the plan, so a manager's limit reads as the smallest.
+    expect(inviteBlockedReason("manager", 9, 1)).toBeNull();
+    expect(inviteBlockedReason("standard", 1, 5)).toContain("owner or manager");
+    expect(
+      inviteBlockedReason({ role: "standard", permissions: ["manage_own_crew"] }, 9, 1),
+    ).toBeNull();
   });
 
   it("stops everyone at the seat cap, and says why", () => {
@@ -241,7 +245,9 @@ describe("memberActions", () => {
   it("holds a manager to their own crew", () => {
     const onStandard = memberActions("manager", member({ role: "standard", user_id: "t" }), "me");
     const onAdmin = memberActions("manager", member({ role: "admin", user_id: "t" }), "me");
-    expect(onStandard.has("remove")).toBe(true);
+    expect(onStandard.has("change_role")).toBe(true);
+    // Removing somebody is the owner's and admins' call; the server refuses a manager.
+    expect(onStandard.has("remove")).toBe(false);
     expect(onAdmin.size).toBe(0);
   });
 

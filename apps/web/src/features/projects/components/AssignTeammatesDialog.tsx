@@ -16,10 +16,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useTeamMembers } from "@/hooks/use-team-members";
-import { useSubscription } from "@/hooks/use-subscription";
 import { useProjectAssignees, useApplyProjectAssignees } from "@/hooks/use-project-assignees";
 import { setProjectAssignees } from "@/lib/teams.functions";
-import { normaliseRole, roleLabelForTier } from "@everlumen/shared/team-permissions";
+import { normaliseRole, positionLabel } from "@everlumen/shared/team-permissions";
 
 /**
  * Who is on this job.
@@ -33,7 +32,7 @@ import { normaliseRole, roleLabelForTier } from "@everlumen/shared/team-permissi
  * WHAT TICKING A BOX MEANS DEPENDS ON THE ROLE, AND ONLY FOR ONE ROLE.
  * Everyone except a Restricted member already reaches every project in the
  * workspace, so an assignment is a crew list: it says who is on the job, it
- * does not open a door. For a Restricted member it is also the door - the
+ * does not open a door. For somebody limited to assigned jobs it is also the door - the
  * database consults exactly these rows to decide what they can see - so their
  * row says so out loud rather than leaving an admin to discover it.
  *
@@ -52,7 +51,6 @@ export function AssignTeammatesDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { members, isLoading: rosterLoading } = useTeamMembers();
-  const { tier } = useSubscription();
   const { byProject, canAssign, isLoading } = useProjectAssignees(open ? [projectId] : []);
   const applyCrew = useApplyProjectAssignees();
 
@@ -144,7 +142,7 @@ export function AssignTeammatesDialog({
             Pick the teammates working this job. They show as its crew everywhere the project
             appears.{" "}
             {hasRestricted
-              ? "For a Restricted member it is also what they can open; for everyone else it changes nothing about what they see."
+              ? "For somebody limited to assigned jobs it is also what they can open; for everyone else it changes nothing about what they see."
               : "It does not change what anyone can see."}
           </DialogDescription>
         </DialogHeader>
@@ -220,7 +218,7 @@ export function AssignTeammatesDialog({
                             {name}
                           </span>
                           <span className="shrink-0 font-manrope text-[11px] font-medium text-muted-foreground">
-                            {roleLabelForTier(m.role, tier)}
+                            {positionLabel(m)}
                           </span>
                         </span>
                         {/*
@@ -230,7 +228,7 @@ export function AssignTeammatesDialog({
                           badge next to a name read as permission editing - the
                           exact contradiction the "does not change what anyone
                           can see" line then had to argue with. The role still
-                          names through the shared matrix (roleLabelForTier),
+                          names through the shared matrix (positionLabel),
                           just without the badge's permission costume.
 
                           The email, not a restatement of the role.
@@ -281,9 +279,9 @@ export function AssignTeammatesDialog({
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               {restrictedSelected === 1
-                ? "1 Restricted member is selected."
-                : `${restrictedSelected} Restricted members are selected.`}{" "}
-              Restricted members can only see the jobs they are added to.
+                ? "1 person limited to assigned jobs is selected."
+                : `${restrictedSelected} people limited to assigned jobs are selected.`}{" "}
+              They can only see the jobs they are added to.
             </span>
           </p>
         )}

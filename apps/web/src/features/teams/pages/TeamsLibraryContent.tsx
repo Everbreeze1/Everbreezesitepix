@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
@@ -13,6 +13,8 @@ import {
   updateMemberRole,
   updateMemberJobTitle,
 } from "@/features/teams/api";
+import { AssignJobsDialog } from "@/features/teams/components/AssignJobsDialog";
+import { PositionsPanel } from "@/features/teams/components/PositionsPanel";
 import { SubcontractorsPanel } from "@/features/teams/components/SubcontractorsPanel";
 import { useProfile } from "@/hooks/use-profile";
 import { useAuth } from "@/hooks/use-auth";
@@ -20,17 +22,20 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { relativeTime } from "@everlumen/shared";
 import {
   JOB_TITLE_MAX,
-  assignableRoles,
   can,
   canManageMember,
-  normaliseRole,
-  roleLabelForTier,
+  myAccess,
+  positionJobTitle,
+  positionKey,
+  positionLabel,
+  positionOptions,
+  type PositionOption,
 } from "@everlumen/shared/team-permissions";
 
 /*
  * The Teams page, laid out exactly as the Main-html reference
- * (public/Main-html/TeamsContent.dc.html): a Crew / Subcontractors / Roles &
- * Permissions / Account tab strip with the reference's tables and rows.
+ * (public/Main-html/TeamsContent.dc.html): a Crew / Subcontractors /
+ * Positions / Account tab strip with the reference's tables and rows.
  *
  * Unlike the reference (a static mockup), every value is the account's real
  * data - the roster from getMyTeam, per-member activity from getTeamActivity,
@@ -80,44 +85,31 @@ function fieldBoxClass() {
   return "rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] text-foreground mb-4";
 }
 
-/* Roles & Permissions - the reference's fixed matrix, unchanged. */
-const PERMISSION_ROWS: Array<[string, string, string, string]> = [
-  ["View projects", "\u2713", "\u2713", "Assigned only"],
-  ["Edit project details", "\u2713", "\u2713", "\u2713"],
-  ["Assign crew", "\u2713", "\u2713", "\u2014"],
-  ["Manage templates & checklists", "\u2713", "\u2014", "\u2014"],
-  ["Invite crew members", "\u2713", "\u2713", "\u2014"],
-  ["Manage billing & account settings", "\u2713", "\u2014", "\u2014"],
-];
-
 function InviteDialog({
   open,
   onClose,
-  plan,
-  roleOptions,
+  options,
   onSend,
 }: {
   open: boolean;
   onClose: () => void;
-  plan: BillingTier;
-  roleOptions: string[];
-  onSend: (email: string, role: string) => Promise<void>;
+  options: PositionOption[];
+  onSend: (email: string, position: PositionOption) => Promise<void>;
 }) {
   const [email, setEmail] = useState("");
-  // Standard, not the first option (Admin): most invites are field crew, and a
+  // Technician, not the first option (Admin): most invites are field crew, and a
   // default that hands out billing and team control is the wrong mistake to make.
-  const defaultRole = roleOptions.includes("standard")
-    ? "standard"
-    : (roleOptions[0] ?? "standard");
-  const [role, setRole] = useState<string>(defaultRole);
+  const defaultKey = positionKey(options.find((o) => o.role === "standard") ?? options[0] ?? {});
+  const [key, setKey] = useState<string>(defaultKey);
+  const chosen = options.find((o) => positionKey(o) === key);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
       setEmail("");
-      setRole(defaultRole);
+      setKey(defaultKey);
     }
-  }, [open, defaultRole]);
+  }, [open, defaultKey]);
 
   if (!open) return null;
   return (
@@ -151,20 +143,21 @@ function InviteDialog({
           className="mb-4 w-full rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-faint focus:border-primary"
         />
         <label htmlFor="invite-role" className="mb-2 block text-[11.5px] font-semibold text-faint">
-          Role
+          Position
         </label>
         <select
           id="invite-role"
-          value={role}
-          onChange={(e) => setRole(e.target.value)}
-          className="mb-5 w-full cursor-pointer rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] text-foreground outline-none transition-colors focus:border-primary"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          className="mb-2 w-full cursor-pointer rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] text-foreground outline-none transition-colors focus:border-primary"
         >
-          {roleOptions.map((r) => (
-            <option key={r} value={r}>
-              {roleLabelForTier(r, plan)}
+          {options.map((o) => (
+            <option key={positionKey(o)} value={positionKey(o)}>
+              {o.label}
             </option>
           ))}
         </select>
+        <p className="mb-5 text-[12px] leading-snug text-muted-foreground">{chosen?.description}</p>
         <div className="flex justify-end gap-2.5">
           <button
             onClick={onClose}
@@ -173,10 +166,11 @@ function InviteDialog({
             Cancel
           </button>
           <button
-            disabled={!email.trim() || busy}
+            disabled={!email.trim() || busy || !chosen}
             onClick={() => {
+              if (!chosen) return;
               setBusy(true);
-              void onSend(email.trim(), role).finally(() => setBusy(false));
+              void onSend(email.trim(), chosen).finally(() => setBusy(false));
             }}
             className="cursor-pointer rounded-lg bg-primary px-3.5 py-2 text-[12.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
           >
@@ -192,10 +186,13 @@ function InviteDialog({
 function JobTitleInput({
   name,
   saved,
+  fallback,
   onSave,
 }: {
   name: string;
   saved: string;
+  /** Their position, printed when no other title is typed. */
+  fallback: string | null;
   onSave: (title: string) => Promise<boolean>;
 }) {
   const [value, setValue] = useState(saved);
@@ -217,7 +214,8 @@ function JobTitleInput({
       value={value}
       maxLength={JOB_TITLE_MAX}
       disabled={busy}
-      placeholder="Add a job title"
+      placeholder={fallback ?? "Add a job title"}
+      title="Printed on reports and documents. Leave it empty to print their position."
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => void commit()}
       onKeyDown={(e) => {
@@ -241,32 +239,26 @@ export function TeamsLibraryContent() {
 
   // Per-member assigned-project counts (the roster's "Active projects").
   const [assignedCounts, setAssignedCounts] = useState<Record<string, number> | null>(null);
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      const { data, error } = await supabase
-        .from("project_assignments" as any)
-        .select("user_id, project_id");
-      if (!live) return;
-      if (error) {
-        setAssignedCounts(null); // not readable for this caller; render a dash
-        return;
-      }
-      const counts: Record<string, number> = {};
-      const seen = new Set<string>();
-      for (const a of (data ?? []) as any[]) {
-        if (!a.user_id) continue;
-        const key = `${a.user_id}|${a.project_id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        counts[a.user_id] = (counts[a.user_id] ?? 0) + 1;
-      }
-      setAssignedCounts(counts);
-    })();
-    return () => {
-      live = false;
-    };
+  const loadAssignedCounts = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("project_assignments" as any)
+      .select("user_id, project_id");
+    if (error) {
+      setAssignedCounts(null); // not readable for this caller; render a dash
+      return;
+    }
+    const counts: Record<string, number> = {};
+    const seen = new Set<string>();
+    for (const a of (data ?? []) as any[]) {
+      if (!a.user_id) continue;
+      const key = `${a.user_id}|${a.project_id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      counts[a.user_id] = (counts[a.user_id] ?? 0) + 1;
+    }
+    setAssignedCounts(counts);
   }, []);
+  useEffect(() => void loadAssignedCounts(), [loadAssignedCounts]);
 
   const { data: teamData } = useQuery({
     queryKey: ["my-team"],
@@ -279,10 +271,12 @@ export function TeamsLibraryContent() {
 
   const team = teamData?.team ?? null;
   const members: any[] = teamData?.members ?? [];
-  const myRole: string = teamData?.myRole ?? "standard";
+  const me = myAccess(teamData);
   const plan: BillingTier = (teamData?.plan as BillingTier) ?? "starter";
-  const canManagePeople = can(myRole, "manage_users") || can(myRole, "manage_own_crew");
-  const canManageSubs = can(myRole, "manage_users");
+  const canManagePeople = can(me, "manage_users") || can(me, "manage_own_crew");
+  const canManageSubs = can(me, "manage_users");
+  const canChooseJobs = can(me, "assign_crew") && can(me, "view_all_projects");
+  const [jobsFor, setJobsFor] = useState<{ id: string; name: string } | null>(null);
 
   const invites: any[] = teamData?.invites ?? [];
 
@@ -294,15 +288,8 @@ export function TeamsLibraryContent() {
     return map;
   }, [activity]);
 
-  // Only the roles this plan holds AND this person may hand out: a Manager
-  // invites Standard and Restricted crew, never another Manager or an Admin.
-  const roleOptions = useMemo(
-    () =>
-      assignableRoles(plan, { assignmentsEnforced: true }).filter((r) =>
-        canManageMember(myRole, r),
-      ),
-    [plan, myRole],
-  );
+  // Only what the plan holds AND this person may hand out.
+  const options = useMemo(() => positionOptions(teamData), [teamData]);
 
   const teamName = team?.name ?? "Your team";
   const crewCount = members.length;
@@ -312,7 +299,7 @@ export function TeamsLibraryContent() {
       invites.length ? ` \u00b7 ${invites.length} invited` : ""
     }`,
     subs: "Outside crews you share specific jobs with",
-    permissions: "What each role can see and do",
+    permissions: "What each position can see and do",
     account: "Business and personal settings",
   };
   // The Subcontractors tab carries its own "Invite subcontractor" button.
@@ -321,11 +308,12 @@ export function TeamsLibraryContent() {
   const refreshTeam = () => {
     qc.invalidateQueries({ queryKey: ["my-team"] });
     qc.invalidateQueries({ queryKey: ["team-activity"] });
+    qc.invalidateQueries({ queryKey: ["team-members"] });
   };
 
-  const sendInvite = async (email: string, role: string) => {
+  const sendInvite = async (email: string, { role, positionId }: PositionOption) => {
     try {
-      const res: any = await inviteMember({ data: { email, role, origin } } as any);
+      const res: any = await inviteMember({ data: { email, role, positionId, origin } } as any);
       if (res?.emailSent === false) {
         toast.warning(`Invite created for ${email}, but the email did not send`, {
           description: "Use Resend under Pending invites to try again.",
@@ -340,14 +328,21 @@ export function TeamsLibraryContent() {
     }
   };
 
-  const changeRole = async (m: any, role: string) => {
+  const changePosition = async (m: any, next: PositionOption) => {
     setBusyId(m.id);
     try {
-      await updateMemberRole({ data: { memberId: m.id, role } } as any);
-      toast.success(`${displayName(m)} is now ${roleLabelForTier(role, plan)}`);
+      const res: any = await updateMemberRole({
+        data: { memberId: m.id, role: next.role, positionId: next.positionId },
+      } as any);
+      toast.success(`${displayName(m)} is now ${next.label}`, {
+        description:
+          next.role === "restricted"
+            ? `They see only the jobs they are put on: ${res?.scopedProjectCount ?? 0} right now.`
+            : undefined,
+      });
       refreshTeam();
     } catch (e: any) {
-      toast.error(e?.message ?? "Could not change the role");
+      toast.error(e?.message ?? "Could not change the position");
     } finally {
       setBusyId(null);
     }
@@ -472,7 +467,7 @@ export function TeamsLibraryContent() {
           </button>
         )}
         <button onClick={() => setTab("permissions")} className={tabClass(tab === "permissions")}>
-          Roles &amp; Permissions
+          Positions
         </button>
         <button onClick={() => setTab("account")} className={tabClass(tab === "account")}>
           Account
@@ -492,7 +487,7 @@ export function TeamsLibraryContent() {
                   Job title
                 </span>
                 <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
-                  Role
+                  Position
                 </span>
                 <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
                   Assigned jobs
@@ -511,11 +506,18 @@ export function TeamsLibraryContent() {
                 const isMe = m.user_id === user?.id;
                 // Same rule the server enforces, so no control is offered that
                 // the RPC would refuse. The owner row is never editable.
-                const editable = !isMe && canManageMember(myRole, m.role);
-                const current = normaliseRole(m.role);
-                const options = roleOptions.includes(current as any)
-                  ? roleOptions
-                  : [current, ...roleOptions];
+                const editable = !isMe && canManageMember(me, m);
+                const current: PositionOption = {
+                  role: m.role,
+                  positionId: m.position?.id ?? null,
+                  label: positionLabel(m),
+                  description: "",
+                };
+                const currentKey = positionKey(current);
+                const listed = options.some((o) => positionKey(o) === currentKey);
+                const choices = listed ? options : [current, ...options];
+                // The server lets only owners and admins remove somebody.
+                const removable = editable && can(me, "manage_users");
                 return (
                   <div
                     key={m.user_id}
@@ -541,37 +543,57 @@ export function TeamsLibraryContent() {
                         <JobTitleInput
                           name={displayName(m)}
                           saved={m.profile?.job_title ?? ""}
+                          fallback={positionJobTitle(m)}
                           onSave={(title) => changeJobTitle(m, title)}
                         />
                       ) : (
-                        <span className="block truncate">{m.profile?.job_title || "\u2014"}</span>
+                        <span className="block truncate">
+                          {m.profile?.job_title || positionJobTitle(m) || "\u2014"}
+                        </span>
                       )}
                     </div>
                     <div className="text-[12.5px] text-muted-foreground">
                       {editable ? (
                         <select
-                          aria-label={`Role for ${displayName(m)}`}
-                          value={current}
+                          aria-label={`Position for ${displayName(m)}`}
+                          value={currentKey}
                           disabled={busyId === m.id}
-                          onChange={(e) => void changeRole(m, e.target.value)}
+                          onChange={(e) => {
+                            const next = choices.find((o) => positionKey(o) === e.target.value);
+                            if (next) void changePosition(m, next);
+                          }}
                           className="w-full cursor-pointer rounded-md border border-border bg-card px-2 py-1.5 text-[12.5px] text-foreground outline-none focus:border-primary disabled:opacity-60"
                         >
-                          {options.map((r) => (
-                            <option key={r} value={r} disabled={!roleOptions.includes(r as any)}>
-                              {roleLabelForTier(r, plan)}
+                          {choices.map((o) => (
+                            <option
+                              key={positionKey(o)}
+                              value={positionKey(o)}
+                              disabled={!listed && o === current}
+                            >
+                              {o.label}
                             </option>
                           ))}
                         </select>
                       ) : (
-                        roleLabelForTier(m.role, plan)
+                        positionLabel(m)
                       )}
                     </div>
                     <div className="font-mono text-[12.5px] text-foreground">
-                      {activeProjects(m)}
+                      {editable && canChooseJobs && m.role === "restricted" ? (
+                        <button
+                          type="button"
+                          onClick={() => setJobsFor({ id: m.id, name: displayName(m) })}
+                          className="cursor-pointer font-sans font-semibold text-primary hover:underline"
+                        >
+                          {activeProjects(m)} · Choose jobs
+                        </button>
+                      ) : (
+                        activeProjects(m)
+                      )}
                     </div>
                     <div className="text-xs text-faint">{lastActive(m)}</div>
                     <div className="text-right">
-                      {editable && (
+                      {removable && (
                         <button
                           type="button"
                           disabled={busyId === m.id}
@@ -588,7 +610,7 @@ export function TeamsLibraryContent() {
             </div>
           </div>
 
-          {canManageSubs && invites.length > 0 && (
+          {canManagePeople && invites.length > 0 && (
             <div>
               <SectionLabel>Pending invites</SectionLabel>
               <div className="mt-2.5 overflow-x-auto rounded-xl border border-border bg-card">
@@ -605,7 +627,7 @@ export function TeamsLibraryContent() {
                           {inv.email}
                         </div>
                         <div className="text-[12.5px] text-muted-foreground">
-                          {roleLabelForTier(inv.role, plan)}
+                          {positionLabel(inv)}
                         </div>
                         <div className="text-xs text-faint">
                           {expired
@@ -650,52 +672,7 @@ export function TeamsLibraryContent() {
           </div>
         ))}
 
-      {/* Roles & Permissions */}
-      {tab === "permissions" && (
-        <div>
-          <p className="mb-3.5 max-w-[640px] text-[12.5px] text-muted-foreground">
-            What each role can do. Standard crew only see projects they&rsquo;re assigned to; Owner
-            and Manager see everything.
-          </p>
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <div className="grid grid-cols-[2.2fr_1fr_1fr_1fr] items-center gap-4 border-b border-border bg-muted px-[18px] py-3">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
-                Capability
-              </span>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
-                Owner
-              </span>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
-                Manager
-              </span>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-faint">
-                Standard
-              </span>
-            </div>
-            {PERMISSION_ROWS.map(([capability, owner, manager, standard]) => (
-              <div
-                key={capability}
-                className="grid grid-cols-[2.2fr_1fr_1fr_1fr] items-center border-b border-border px-[18px] py-3.5 text-[13px] last:border-b-0"
-              >
-                <span className="text-foreground">{capability}</span>
-                <span className={owner === "\u2014" ? "text-faint" : "text-primary"}>{owner}</span>
-                <span className={manager === "\u2014" ? "text-faint" : "text-foreground"}>
-                  {manager}
-                </span>
-                <span
-                  className={
-                    standard === "Assigned only" || standard === "\u2014"
-                      ? "text-faint"
-                      : "text-foreground"
-                  }
-                >
-                  {standard}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {tab === "permissions" && <PositionsPanel team={teamData} onChanged={refreshTeam} />}
 
       {/* Account */}
       {tab === "account" && (
@@ -719,8 +696,10 @@ export function TeamsLibraryContent() {
             <div className={fieldBoxClass()}>{profile?.full_name ?? "Unnamed"}</div>
             <div className="mb-1.5 text-[11.5px] text-faint">Email</div>
             <div className={fieldBoxClass()}>{profile?.email ?? "\u2014"}</div>
-            <div className="mb-1.5 text-[11.5px] text-faint">Role</div>
-            <div className={fieldBoxClass()}>{roleLabelForTier(myRole, plan)}</div>
+            <div className="mb-1.5 text-[11.5px] text-faint">Position</div>
+            <div className={fieldBoxClass()}>
+              {positionLabel({ role: teamData?.myRole, position: teamData?.myPosition })}
+            </div>
             {/* This used to be a switch that saved nothing. Email preferences
                 live in Settings, so point there instead. */}
             <Link
@@ -737,9 +716,15 @@ export function TeamsLibraryContent() {
       <InviteDialog
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
-        plan={plan}
-        roleOptions={roleOptions}
+        options={options}
         onSend={sendInvite}
+      />
+      <AssignJobsDialog
+        member={jobsFor}
+        onClose={() => {
+          setJobsFor(null);
+          void loadAssignedCounts();
+        }}
       />
     </div>
   );

@@ -373,6 +373,7 @@ export type WalkthroughDetail = {
   video_mime_type: string | null;
   share_token: string | null;
   created_at: string;
+  created_by?: string | null;
   shots: WalkthroughShot[];
 };
 
@@ -388,7 +389,7 @@ export async function getWalkthroughDetail(
   const { data: walkthrough, error } = await supabase
     .from("walkthroughs")
     .select(
-      "id, project_id, title, status, duration_seconds, transcript, summary_markdown, video_path, video_mime_type, share_token, created_at",
+      "id, project_id, title, status, duration_seconds, transcript, summary_markdown, video_path, video_mime_type, share_token, created_at, created_by",
     )
     .eq("id", walkthroughId)
     .maybeSingle();

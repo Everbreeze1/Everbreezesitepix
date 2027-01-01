@@ -22,6 +22,7 @@ import { createProject, geocodeAddress } from "@/api/projects";
 import type { Coord } from "@/api/map-view";
 import { SiteLocationMap } from "@/components/SiteLocationMap";
 import { VoiceInputProvider } from "@/components/VoiceInput";
+import { useMyPermissions } from "@/lib/use-access";
 import { radius, spacing, useTheme } from "@/theme";
 import {
   Check,
@@ -95,6 +96,18 @@ type LocationPhase =
   | "unavailable";
 
 export default function NewProjectScreen() {
+  const { can } = useMyPermissions();
+  if (can("create_projects")) return <NewProjectForm />;
+  return (
+    <EmptyState
+      icon={TriangleAlert}
+      title="Your position does not create jobs"
+      body="Ask an owner or manager to create it and put you on it."
+    />
+  );
+}
+
+function NewProjectForm() {
   const theme = useTheme();
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();

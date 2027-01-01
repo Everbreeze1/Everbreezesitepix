@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { chatEndpoint } from "../../lib/ai-provider";
 import { inlineRecordingAsBase64 } from "../../lib/inline-recording";
+import { accessAllows, loadMemberAccess } from "../../lib/member-access";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import type { AuthedContext } from "../../lib/user-context";
 import { summarizePhotosReportService, transcribeAudioTimed } from "../ai/service";
@@ -1534,7 +1535,7 @@ export async function listProjectWalkthroughsService(
   const { data: wt, error: wtErr } = await supabaseAdmin
     .from("walkthroughs" as any)
     .select(
-      "id, title, created_at, duration_seconds, status, source, summary_markdown, share_token, video_path, video_mime_type",
+      "id, title, created_at, created_by, duration_seconds, status, source, summary_markdown, share_token, video_path, video_mime_type",
     )
     .eq("project_id", data.projectId)
     .order("created_at", { ascending: false })
@@ -2702,10 +2703,14 @@ ${
     }
 
     // Auto-issue a share token on first successful report so the public link
-    // works immediately. Toggle still controls visibility client-side via the
+    // works immediately, if whoever recorded it may share links. Toggle still controls visibility client-side via the
     // share switch; the token is rotated when the user disables it.
     const existingToken = (walk as any).share_token ?? null;
-    const ensuredToken = existingToken ?? crypto.randomUUID();
+    const mayShareLinks = accessAllows(
+      await loadMemberAccess(supabaseAdmin, (walk as any).created_by),
+      "share_links",
+    );
+    const ensuredToken = existingToken ?? (mayShareLinks ? crypto.randomUUID() : null);
 
     await supabaseAdmin
       .from("walkthroughs" as any)

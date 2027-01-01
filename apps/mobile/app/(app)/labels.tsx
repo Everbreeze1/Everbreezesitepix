@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import { Stack } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { can } from "@everlumen/shared/team-permissions";
+import { iCan } from "@everlumen/shared/team-permissions";
 import { createLabel, deleteLabel, listLabels, updateLabel, type LabelRow } from "@/api/labels";
 import {
   cleanLabelName,
@@ -66,7 +66,7 @@ export default function LabelsScreen() {
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
 
   const labels = useMemo(() => labelsQuery.data ?? [], [labelsQuery.data]);
-  const canManage = can(teamQuery.data?.myRole, "manage_templates");
+  const canManage = iCan(teamQuery.data, "manage_templates");
 
   const run = useMutation({
     mutationFn: async (work: () => Promise<unknown>) => work(),

@@ -43,6 +43,7 @@ import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/everlumen/client";
 import { chunkIds, mutateByIds } from "@/lib/chunked-ids";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { ensureGlobalTag } from "@/hooks/use-tag-colors";
 import { useConfirm } from "@/hooks/use-confirm";
 import { clampPhotosPerPage, useProfile } from "@/hooks/use-profile";
@@ -68,6 +69,8 @@ export interface BulkPhoto {
   created_at: string;
   hidden?: boolean;
   tags?: string[];
+  /** Who took it, which decides who may move it to Trash. */
+  uploaded_by?: string | null;
 }
 
 interface Props {
@@ -241,6 +244,8 @@ export function PhotoBulkActionBar(props: Props) {
 
   const [tagOpen, setTagOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const { can, canTrash } = useMyPermissions();
+  const mayTrash = selectedIds.every((id) => canTrash(photosById.get(id)?.uploaded_by));
   const [moveOpen, setMoveOpen] = useState(false);
   const [newReportOpen, setNewReportOpen] = useState(false);
   const [addToReportOpen, setAddToReportOpen] = useState(false);
@@ -466,7 +471,9 @@ export function PhotoBulkActionBar(props: Props) {
                 that never settles - no window, no rejection, nothing for the
                 `finally` to clear the busy flag on. A dialog cannot hang.
               */}
-            <ActionBtn label="Share" icon={Share2} onClick={() => setShareOpen(true)} />
+            {can("share_links") && (
+              <ActionBtn label="Share" icon={Share2} onClick={() => setShareOpen(true)} />
+            )}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild disabled={!projectId}>
@@ -562,13 +569,15 @@ export function PhotoBulkActionBar(props: Props) {
               busy={busy === "hide"}
             />
             <ActionBtn label="Move" icon={MoveRight} onClick={() => setMoveOpen(true)} />
-            <ActionBtn
-              label="Trash"
-              icon={Trash2}
-              onClick={doTrash}
-              busy={busy === "trash"}
-              danger
-            />
+            {mayTrash && (
+              <ActionBtn
+                label="Trash"
+                icon={Trash2}
+                onClick={doTrash}
+                busy={busy === "trash"}
+                danger
+              />
+            )}
           </div>
 
           <div className="mx-1 hidden h-8 w-px bg-border sm:block" />

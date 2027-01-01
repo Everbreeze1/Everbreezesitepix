@@ -242,6 +242,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
   const [members, setMembers] = useState<TeamMemberLite[]>([]);
   /** For `taskEditRights`: null is a solo account, undefined is not known yet. */
   const [taskRole, setTaskRole] = useState<string | null | undefined>(undefined);
+  const [taskPermissions, setTaskPermissions] = useState<string[] | null>(null);
   /** Inline quick-add: most punch-list items are just a sentence. */
   const [quickTitle, setQuickTitle] = useState("");
   const [quickAdding, setQuickAdding] = useState(false);
@@ -382,6 +383,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
       }));
       setMembers(list);
       setTaskRole(res?.myRole ?? null);
+      setTaskPermissions((res as any)?.myPermissions ?? null);
     } catch {
       setMembers([]);
     }
@@ -502,7 +504,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
     isManager: isManagerRole(user ? (memberById.get(user.id)?.role ?? null) : null),
   };
   /* Who may hand work out, and who may edit what. Team members keep to their own. */
-  const taskViewer = { userId: user?.id ?? null, role: taskRole };
+  const taskViewer = { userId: user?.id ?? null, role: taskRole, permissions: taskPermissions };
   const canAssign = taskEditRights(taskViewer, null).canAssign;
   const notePeople = pickableAssignees(
     members,
@@ -1925,6 +1927,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
              values on screen and has to be asked again as they are edited. */
           isManager={viewer.isManager}
           taskRole={taskRole}
+          taskPermissions={taskPermissions}
           /* Only an existing task has a breakdown: a task being created has no
              row for its photos to hang off yet, and the photos it is about to
              carry are all outstanding by definition. */
@@ -1987,6 +1990,7 @@ function TaskDialog({
   seedPhotoIds,
   isManager,
   taskRole,
+  taskPermissions,
   items,
   photoItemsReady,
   pendingPhotos,
@@ -2003,6 +2007,7 @@ function TaskDialog({
   seedPhotoIds: string[];
   isManager: boolean;
   taskRole: string | null | undefined;
+  taskPermissions: string[] | null;
   items: Map<string, TaskPhotoItem> | null;
   photoItemsReady: boolean;
   pendingPhotos: Set<string>;
@@ -2080,7 +2085,7 @@ function TaskDialog({
   }, [members, assigneeUserId, task?.assignee_email]);
 
   /* What this person may change here. The database holds the same rule. */
-  const taskViewer = { userId, role: taskRole };
+  const taskViewer = { userId, role: taskRole, permissions: taskPermissions };
   const edit = taskEditRights(taskViewer, task);
   const assigneeChoices = pickableAssignees(
     assigneeOptions,

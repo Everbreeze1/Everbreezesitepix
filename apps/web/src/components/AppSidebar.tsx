@@ -36,7 +36,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useProfile } from "@/hooks/use-profile";
 import { useQuery } from "@tanstack/react-query";
-import { can, readPortfolioAccess } from "@everlumen/shared/team-permissions";
+import { iCan, readPortfolioAccess } from "@everlumen/shared/team-permissions";
 import { getMyTeam } from "@/lib/teams.functions";
 import { checkIsPlatformAdmin } from "@/lib/admin.functions";
 
@@ -144,8 +144,8 @@ export function AppSidebar() {
   // apply a template from inside a job, so the library has nothing for them.
   const plan: string = (teamData?.plan as string | undefined) ?? "starter";
   const showTemplates =
-    (plan === "pro" || plan === "team") &&
-    (!teamData?.myRole || can(teamData.myRole, "manage_templates"));
+    teamData?.canEditTemplates === true ||
+    ((plan === "pro" || plan === "team") && iCan(teamData, "manage_templates"));
   /*
    * Team is the top self-serve plan, so "Upgrade" has nothing to offer past it.
    * Internal / complimentary teams count as Team, as in useSubscription().

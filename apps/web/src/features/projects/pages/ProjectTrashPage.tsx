@@ -27,6 +27,7 @@ interface TrashedProject {
 export function ProjectTrashPage() {
   const confirm = useConfirm();
   const [items, setItems] = useState<TrashedProject[]>([]);
+  const [canPurge, setCanPurge] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -39,6 +40,7 @@ export function ProjectTrashPage() {
     try {
       const res = await listFn({});
       setItems(res.projects);
+      setCanPurge(res.can_purge ?? true);
     } catch (e: any) {
       toast.error(e?.message ?? "Failed to load trash");
     } finally {
@@ -172,15 +174,17 @@ export function ProjectTrashPage() {
                   <RefreshCw className="mr-1.5 h-4 w-4" />
                   Restore
                 </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={busyId === p.id}
-                  onClick={() => void doPurge(p)}
-                >
-                  <Trash2 className="mr-1.5 h-4 w-4" />
-                  Delete forever
-                </Button>
+                {canPurge && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={busyId === p.id}
+                    onClick={() => void doPurge(p)}
+                  >
+                    <Trash2 className="mr-1.5 h-4 w-4" />
+                    Delete forever
+                  </Button>
+                )}
               </div>
             </Card>
           ))}

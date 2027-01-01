@@ -90,7 +90,7 @@ export default function ReportTemplateScreen() {
     queryFn: listReportTemplates,
   });
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
-  const canManage = canManageLibrary(teamQuery.data?.myRole, teamQuery.isSuccess);
+  const canManage = canManageLibrary(teamQuery.data, teamQuery.isSuccess);
   const teamId = teamQuery.data?.team?.id ?? null;
   const row = useMemo(() => listQuery.data?.find((r) => r.id === id) ?? null, [listQuery.data, id]);
 

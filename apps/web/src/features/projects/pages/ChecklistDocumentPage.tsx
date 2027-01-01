@@ -54,6 +54,7 @@ import { PrintDocument } from "@/components/PrintDocument";
 import { SaveStatus } from "@/components/builder/builder-ui";
 import { useAutosave } from "@/components/builder/use-autosave";
 import { supabase } from "@/integrations/everlumen/client";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useConfirm } from "@/hooks/use-confirm";
 import { usePrompt } from "@/hooks/use-prompt";
@@ -160,6 +161,7 @@ export function ChecklistDocumentPage() {
   const [attachForId, setAttachForId] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const mayShare = useMyPermissions().can("share_links");
   const [completing, setCompleting] = useState(false);
   /** When this browser last wrote, so realtime can defer to in-progress typing. */
   const lastLocalEdit = useRef(0);
@@ -1064,14 +1066,16 @@ export function ChecklistDocumentPage() {
               <Printer className="mr-1.5 h-3.5 w-3.5" />
               Print
             </Button>
-            <Button
-              size="sm"
-              variant={checklist.revoked_at ? "outline" : "default"}
-              onClick={() => setShareOpen(true)}
-            >
-              <Share2 className="mr-1.5 h-3.5 w-3.5" />
-              {checklist.revoked_at ? "Share" : "Shared"}
-            </Button>
+            {mayShare && (
+              <Button
+                size="sm"
+                variant={checklist.revoked_at ? "outline" : "default"}
+                onClick={() => setShareOpen(true)}
+              >
+                <Share2 className="mr-1.5 h-3.5 w-3.5" />
+                {checklist.revoked_at ? "Share" : "Shared"}
+              </Button>
+            )}
             {/* The menu no longer belongs to the author alone. Reopening is the
                 assignor's half of the completion loop - they are told the work
                 is done, and being told is only useful if they can send it back -

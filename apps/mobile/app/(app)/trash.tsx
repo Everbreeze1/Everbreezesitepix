@@ -16,6 +16,7 @@ import {
   timeLeftLabel,
   trashSummary,
 } from "@/api/trash-view";
+import { useMyPermissions } from "@/lib/use-access";
 import { spacing } from "@/theme";
 import { RotateCcw, Trash2, TriangleAlert } from "@/ui/icons";
 import {
@@ -49,6 +50,7 @@ import {
  */
 export default function TrashScreen() {
   const queryClient = useQueryClient();
+  const { can } = useMyPermissions();
   const [failure, setFailure] = useState<string | null>(null);
 
   const query = useQuery({ queryKey: ["trashed-projects"], queryFn: listTrashedProjects });
@@ -189,14 +191,16 @@ export default function TrashScreen() {
                     disabled={busy}
                     onPress={() => restore.mutate(project.id)}
                   />
-                  <Button
-                    label="Delete for good"
-                    variant="destructive"
-                    size="sm"
-                    style={{ flex: 1 }}
-                    disabled={busy}
-                    onPress={() => confirmPurge(project)}
-                  />
+                  {can("destructive_actions") ? (
+                    <Button
+                      label="Delete for good"
+                      variant="destructive"
+                      size="sm"
+                      style={{ flex: 1 }}
+                      disabled={busy}
+                      onPress={() => confirmPurge(project)}
+                    />
+                  ) : null}
                 </View>
               </Card>
             ))}

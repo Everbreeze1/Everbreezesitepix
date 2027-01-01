@@ -45,6 +45,7 @@ import { HIT_TARGET, spacing, useLayout, useTheme } from "@/theme";
 import { EmptyState, ErrorState, IconButton, PageHeader, SearchField, SkeletonList } from "@/ui";
 import { useTabBack } from "@/lib/navigation";
 import { useRefreshProjectsOnFocus } from "@/lib/use-refresh-projects";
+import { useMyPermissions } from "@/lib/use-access";
 
 /*
  * "archived" is not a status, it is the `archived` flag. It sits in the same
@@ -57,6 +58,7 @@ type StatusFilter = "all" | "active" | "on_hold" | "completed" | "archived";
 const FAILED = { urls: [], count: null, latestAt: null, stageId: null };
 
 export default function ProjectsScreen() {
+  const { can } = useMyPermissions();
   const tabBack = useTabBack();
   const theme = useTheme();
   const [search, setSearch] = useState("");
@@ -392,12 +394,20 @@ export default function ProjectsScreen() {
               <EmptyState
                 icon={FolderPlus}
                 title="No projects yet"
-                body="A project is where photos, checklists and walkthroughs get filed. Start one from the site you are standing on."
-                action={{
-                  label: "New project",
-                  icon: Plus,
-                  onPress: () => router.push("/project-new"),
-                }}
+                body={
+                  can("create_projects")
+                    ? "A project is where photos, checklists and walkthroughs get filed. Start one from the site you are standing on."
+                    : "Jobs show up here once an owner or manager puts you on one."
+                }
+                action={
+                  can("create_projects")
+                    ? {
+                        label: "New project",
+                        icon: Plus,
+                        onPress: () => router.push("/project-new"),
+                      }
+                    : undefined
+                }
               />
             )
           }
@@ -426,7 +436,7 @@ export default function ProjectsScreen() {
         and two controls for one intent is one too many. A filter that matches
         nothing still shows it, since "Nothing matches" offers only a reset.
       */}
-      {isLoading || error || all.length === 0 ? null : (
+      {!can("create_projects") || isLoading || error || all.length === 0 ? null : (
         <ActionRail
           actions={[
             {

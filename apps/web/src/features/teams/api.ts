@@ -10,6 +10,8 @@ export {
   removeMember,
   updateMemberRole,
   updateMemberJobTitle,
+  savePosition,
+  deletePosition,
   setMemberProjects,
   getMemberProjects,
   getProjectAssignees,

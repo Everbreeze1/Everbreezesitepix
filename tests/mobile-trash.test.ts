@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   contentsLabel,
-  deleteRefusal,
   deleteWarning,
   isUrgent,
   purgeWarning,
@@ -153,20 +152,6 @@ describe("deleteWarning", () => {
   });
 });
 
-describe("deleteRefusal", () => {
-  it("explains why a teammate cannot delete a job", () => {
-    /*
-     * Load-bearing rather than decorative. The server enforces ownership as
-     * `eq("owner_id", userId)` on an UPDATE, and an update matching nothing is
-     * not an error in PostgREST - the op answers `{ ok: true }` either way. A
-     * client that offered the button anyway would report a deletion that never
-     * happened.
-     */
-    expect(deleteRefusal(true)).toBeNull();
-    expect(deleteRefusal(false)).toContain("created this job");
-  });
-});
-
 describe("the phone and the server agree", () => {
   const service = () =>
     readFileSync(join(process.cwd(), "apps/api/src/domains/trash/service.ts"), "utf8");
@@ -186,15 +171,12 @@ describe("the phone and the server agree", () => {
     }
   });
 
-  it("relies on the list being scoped to the caller", () => {
-    /*
-     * What makes Restore and Delete-for-good safe to offer on every row without
-     * an ownership check: the list itself only ever contains projects this
-     * account owns, so neither can silently match zero rows.
-     */
+  it("lists the jobs this person may put back, and only offers a purge they may do", () => {
     const s = service();
     const at = s.indexOf("listTrashedProjectsService");
-    expect(s.slice(at, at + 600)).toContain('.eq("owner_id", ctx.userId)');
+    expect(s.slice(at, at + 600)).toContain('.in("owner_id", await trashOwnerIds(ctx.userId))');
+    const screen = readFileSync(join(process.cwd(), "apps/mobile/app/(app)/trash.tsx"), "utf8");
+    expect(screen).toContain('can("destructive_actions") ?');
   });
 
   it("does not add a second route for trashing a live project", () => {

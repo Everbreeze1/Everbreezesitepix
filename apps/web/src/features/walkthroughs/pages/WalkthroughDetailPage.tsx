@@ -31,6 +31,7 @@ import {
 import { supabase } from "@/integrations/everlumen/client";
 import { everlumenApi } from "@/lib/everlumen-api";
 import { devLog } from "@/lib/dev-log";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useConfirm } from "@/hooks/use-confirm";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -53,6 +54,7 @@ import { WalkthroughVideo } from "@/features/walkthroughs/components/Walkthrough
 interface Walkthrough {
   id: string;
   project_id: string;
+  created_by: string | null;
   title: string;
   status: string;
   /** 'recorded' | 'summary' - see 20260814000000_walkthrough_source.sql. */
@@ -103,6 +105,7 @@ export function WalkthroughDetailPage() {
   const [makingSummary, setMakingSummary] = useState(false);
   const regenerate = generateWalkthroughReport;
   const setShare = setWalkthroughShare;
+  const { can, canTrash } = useMyPermissions();
   const updateWalkVideo = updateWalkthroughVideoPath;
 
   const load = async () => {
@@ -110,7 +113,7 @@ export function WalkthroughDetailPage() {
     const { data: w } = await supabase
       .from("walkthroughs" as any)
       .select(
-        "id, project_id, title, status, source, started_at, duration_seconds, transcript, summary_markdown, share_token, video_path, video_mime_type",
+        "id, project_id, created_by, title, status, source, started_at, duration_seconds, transcript, summary_markdown, share_token, video_path, video_mime_type",
       )
       .eq("id", walkthroughId)
       .maybeSingle();
@@ -580,7 +583,11 @@ export function WalkthroughDetailPage() {
               </>
             ) : (
               <>
-                <Button size="sm" onClick={onShare} disabled={!walk.summary_markdown}>
+                <Button
+                  size="sm"
+                  onClick={onShare}
+                  disabled={!walk.summary_markdown || !can("share_links")}
+                >
                   {copied ? (
                     <Check className="mr-1.5 h-3.5 w-3.5" />
                   ) : (
@@ -608,14 +615,18 @@ export function WalkthroughDetailPage() {
                       <Save className="mr-2 h-3.5 w-3.5" />
                       Edit
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onSelect={() => void onDelete()}
-                      className="text-destructive focus:text-destructive"
-                    >
-                      <Trash2 className="mr-2 h-3.5 w-3.5" />
-                      Delete
-                    </DropdownMenuItem>
+                    {canTrash(walk.created_by) && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onSelect={() => void onDelete()}
+                          className="text-destructive focus:text-destructive"
+                        >
+                          <Trash2 className="mr-2 h-3.5 w-3.5" />
+                          Delete
+                        </DropdownMenuItem>
+                      </>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </>

@@ -56,6 +56,7 @@ import {
   SkeletonList,
   Text,
 } from "@/ui";
+import { useMyPermissions } from "@/lib/use-access";
 
 /**
  * Home: where every job stands, and what needs you today.
@@ -135,6 +136,7 @@ function initialsOf(name: string | null, email: string | null | undefined): stri
 }
 
 export default function HomeScreen() {
+  const { can } = useMyPermissions();
   const theme = useTheme();
   const openCamera = useQuickCapture();
   const rail = useRightRail();
@@ -573,13 +575,15 @@ export default function HomeScreen() {
         */}
         {rail ? null : (
           <View style={{ flexDirection: "row", gap: spacing.md, paddingHorizontal: spacing.lg }}>
-            <HeroAction
-              icon={Plus}
-              text="New project"
-              fill={theme.colors.foreground}
-              ink={theme.colors.background}
-              onPress={() => router.push("/project-new")}
-            />
+            {can("create_projects") ? (
+              <HeroAction
+                icon={Plus}
+                text="New project"
+                fill={theme.colors.foreground}
+                ink={theme.colors.background}
+                onPress={() => router.push("/project-new")}
+              />
+            ) : null}
             <HeroAction
               icon={Camera}
               text="Capture photo"
@@ -694,12 +698,16 @@ export default function HomeScreen() {
       <ActionRail
         railOnly
         actions={[
-          {
-            key: "new-project",
-            icon: Plus,
-            label: "New project",
-            onPress: () => router.push("/project-new"),
-          },
+          ...(can("create_projects")
+            ? [
+                {
+                  key: "new-project",
+                  icon: Plus,
+                  label: "New project",
+                  onPress: () => router.push("/project-new"),
+                },
+              ]
+            : []),
           {
             key: "capture",
             icon: Camera,

@@ -112,6 +112,8 @@ export {
   removeMemberService,
   updateMemberRoleService,
   updateMemberJobTitleService,
+  savePositionService,
+  deletePositionService,
   setMemberProjectsService,
   getMemberProjectsService,
   getProjectAssigneesService,

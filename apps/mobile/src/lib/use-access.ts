@@ -1,5 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { canSetOwnJobTitle, type TaskViewer } from "@everlumen/shared/team-permissions";
+import {
+  canSetOwnJobTitle,
+  canTrash,
+  iCan,
+  type Capability,
+  type TaskViewer,
+} from "@everlumen/shared/team-permissions";
 import { getAdminAccess } from "@/api/admin";
 import { getMyTeam } from "@/api/team";
 import { canAuthorRecords, isManagerRole } from "@/api/record-edit-rules";
@@ -118,5 +124,32 @@ export function useTaskViewer(enabled = true): TaskViewer {
     enabled: enabled && Boolean(user?.id),
     staleTime: 30_000,
   });
-  return { userId: user?.id, role: query.data ? query.data.myRole : undefined };
+  return {
+    userId: user?.id,
+    role: query.data ? query.data.myRole : undefined,
+    permissions: query.data?.myPermissions,
+  };
+}
+
+/**
+ * What the signed-in person's position lets them do, for deciding which buttons
+ * to draw. Shares the `my-team` cache.
+ *
+ * With no answer (offline on a fresh install, or a failed read) the buttons are
+ * drawn: the server and the database refuse what is not allowed, and a crew in
+ * a basement must not lose a button they are entitled to.
+ */
+export function useMyPermissions() {
+  const { user } = useAuth();
+  const { data } = useQuery({
+    queryKey: ["my-team"],
+    queryFn: getMyTeam,
+    enabled: Boolean(user?.id),
+    staleTime: 30_000,
+  });
+  return {
+    can: (capability: Capability) => !data || iCan(data, capability),
+    /** Their own always; anybody else's when their position allows it. */
+    canTrash: (ownerId: string | null | undefined) => !data || canTrash(data, ownerId, user?.id),
+  };
 }

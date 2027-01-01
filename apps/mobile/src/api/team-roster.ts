@@ -1,7 +1,9 @@
 import { personName } from "@everlumen/shared";
 import {
+  can,
   canManageMember,
   normaliseRole,
+  type Actor,
   type BillingTier,
   type StoredTeamRole,
   type TeamRole,
@@ -35,6 +37,9 @@ export type TeamMember = {
   user_id: string;
   role: StoredTeamRole | string;
   created_at: string;
+  /** What they may do, and the custom position they hold. From the server. */
+  permissions?: string[] | null;
+  position?: { id: string; name: string } | null;
   profile: TeamProfile | null;
   /** Null when the server could not tell, which is not the same as false. */
   emailConfirmed: boolean | null;
@@ -44,6 +49,7 @@ export type TeamInvite = {
   id: string;
   email: string;
   role: string;
+  position?: { id: string; name: string } | null;
   token: string;
   expires_at: string;
   accepted_at: string | null;
@@ -141,16 +147,14 @@ export function seatSummary(used: number, limit: number): string {
  * explanation is the single most common way a plan gate reads as a bug. The
  * caller shows this text next to the control.
  */
-export function inviteBlockedReason(
-  myRole: StoredTeamRole | string | null,
-  used: number,
-  limit: number,
-): string | null {
-  const role = normaliseRole(myRole);
-  if (role !== "owner" && role !== "admin") {
-    return "Only an owner or admin can invite people.";
+export function inviteBlockedReason(me: Actor, used: number, limit: number): string | null {
+  if (!can(me, "manage_users") && !can(me, "manage_own_crew")) {
+    return "Only an owner or manager can invite people.";
   }
-  if (used >= limit) {
+  // Only the owner is sent the plan's real seat count. For anybody else the
+  // server decides, and says so if the team is full.
+  const role = typeof me === "object" && me !== null ? me.role : me;
+  if (normaliseRole(role) === "owner" && used >= limit) {
     return `Every seat on your plan is in use. Remove somebody, or add seats from the web app.`;
   }
   return null;
@@ -194,8 +198,8 @@ export function inviteEmailError(
 export type MemberAction = "change_role" | "remove" | "resend_confirmation";
 
 export function memberActions(
-  actorRole: StoredTeamRole | string | null,
-  member: Pick<TeamMember, "role" | "user_id" | "emailConfirmed">,
+  actor: Actor,
+  member: Pick<TeamMember, "role" | "user_id" | "emailConfirmed" | "permissions">,
   actorUserId: string | null,
 ): Set<MemberAction> {
   const actions = new Set<MemberAction>();
@@ -208,18 +212,21 @@ export function memberActions(
    */
   if (member.user_id === actorUserId) return actions;
 
-  if (canManageMember(actorRole ?? "standard", member.role)) {
+  if (canManageMember(actor, member)) {
     actions.add("change_role");
-    actions.add("remove");
   }
+  // Managers change technicians' positions; only owners and admins remove people
+  // or resend a confirmation, and the server refuses anybody else.
+  const runsTeam = can(actor, "manage_users");
+  if (actions.size > 0 && runsTeam) actions.add("remove");
 
   /*
-   * The resend is offered to anyone who can manage the member, and only when
+   * The resend is offered to an owner or admin, and only when
    * the server actually said the address is unconfirmed. `null` means it could
    * not tell, and offering a resend on a guess sends real mail to somebody who
    * did not need it.
    */
-  if (member.emailConfirmed === false && actions.size > 0) {
+  if (member.emailConfirmed === false && actions.size > 0 && runsTeam) {
     actions.add("resend_confirmation");
   }
 

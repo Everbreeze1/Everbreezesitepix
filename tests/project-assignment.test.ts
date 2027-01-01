@@ -34,14 +34,10 @@ describe("family: a job can be staffed from the project, not only from Team sett
 
   it("the server decides who may staff a job, and says so in its answer", () => {
     const src = read("apps/api/src/domains/teams/service.ts");
-    // Same capabilities the roster gates on, not a second hand-rolled rule.
-    expect(src).toMatch(/function mayAssignCrew\(/);
-    expect(src).toMatch(
-      /can\(role as string, "manage_users"\) \|\| can\(role as string, "manage_own_crew"\)/,
-    );
     // `canAssign` travels with the data so the button cannot appear on a write
-    // the server would refuse.
-    expect(src).toMatch(/canAssign: mayAssignCrew\(/);
+    // the server would refuse, and both ask the same question.
+    expect(src).toMatch(/canAssign: can\(caller, "assign_crew"\)/);
+    expect(src).toMatch(/if \(!can\(caller, "assign_crew"\)\)/);
   });
 
   it("ids from the browser are checked against the caller's own team", () => {

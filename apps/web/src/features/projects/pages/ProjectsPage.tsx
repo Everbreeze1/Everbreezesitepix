@@ -58,6 +58,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Checkbox } from "@/components/ui/checkbox";
 import { TagPillRow, TagPill } from "@/features/photos/components/TagPill";
 import { LabelChip } from "@/features/photos/components/LabelPicker";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useLabelCatalog, loadLabels, getCachedLabels } from "@/hooks/use-label-catalog";
 import {
   DropdownMenu,
@@ -324,6 +325,7 @@ export function ProjectsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { guard } = useSubscriptionGate();
+  const { can } = useMyPermissions();
   const routeSearch = useSearch({ strict: false }) as ProjectsIndexSearch;
   const [allProjects, setAllProjects] = useState<ProjectRow[]>([]);
   const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
@@ -1753,17 +1755,19 @@ export function ProjectsPage() {
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button
-                onClick={() =>
-                  guard(
-                    () => navigate({ to: "/projects/new" }),
-                    "Subscribe to create new projects.",
-                  )
-                }
-                className="font-sans h-10 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary/90"
-              >
-                <Plus className="h-4 w-4" /> New project
-              </Button>
+              {can("create_projects") && (
+                <Button
+                  onClick={() =>
+                    guard(
+                      () => navigate({ to: "/projects/new" }),
+                      "Subscribe to create new projects.",
+                    )
+                  }
+                  className="font-sans h-10 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary/90"
+                >
+                  <Plus className="h-4 w-4" /> New project
+                </Button>
+              )}
               {/* Trash is a rare recovery action; it stays behind the page's
                   primary action, restyled to the reference quiet button. */}
               <DropdownMenu>

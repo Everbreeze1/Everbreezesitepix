@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Camera, FileText, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReferencePill } from "@/components/ui/reference";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useProfile } from "@/hooks/use-profile";
 import { useSubscriptionGate } from "@/hooks/use-subscription-gate";
@@ -62,6 +63,7 @@ export function DashboardPage() {
   const { user } = useAuth();
   const { profile, loading: profileLoading } = useProfile();
   const { guard } = useSubscriptionGate();
+  const { can } = useMyPermissions();
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [activeCards, setActiveCards] = useState<ActiveProjectCard[]>([]);
   const [newRecordsCount, setNewRecordsCount] = useState(0);
@@ -405,7 +407,7 @@ export function DashboardPage() {
           <div className="flex items-center gap-4">
             <Bell className="h-[19px] w-[19px] shrink-0 text-muted-foreground" aria-hidden />
             <Button
-              disabled={loading}
+              disabled={loading || (projects.length === 0 && !can("create_projects"))}
               onClick={() =>
                 guard(
                   () =>

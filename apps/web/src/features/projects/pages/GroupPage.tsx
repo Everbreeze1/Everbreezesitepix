@@ -72,6 +72,7 @@ import {
   deleteProjectGroup,
 } from "@/lib/project-groups.functions";
 import { supabase } from "@/integrations/everlumen/client";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useConfirm } from "@/hooks/use-confirm";
 import { useTeamMembers } from "@/hooks/use-team-members";
@@ -118,7 +119,8 @@ export function GroupPage() {
   const { groupId } = useParams({ from: "/_app/groups/$groupId" });
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { isManager, members, taskRole } = useTeamMembers();
+  const { isManager, members, taskRole, taskPermissions } = useTeamMembers();
+  const { can } = useMyPermissions();
   const confirm = useConfirm();
   const fetchGroup = getProjectGroup;
   const updateGroup = updateProjectGroup;
@@ -463,11 +465,13 @@ export function GroupPage() {
                   <DropdownMenuItem onClick={() => setEditProjectsOpen(true)}>
                     <ListChecks className="mr-2 h-4 w-4" /> Edit Projects
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/projects/new">
-                      <FolderPlus className="mr-2 h-4 w-4" /> Add New Project
-                    </Link>
-                  </DropdownMenuItem>
+                  {can("create_projects") && (
+                    <DropdownMenuItem asChild>
+                      <Link to="/projects/new">
+                        <FolderPlus className="mr-2 h-4 w-4" /> Add New Project
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     className="text-destructive focus:text-destructive"
@@ -862,7 +866,7 @@ export function GroupPage() {
                                   : "open";
                             const isEditing = editingTaskId === t.id;
                             const canRename = taskEditRights(
-                              { userId: user?.id, role: taskRole },
+                              { userId: user?.id, role: taskRole, permissions: taskPermissions },
                               t,
                             ).canEdit;
                             const progress = taskPhotoProgress(

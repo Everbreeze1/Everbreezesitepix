@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { JOB_TITLE_MAX } from "@everlumen/shared/team-permissions";
+import {
+  JOB_TITLE_MAX,
+  POSITION_NAME_MAX,
+  POSITION_PERMISSIONS,
+} from "@everlumen/shared/team-permissions";
 import {
   COMPANY_GOAL_IDS,
   HEARD_FROM_IDS,
@@ -115,6 +119,8 @@ import {
   resendInviteConfirmationService,
   revokeInviteService,
   saveCompanyProfileService,
+  deletePositionService,
+  savePositionService,
   updateMemberRoleService,
   updateMemberJobTitleService,
   setMemberProjectsService,
@@ -760,6 +766,8 @@ export const rpcRegistry: Record<string, RpcEntry> = {
           role: z
             .enum(["admin", "manager", "standard", "restricted", "member"])
             .default("standard"),
+          // A position the company made up. It wins over `role`.
+          positionId: z.string().uuid().nullish(),
           origin: z.string().url().max(300).optional(),
         })
         .parse(d),
@@ -844,9 +852,26 @@ export const rpcRegistry: Record<string, RpcEntry> = {
           // Which of these a team may actually hold is a plan question, not a
           // parse one - `roleAllowedOnTier` decides that in the service.
           role: z.enum(["admin", "manager", "standard", "restricted", "member"]),
+          // A position the company made up. It wins over `role`.
+          positionId: z.string().uuid().nullish(),
         })
         .parse(d),
     updateMemberRoleService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  savePosition: authed(
+    (d) =>
+      z
+        .object({
+          id: z.string().uuid().optional(),
+          name: z.string().trim().min(1).max(POSITION_NAME_MAX),
+          permissions: z.array(z.enum(POSITION_PERMISSIONS)).max(POSITION_PERMISSIONS.length),
+        })
+        .parse(d),
+    savePositionService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  deletePosition: authed(
+    (d) => z.object({ id: z.string().uuid() }).parse(d),
+    deletePositionService as (ctx: ServiceContext, data: never) => Promise<unknown>,
   ),
   updateMemberJobTitle: authed(
     (d) =>

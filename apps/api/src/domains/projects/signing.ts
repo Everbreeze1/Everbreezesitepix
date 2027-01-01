@@ -9,6 +9,7 @@ import {
   signingFields,
   type SigningField,
 } from "@everlumen/shared";
+import { requireCapability } from "../../lib/member-access";
 import { isMissingTable } from "../../lib/postgrest";
 import { rateLimit } from "../../lib/rate-limit";
 import { getSupabaseAdmin } from "../../lib/supabase";
@@ -200,6 +201,14 @@ export async function getPageSigningService(
   };
 }
 
+/** Sending, reminding and calling off a contract are one permission. */
+const requireSender = (ctx: AuthedContext) =>
+  requireCapability(
+    ctx.userId,
+    "send_contracts",
+    "Only an owner or manager can send a contract for signature.",
+  );
+
 export const sendForSignatureInputSchema = z.object({
   pageId: z.string().uuid(),
   message: z.string().trim().max(1000).optional(),
@@ -220,6 +229,7 @@ export async function sendForSignatureService(
   ctx: AuthedContext,
   data: z.infer<typeof sendForSignatureInputSchema>,
 ) {
+  await requireSender(ctx);
   const page = await editablePage(ctx, data.pageId);
   const rl = rateLimit({
     key: `signing:${ctx.userId}`,
@@ -303,6 +313,7 @@ export async function cancelSigningService(
   ctx: AuthedContext,
   data: z.infer<typeof signingIdInputSchema>,
 ) {
+  await requireSender(ctx);
   const signing = await editableSigning(ctx, data.signingId);
   const { data: rows, error } = await db()
     .from("document_signings")
@@ -323,6 +334,7 @@ export async function remindSignerService(
   ctx: AuthedContext,
   data: z.infer<typeof remindSignerInputSchema>,
 ) {
+  await requireSender(ctx);
   const signing = await editableSigning(ctx, data.signingId);
   if (signing.status !== "out") throw fail("That request is already finished.", 409);
   const signers = await loadSigners(signing.id);

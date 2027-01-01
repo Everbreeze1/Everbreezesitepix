@@ -15,6 +15,8 @@ export type ProjectListItem = {
    */
   starred: boolean | null;
   archived: boolean | null;
+  /** Who created the job. Only read by the detail screen. */
+  owner_id?: string | null;
   client_name: string | null;
   location: string | null;
   street: string | null;
@@ -51,7 +53,7 @@ const PROJECT_FIELDS =
  * the two places the web project header shows them. Kept off the list select
  * so the five screens sharing `PROJECT_FIELDS` do not pay for them.
  */
-const PROJECT_DETAIL_FIELDS = `${PROJECT_FIELDS}, description, pipeline_stage_id`;
+const PROJECT_DETAIL_FIELDS = `${PROJECT_FIELDS}, description, pipeline_stage_id, owner_id`;
 
 export function formatAddress(
   project: Pick<ProjectListItem, "street" | "city" | "state" | "zip" | "location">,

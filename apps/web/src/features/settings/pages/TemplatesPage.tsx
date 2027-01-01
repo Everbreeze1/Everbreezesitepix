@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { SHOW_WORKFLOWS } from "@everlumen/shared";
-import { can } from "@everlumen/shared/team-permissions";
+import { iCan } from "@everlumen/shared/team-permissions";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   LayoutTemplate,
@@ -429,11 +429,9 @@ export function TemplatesPage() {
   });
 
   const { isPro, isTeam } = useSubscription();
-  const myRole: string | null = teamData?.myRole ?? null;
-  // `!myRole` is a solo user with no team at all - they own everything they
-  // can see, so there is nobody to gate against.
-  const canManage = !myRole || can(myRole, "manage_templates");
-  const gated = !isPro;
+  const canManage = iCan(teamData, "manage_templates");
+  // Only the owner can read the plan, so for a manager the server says it.
+  const gated = !isPro && !teamData?.canEditTemplates;
 
   /*
    * A link to ?tab=walkthroughs still validates (the key stays legal so old

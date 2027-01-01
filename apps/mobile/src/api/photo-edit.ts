@@ -51,6 +51,8 @@ export async function applyPhotoPatch(ids: string[], patch: PhotoPatch): Promise
 }
 
 export type TrashedPhoto = {
+  /** Missing from a server older than positions, which means yes. */
+  can_restore?: boolean;
   id: string;
   storage_path: string;
   image_url: string | null;

@@ -35,7 +35,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
   ROLE_LABEL,
   assignableRoles,
-  roleDescriptionForTier,
+  ROLE_DESCRIPTION,
   type BillingTier,
 } from "@everlumen/shared/team-permissions";
 import { useAdminRole } from "../hooks/use-admin-role";
@@ -308,15 +308,13 @@ export function CreateUserDialog({
                         size="sm"
                         variant={role === r ? "default" : "outline"}
                         onClick={() => setRole(r as CreatableTeamRole)}
-                        title={roleDescriptionForTier(r, tier!)}
+                        title={ROLE_DESCRIPTION[r]}
                       >
                         {ROLE_LABEL[r]}
                       </Button>
                     ))}
                   </div>
-                  <p className="mt-1.5 text-xs text-muted-foreground">
-                    {roleDescriptionForTier(role, tier!)}
-                  </p>
+                  <p className="mt-1.5 text-xs text-muted-foreground">{ROLE_DESCRIPTION[role]}</p>
 
                   {/*
                     Offered up front rather than after a refusal, because the

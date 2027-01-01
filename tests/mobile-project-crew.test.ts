@@ -239,7 +239,7 @@ describe("the phone and the server agree", () => {
      * the roster would eventually disagree, and the failure mode is a control
      * that looks live and is refused.
      */
-    expect(service()).toContain("canAssign: mayAssignCrew(");
+    expect(service()).toContain('canAssign: can(caller, "assign_crew")');
     const client = readFileSync(
       join(process.cwd(), "apps/mobile/src/api/project-assignees.ts"),
       "utf8",

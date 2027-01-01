@@ -36,6 +36,7 @@ import {
 import { applyPhasePatch, applyWorkflowItemPatch } from "@/api/workflows";
 import {
   isCompletionRefusal,
+  isPositionRefusal,
   isTaskRuleRefusal,
   PHOTO_IN_PROGRESS_UNAVAILABLE,
   type TaskStatus,
@@ -128,6 +129,7 @@ function classify(message: string): boolean {
   if (
     isCompletionRefusal(message) ||
     isTaskRuleRefusal(message) ||
+    isPositionRefusal(message) ||
     message === PHOTO_IN_PROGRESS_UNAVAILABLE
   ) {
     return true;

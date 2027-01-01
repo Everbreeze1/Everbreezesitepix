@@ -49,15 +49,12 @@ describe("needsProjectScope", () => {
 });
 
 describe("canScopeProjects", () => {
-  it("takes the narrow permission the server actually gates on", () => {
-    /*
-     * The service checks `manage_users` and nothing else. The team screen's own
-     * `canManageUsers` is broader - it also allows `manage_own_crew` - so
-     * reusing that would put this control in front of somebody whose save is
-     * refused with a 403.
-     */
-    expect(canScopeProjects({ manageUsers: true })).toBe(true);
-    expect(canScopeProjects({ manageUsers: false })).toBe(false);
+  it("needs all three things the server asks for", () => {
+    const yes = { assignsCrew: true, seesAllJobs: true, managesThem: true };
+    expect(canScopeProjects(yes)).toBe(true);
+    for (const missing of Object.keys(yes)) {
+      expect(canScopeProjects({ ...yes, [missing]: false }), missing).toBe(false);
+    }
   });
 });
 
@@ -182,17 +179,17 @@ describe("the phone and the server agree", () => {
     expect(block).not.toContain("min(1)");
   });
 
-  it("gates on manage_users, which is what the client mirrors", () => {
+  it("asks what the server asks", () => {
     const s = service();
-    const at = s.indexOf("export async function setMemberProjectsService");
-    expect(s.slice(at, at + 600)).toContain('can((caller as any).role, "manage_users")');
-
-    /*
-     * And the screen asks for that permission specifically rather than reusing
-     * its own broader `canManageUsers`, which also accepts `manage_own_crew`.
-     */
+    const save = s.indexOf("export async function setMemberProjectsService");
+    expect(s.slice(save, save + 300)).toContain("await loadJobChooser(ctx, data.memberId)");
+    const at = s.indexOf("async function loadJobChooser");
+    const rule = s.slice(at, at + 900);
     const screen = readFileSync(join(process.cwd(), "apps/mobile/app/(app)/team.tsx"), "utf8");
-    expect(screen).toContain('canScopeProjects({ manageUsers: can(myRole, "manage_users") })');
+    for (const capability of ["assign_crew", "view_all_projects"]) {
+      expect(rule).toContain(`can(found.caller, "${capability}")`);
+      expect(screen).toContain(`can(me, "${capability}")`);
+    }
   });
 
   it("is the same table the project crew uses", () => {

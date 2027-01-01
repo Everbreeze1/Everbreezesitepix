@@ -19,6 +19,8 @@ interface TrashedPhoto {
   tags: string[];
   deleted_at: string;
   days_left: number;
+  /** Missing from a server older than positions. */
+  can_restore?: boolean;
 }
 
 interface Props {
@@ -28,6 +30,7 @@ interface Props {
 
 export function ProjectTrash({ projectId, onChanged }: Props) {
   const [items, setItems] = useState<TrashedPhoto[]>([]);
+  const [canPurge, setCanPurge] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -42,6 +45,8 @@ export function ProjectTrash({ projectId, onChanged }: Props) {
     try {
       const res = await listFn({ data: { projectId } });
       setItems(res.photos);
+      // A server from before positions sends neither flag, and refused nobody.
+      setCanPurge(res.can_purge ?? true);
     } catch (e: any) {
       toast.error(e?.message ?? "Failed to load trash");
     } finally {
@@ -61,6 +66,7 @@ export function ProjectTrash({ projectId, onChanged }: Props) {
       return n;
     });
 
+  const canRestore = (id: string) => items.find((i) => i.id === id)?.can_restore !== false;
   const selectAll = () => setSelected(new Set(items.map((i) => i.id)));
   const clearSel = () => setSelected(new Set());
 
@@ -136,21 +142,23 @@ export function ProjectTrash({ projectId, onChanged }: Props) {
           <Button
             size="sm"
             variant="outline"
-            disabled={selected.size === 0 || busy}
+            disabled={selected.size === 0 || busy || !Array.from(selected).every(canRestore)}
             onClick={() => void doRestore(Array.from(selected))}
           >
             <RefreshCw className="mr-1.5 h-4 w-4" />
             Restore
           </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            disabled={selected.size === 0 || busy}
-            onClick={() => void doPurge(Array.from(selected))}
-          >
-            <Trash2 className="mr-1.5 h-4 w-4" />
-            Delete forever
-          </Button>
+          {canPurge && (
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={selected.size === 0 || busy}
+              onClick={() => void doPurge(Array.from(selected))}
+            >
+              <Trash2 className="mr-1.5 h-4 w-4" />
+              Delete forever
+            </Button>
+          )}
         </div>
       </div>
 
@@ -213,8 +221,9 @@ export function ProjectTrash({ projectId, onChanged }: Props) {
                 <div className="flex border-t border-border">
                   <button
                     type="button"
-                    className="flex-1 py-1.5 text-[11px] font-medium text-primary hover:bg-primary/10"
-                    disabled={busy}
+                    className="flex-1 py-1.5 text-[11px] font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+                    disabled={busy || !canRestore(p.id)}
+                    title={canRestore(p.id) ? undefined : "Taken by somebody else"}
                     onClick={(e) => {
                       e.stopPropagation();
                       void doRestore([p.id]);
@@ -222,18 +231,22 @@ export function ProjectTrash({ projectId, onChanged }: Props) {
                   >
                     Restore
                   </button>
-                  <div className="w-px bg-border" />
-                  <button
-                    type="button"
-                    className="flex-1 py-1.5 text-[11px] font-medium text-destructive hover:bg-destructive/10"
-                    disabled={busy}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void doPurge([p.id]);
-                    }}
-                  >
-                    Delete
-                  </button>
+                  {canPurge && (
+                    <>
+                      <div className="w-px bg-border" />
+                      <button
+                        type="button"
+                        className="flex-1 py-1.5 text-[11px] font-medium text-destructive hover:bg-destructive/10"
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void doPurge([p.id]);
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             );

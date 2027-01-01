@@ -3,6 +3,7 @@ import { clearSignatures, signatureLines } from "@everlumen/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { withTeamCompanyDetails } from "../../lib/company-details";
+import { jobTitleFor } from "../../lib/member-access";
 import { isMissingColumn } from "../../lib/postgrest";
 import type { AuthedContext } from "../../lib/user-context";
 import { sanitizePageHtml } from "./sanitize-page-html";
@@ -604,6 +605,7 @@ export async function loadTokenValues(
     ),
   ]);
   const profile = await withTeamCompanyDetails(ownProfile, createdBy);
+  const jobTitle = await jobTitleFor(createdBy, ownProfile?.job_title);
   const address = project
     ? [project.street, project.city, project.state].filter(Boolean).join(", ")
     : "";
@@ -624,8 +626,8 @@ export async function loadTokenValues(
     client_name: project?.client_name,
     client_contact: project?.client_contact,
     prepared_by: profile?.full_name,
-    job_title: profile?.job_title,
-    prepared_by_title: profile?.job_title,
+    job_title: jobTitle,
+    prepared_by_title: jobTitle,
     date: today,
   };
 }

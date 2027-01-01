@@ -52,7 +52,7 @@ import { supabase } from "@/integrations/everlumen/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getMyTeam, createBillingPortalSession } from "@/features/settings/api";
 // Same matrix the billing RPC enforces with - see domains/billing/service.ts.
-import { can, canSetOwnJobTitle, type Capability } from "@everlumen/shared/team-permissions";
+import { can, canSetOwnJobTitle, iCan, type Capability } from "@everlumen/shared/team-permissions";
 import { WorkspaceLabelsSection } from "@/features/settings/components/WorkspaceLabelsSection";
 import { RoleBadge } from "@/features/teams/components/RoleBadge";
 import {
@@ -248,9 +248,7 @@ export function SettingsPage() {
    * a loaded team is somebody with no team, who is the whole company. Until the
    * team has loaded they stay out, so they never flash up for a crew member.
    */
-  const sections = SECTIONS.filter(
-    (s) => !s.needs || (!!teamData && (!teamData.myRole || can(teamData.myRole, s.needs))),
-  );
+  const sections = SECTIONS.filter((s) => !s.needs || iCan(teamData as any, s.needs));
   const [picked, setActive] = useState<SectionId>("profile");
   const current = sections.find((s) => s.id === picked) ?? sections[0];
   const active = current.id;
@@ -287,7 +285,7 @@ export function SettingsPage() {
                 person is most likely to ask.
               */}
               <div className="mt-0.5">
-                <RoleBadge role={myTeamRole} tier={tier} size="xs" />
+                <RoleBadge role={myTeamRole} position={(teamData as any)?.myPosition} size="xs" />
               </div>
             </div>
           </div>
@@ -379,7 +377,7 @@ export function SettingsPage() {
             {active === "labels" && (
               <WorkspaceLabelsSection
                 teamId={teamData?.team?.id ?? null}
-                canManage={!myTeamRole || can(myTeamRole, "manage_templates")}
+                canManage={iCan(teamData as any, "manage_templates")}
               />
             )}
 
@@ -1684,7 +1682,7 @@ function TeamSection({
                   {m.profile?.full_name || m.profile?.email}
                 </div>
                 <div className="mt-0.5">
-                  <RoleBadge role={m.role} tier={tier} size="xs" />
+                  <RoleBadge role={m.role} position={m.position} size="xs" />
                 </div>
               </div>
             </div>
