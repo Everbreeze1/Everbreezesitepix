@@ -92,3 +92,58 @@ export const WHAT_REMAINS = [
   "Work your teammates created, including on projects you shared",
   "Anything already sent to a client through a public link they saved",
 ];
+
+/**
+ * The same two lists for somebody on another person's team.
+ *
+ * Their company's jobs are put in the owner's name before the login goes, so
+ * the owner's version of these lists would be untrue for them in both halves.
+ */
+export const MEMBER_WHAT_IS_DELETED = [
+  "Your login, and your name and email",
+  "Comments and private notes you wrote",
+  "Your notifications and app settings",
+];
+
+export const MEMBER_WHAT_REMAINS = [
+  "Jobs you set up, with all their photos and videos",
+  "Tasks, checklists, documents and reports you made for the company",
+];
+
+export type DeletionCopy = {
+  title: string;
+  intro: string;
+  deleted: string[];
+  remains: string[];
+  remainsNote: string;
+  action: string;
+  doneTitle: string;
+  doneBody: string;
+};
+
+/** Every word on the screen that depends on whose account it is. */
+export function deletionCopy(isTeamMember: boolean): DeletionCopy {
+  if (isTeamMember) {
+    return {
+      title: "Delete my login",
+      intro:
+        "This removes you from the app. You will not be able to sign in again, and there is no way to get your login back.",
+      deleted: MEMBER_WHAT_IS_DELETED,
+      remains: MEMBER_WHAT_REMAINS,
+      remainsNote: "The work belongs to your company, so it moves to the account owner.",
+      action: "Delete my login",
+      doneTitle: "Your login is deleted",
+      doneBody: "Your company's jobs are still with the account owner. Signing you out now.",
+    };
+  }
+  return {
+    title: "Close account",
+    intro: "Closing your account deletes it and the work below. There is no way to get it back.",
+    deleted: WHAT_IS_DELETED,
+    remains: WHAT_REMAINS,
+    remainsNote: "Work your teammates made is theirs and is not yours to delete.",
+    action: "Close my account",
+    doneTitle: "Your account is closed",
+    doneBody: "Everything listed has been deleted. Signing you out now.",
+  };
+}

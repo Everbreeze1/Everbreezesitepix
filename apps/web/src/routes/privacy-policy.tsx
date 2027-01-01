@@ -285,10 +285,13 @@ function PrivacyPolicyPage() {
               </li>
               <li>
                 <strong className="text-foreground">Deletion</strong> - Request deletion of your
-                account and associated data. You do not have to ask us: you can close your account
-                yourself, in the mobile app under Account, and on the web under Account settings.
-                The option is called <em>Close my account</em>, it asks you to type your email
-                address to confirm, and it deletes your account and the data attached to it.
+                account and associated data. You do not have to ask us: you can do it yourself in
+                the mobile app. If the account is yours, open Account and choose{" "}
+                <em>Close my account</em>, which deletes your account and the data attached to it.
+                If you are on another company&apos;s team, open Account, then Profile, and choose{" "}
+                <em>Delete my login</em>, which deletes your login and personal details. Jobs,
+                photos and other records you made for that company stay with the company. Both ask
+                you to type your email address to confirm.
               </li>
               <li>
                 <strong className="text-foreground">Portability</strong> - Request your data in a

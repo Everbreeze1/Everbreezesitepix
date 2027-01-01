@@ -4,6 +4,7 @@ import { chunk } from "../../lib/chunked-in";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { logAdminAction } from "../admin/audit";
 import type { AuthedContext } from "../../lib/user-context";
+import { handOverCompanyWork } from "./hand-over-work";
 
 /**
  * Closing your own account.
@@ -73,25 +74,58 @@ export async function deleteMyAccountService(
    * phone asks the same question to decide whether to offer the button, and a
    * client that answered it wrongly would otherwise delete an owner.
    */
-  const { data: membership } = await (admin as never as ReturnType<typeof getSupabaseAdmin>)
+  const { data: memberships, error: membershipError } = await (
+    admin as never as ReturnType<typeof getSupabaseAdmin>
+  )
     .from("team_members" as never)
     .select("team_id, role")
-    .eq("user_id", ctx.userId)
-    .maybeSingle();
+    .eq("user_id", ctx.userId);
 
-  const row = membership as { team_id?: string; role?: string } | null;
+  // A failed read looks like "on no team", which would delete the company's jobs.
+  if (membershipError) {
+    throw new Error("Could not check your company, so nothing was deleted. Try again.");
+  }
+
+  // Normally one row. Owning a team wins, because that is the case that refuses.
+  const rows = (memberships ?? []) as unknown as { team_id: string; role: string }[];
+  const row = rows.find((m) => m.role === "owner") ?? rows[0] ?? null;
+  const employer = rows.find((m) => m.role !== "owner") ?? null;
+
   let otherMembers = 0;
   if (row?.team_id) {
-    const { count } = await (admin as never as ReturnType<typeof getSupabaseAdmin>)
+    const { count, error: countError } = await (
+      admin as never as ReturnType<typeof getSupabaseAdmin>
+    )
       .from("team_members" as never)
       .select("user_id", { count: "exact", head: true })
       .eq("team_id", row.team_id)
       .neq("user_id", ctx.userId);
+    if (countError) {
+      throw new Error("Could not check your company, so nothing was deleted. Try again.");
+    }
     otherMembers = count ?? 0;
   }
 
   const blocked = accountDeletionBlockedReason(row?.role ?? null, otherMembers);
   if (blocked) throw Object.assign(new Error(blocked), { status: 409 });
+
+  /*
+   * The company's jobs, put in the owner's name before the login goes. Without
+   * this the cascade below takes every job a crew member ever created, with
+   * their colleagues' photos inside it. A failure here stops everything.
+   */
+  let handedOver: { projects: number };
+  try {
+    handedOver = await handOverCompanyWork(admin, ctx.userId, employer?.team_id ?? null);
+  } catch (e: unknown) {
+    console.error(
+      "[delete-account] could not hand over company work",
+      e instanceof Error ? e.message : String(e),
+    );
+    throw new Error(
+      "Your company's jobs could not be moved to the owner, so your login was not deleted. Try again in a few minutes.",
+    );
+  }
 
   /*
    * Logged before the delete, like the staff path, and for the same reason: the
@@ -104,7 +138,7 @@ export async function deleteMyAccountService(
     action: "delete_own_account",
     targetType: "user",
     targetId: ctx.userId,
-    metadata: { email, teamId: row?.team_id ?? null, role: row?.role ?? null },
+    metadata: { email, teamId: row?.team_id ?? null, role: row?.role ?? null, handedOver },
   });
 
   /*
@@ -127,7 +161,8 @@ export async function deleteMyAccountService(
   let filesRemoved = 0;
   try {
     /*
-     * Scoped to projects they created, and only those.
+     * Scoped to projects still in their name, and only those. Company jobs
+     * were handed to the owner above, so their files are not in this list.
      *
      * The reasoning: a photo they took in a teammate's project should keep its
      * row and stay that project's evidence. Removing its file here would delete

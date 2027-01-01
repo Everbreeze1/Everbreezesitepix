@@ -42,6 +42,8 @@ export function useAccountOwner(enabled = true) {
     isOwner,
     /** On a team, as anything but its owner: an invited member. */
     isMember: Boolean(query.data?.myRole) && !isOwner,
+    /** The answer has arrived. False while loading and after a failed read. */
+    isKnown: query.data !== undefined,
     isLoading: query.isLoading,
   };
 }

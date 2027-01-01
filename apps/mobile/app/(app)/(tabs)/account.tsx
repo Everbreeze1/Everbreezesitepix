@@ -146,7 +146,7 @@ export default function AccountScreen() {
    */
   const { isAdmin } = usePlatformAdmin();
   // The Portfolio row is the owner's, as it is in the menu. See `lib/access.ts`.
-  const { isOwner, isMember, isLoading: teamLoading } = useAccountOwner();
+  const { isOwner, isMember, isKnown: teamKnown, isLoading: teamLoading } = useAccountOwner();
 
   // Asked for the staff row only, so nobody else's phone makes the call.
   useEffect(() => {
@@ -539,22 +539,26 @@ export default function AccountScreen() {
           </View>
           <View style={{ gap: spacing.md }}>
             {/*
-        Below sign-out, and visually quieter than it. Google requires this route
-        to exist and be reachable; it does not require it to be the first thing
-        somebody meets on the account screen.
-      */}
-            <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
-              <ListGroup>
-                <ListRow
-                  icon={UserX}
-                  iconTone="destructive"
-                  title="Close my account"
-                  subtitle="Deletes your account and the work you made"
-                  destructive
-                  onPress={() => router.push("/close-account")}
-                />
-              </ListGroup>
-            </View>
+             * For whoever the account belongs to. Somebody on another person's
+             * team gets "Delete my login" on their Profile instead: the stores
+             * require a way to do it in the app, and this page made it look as
+             * though they could close the company's account. Hidden until the
+             * team is known, so a slow or failed read never shows it to them.
+             */}
+            {teamKnown && !isMember ? (
+              <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
+                <ListGroup>
+                  <ListRow
+                    icon={UserX}
+                    iconTone="destructive"
+                    title="Close my account"
+                    subtitle="Deletes your account and the work you made"
+                    destructive
+                    onPress={() => router.push("/close-account")}
+                  />
+                </ListGroup>
+              </View>
+            ) : null}
 
             <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xl }}>
               <Button
