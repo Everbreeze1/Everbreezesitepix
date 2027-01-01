@@ -52,7 +52,7 @@ import { supabase } from "@/integrations/everlumen/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getMyTeam, createBillingPortalSession } from "@/features/settings/api";
 // Same matrix the billing RPC enforces with - see domains/billing/service.ts.
-import { can, type Capability } from "@everlumen/shared/team-permissions";
+import { can, canSetOwnJobTitle, type Capability } from "@everlumen/shared/team-permissions";
 import { WorkspaceLabelsSection } from "@/features/settings/components/WorkspaceLabelsSection";
 import { RoleBadge } from "@/features/teams/components/RoleBadge";
 import {
@@ -523,6 +523,15 @@ function ProfileSection() {
     } catch {}
   }, [user, profile?.full_name]);
 
+  // A team member's title is set for them on the Teams page, never here.
+  const { data: teamData } = useQuery({
+    queryKey: ["my-team", user?.id],
+    queryFn: () => getMyTeam(),
+    enabled: !!user,
+    staleTime: 60_000,
+  });
+  const ownTitle = canSetOwnJobTitle(teamData?.myRole);
+
   /*
    * The job title is the one entry in `extras` that is no longer local: it is
    * merged into documents as `{{job_title}}` (and as `{{prepared_by_title}}`,
@@ -548,7 +557,7 @@ function ProfileSection() {
         id: user.id,
         email: user.email ?? null,
         full_name: composedName,
-        job_title: extras.jobTitle.trim() || null,
+        ...(ownTitle ? { job_title: extras.jobTitle.trim() || null } : {}),
       },
       PROFILE_JOB_KEYS,
       (row) => supabase.from("profiles").upsert(row as any, { onConflict: "id" }),
@@ -677,11 +686,17 @@ function ProfileSection() {
         </Field>
         <Field label="Job title">
           <Input
-            value={extras.jobTitle}
+            value={ownTitle ? extras.jobTitle : (profile?.job_title ?? "")}
             onChange={(e) => setExtras({ ...extras, jobTitle: e.target.value })}
-            placeholder="Project manager"
+            disabled={!ownTitle}
+            placeholder={ownTitle ? "Lead technician" : "Not set yet"}
             className={inputClass}
           />
+          {teamData && !ownTitle && (
+            <p className="font-manrope text-xs text-muted-foreground">
+              Your owner or manager sets this on the Teams page.
+            </p>
+          )}
         </Field>
       </div>
 

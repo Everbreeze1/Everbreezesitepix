@@ -42,7 +42,10 @@ export async function getMyProfile(userId: string): Promise<MyProfile> {
 }
 
 /**
- * Name and job title.
+ * Name and, for whoever may set their own, job title.
+ *
+ * `jobTitle` undefined leaves it alone: a team member's title is set for them
+ * on the Team page.
  *
  * An upsert on the id, as the web does, so an account whose profile row was
  * never created still ends up with one. The auth copy of the name is kept in
@@ -54,7 +57,7 @@ export async function saveMyProfile(args: {
   userId: string;
   email: string | null;
   fullName: string;
-  jobTitle: string;
+  jobTitle?: string;
 }): Promise<void> {
   const fullName = args.fullName.trim() || null;
   const { error } = await supabase.from("profiles").upsert(
@@ -62,7 +65,7 @@ export async function saveMyProfile(args: {
       id: args.userId,
       email: args.email,
       full_name: fullName,
-      job_title: args.jobTitle.trim() || null,
+      ...(args.jobTitle === undefined ? {} : { job_title: args.jobTitle.trim() || null }),
     },
     { onConflict: "id" },
   );

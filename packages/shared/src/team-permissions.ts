@@ -341,6 +341,25 @@ export function taskEditRights(viewer: TaskViewer, task: TaskOwnership | null): 
   };
 }
 
+/** The longest job title the Team page and the API accept. */
+export const JOB_TITLE_MAX = 80;
+
+/**
+ * May this person type their own job title? (Aj, 2027-01-01: a team member
+ * should not pick their own position, the manager or owner does.)
+ *
+ * Owners, admins and managers may, and so may a solo account (null role), which
+ * has nobody else to ask. Everybody else has it set for them on the Team page,
+ * by whoever `canManageMember` lets manage them. Not knowing the role yet
+ * (undefined) is treated as a team member.
+ *
+ * The database enforces the same rule in `protect_own_job_title`
+ * (20270103210000_job_title_by_managers.sql). If one changes, change both.
+ */
+export function canSetOwnJobTitle(role: StoredTeamRole | string | null | undefined): boolean {
+  return role === null || (role !== undefined && can(role, "manage_own_crew"));
+}
+
 /** The people this person may pick for a task: everyone, or whoever holds it and themselves. */
 export function pickableAssignees<T>(
   people: T[],

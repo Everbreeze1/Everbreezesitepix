@@ -9,6 +9,7 @@ export {
   revokeInvite,
   removeMember,
   updateMemberRole,
+  updateMemberJobTitle,
   setMemberProjects,
   getMemberProjects,
   getProjectAssignees,

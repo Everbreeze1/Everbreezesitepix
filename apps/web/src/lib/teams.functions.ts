@@ -9,6 +9,7 @@ import type {
   revokeInviteService,
   removeMemberService,
   updateMemberRoleService,
+  updateMemberJobTitleService,
   setMemberProjectsService,
   getMemberProjectsService,
   getProjectAssigneesService,
@@ -85,6 +86,11 @@ export const updateMemberRole = rpcOp<
   { memberId: string; role: "admin" | "manager" | "standard" | "restricted" | "member" },
   Result<typeof updateMemberRoleService>
 >("updateMemberRole");
+
+export const updateMemberJobTitle = rpcOp<
+  { memberId: string; jobTitle: string | null },
+  Result<typeof updateMemberJobTitleService>
+>("updateMemberJobTitle");
 
 export const leaveTeam = rpcOp<undefined, Result<typeof leaveTeamService>>("leaveTeam");
 

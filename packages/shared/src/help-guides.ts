@@ -633,10 +633,11 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       {
         id: "profile",
         title: "Update your profile",
-        summary: "Change your name, photo, phone, or job title.",
+        summary: "Change your name, photo, or phone.",
         steps: [
           "Click your name at the bottom of the sidebar to open Account & settings, then Profile.",
           "Edit the fields and click Save.",
+          "Job titles for the crew are set by the owner or a manager, on the Teams page.",
         ],
       },
       {

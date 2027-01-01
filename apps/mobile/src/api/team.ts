@@ -105,6 +105,11 @@ export async function updateMemberRole(
   await api.rpc("updateMemberRole", { memberId, role });
 }
 
+/** The server allows it for whoever `canManageMember` lets manage them. */
+export async function updateMemberJobTitle(memberId: string, jobTitle: string): Promise<void> {
+  await api.rpc("updateMemberJobTitle", { memberId, jobTitle: jobTitle.trim() || null });
+}
+
 export async function leaveTeam(): Promise<void> {
   await api.rpc("leaveTeam");
 }
