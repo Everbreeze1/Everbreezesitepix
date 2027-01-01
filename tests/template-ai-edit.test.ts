@@ -79,6 +79,7 @@ import {
 import { rpcRegistry } from "../apps/api/src/domains/rpc/registry";
 import {
   assembleBlocks,
+  firstDifference,
   joinBlocks,
   nameImages,
   placePhotoSlots,
@@ -335,8 +336,18 @@ describe("who can use it, and how much", () => {
 });
 
 describe("the editor", () => {
-  it("will not close over a change nobody has answered", () => {
-    expect(MANAGER).toMatch(/if \(!open \|\| mustDecideOnAi\(\)\) return;/);
-    expect(MANAGER).toMatch(/if \(mustDecideOnAi\(\) \|\| !\(await saveNow\(\)\)\) return;/);
+  it("asks before leaving after an AI change, from Back and from Save & close", () => {
+    expect(MANAGER).toMatch(/if \(!open \|\| \(!asked && askAboutAi\(\)\)\) return;/);
+    expect(MANAGER).toMatch(/if \(askAboutAi\(\) \|\| !\(await saveNow\(\)\)\) return;/);
+  });
+
+  it("goes to the first part that changed", () => {
+    const was = ["<h1>A</h1>", "<p>b</p>", "<p>c</p>"];
+    const as = (...html: string[]) => html.map((h) => ({ html: h, changed: false }));
+    expect(firstDifference(was, as("<h1>A</h1>", "<p>new</p>", "<p>c</p>"))).toBe(1);
+    // Taken out of the middle, and off the end.
+    expect(firstDifference(was, as("<h1>A</h1>", "<p>c</p>"))).toBe(1);
+    expect(firstDifference(was, as("<h1>A</h1>", "<p>b</p>"))).toBe(1);
+    expect(firstDifference(was, [])).toBe(0);
   });
 });

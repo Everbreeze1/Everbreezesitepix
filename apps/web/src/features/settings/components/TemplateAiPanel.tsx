@@ -14,6 +14,7 @@ import {
 } from "@/lib/template-ai.functions";
 import {
   assembleBlocks,
+  firstDifference,
   joinBlocks,
   nameImages,
   placePhotoSlots,
@@ -39,6 +40,8 @@ interface Turn {
 
 interface Proposal {
   blocks: TemplateBlock[];
+  /** The first block that is not as it was, which is where to look. */
+  at: number;
 }
 
 /** What the panel needs to know, whatever kind of template it is changing. */
@@ -236,7 +239,10 @@ export function useTemplateAi({
       const gone = whatIsGone(original, joinBlocks(blocks), labelFor);
       return {
         ...res,
-        change: { proposal: { blocks }, gone: [...gone.sections, ...gone.fields] },
+        change: {
+          proposal: { blocks, at: firstDifference(splitBlocks(original), blocks) },
+          gone: [...gone.sections, ...gone.fields],
+        },
       };
     },
     read: readHtml,
