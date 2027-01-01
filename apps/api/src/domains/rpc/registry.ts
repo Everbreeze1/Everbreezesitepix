@@ -14,6 +14,7 @@ import {
   editTemplateWithAiService,
   getTemplateAiStatusService,
 } from "../ai/template-edit";
+import { draftTasksFromNoteInputSchema, draftTasksFromNoteService } from "../ai/draft-tasks";
 import { editChecklistWithAiInputSchema, editChecklistWithAiService } from "../ai/checklist-edit";
 import { transcribeVoiceNoteInputSchema, transcribeVoiceNoteService } from "../ai/voice-note";
 import {
@@ -1595,6 +1596,11 @@ export const rpcRegistry: Record<string, RpcEntry> = {
   editChecklistWithAi: authed(
     (d) => editChecklistWithAiInputSchema.parse(d),
     editChecklistWithAiService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+    { idempotent: true },
+  ),
+  draftTasksFromNote: authed(
+    (d) => draftTasksFromNoteInputSchema.parse(d),
+    draftTasksFromNoteService as (ctx: ServiceContext, data: never) => Promise<unknown>,
     { idempotent: true },
   ),
   // What "Use in a project" asks before it creates anything: the body, plus
