@@ -782,6 +782,31 @@
 .tiptap-photo {
   position: relative;
 }
+/* The corner of a signature box, in both document editors. Always showing:
+   hidden until hovered, nobody would know the box could be resized. */
+.signature-resize {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  z-index: 5;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 4px;
+  background: #ea580c;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+/* Room for a fingertip around it. */
+.signature-resize::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.ProseMirror[contenteditable="false"] .signature-resize {
+  display: none;
+}
 .tiptap-photo-overlay {
   position: absolute;
   inset: 0;
