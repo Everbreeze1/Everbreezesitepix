@@ -117,12 +117,15 @@ import {
   Heading as HeadingIcon,
   Image as ImageIcon,
   ListChecks,
+  ListOrdered,
   Table as TableIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getDocumentTemplate } from "@/lib/project-pages.functions";
 import { UseTemplateDialog } from "@/features/projects/components/UseTemplateDialog";
 import { TemplateAiPanel, useTemplateAi } from "@/features/settings/components/TemplateAiPanel";
+import { TableBar, TableSizePicker } from "@/features/settings/components/TableControls";
+import { tableHtml } from "@/lib/template-table";
 import { ReportTemplatesManager } from "@/features/settings/components/ReportTemplatesManager";
 import {
   DocumentTemplateWizard,
@@ -3124,6 +3127,7 @@ function DocumentEditorSurface({
                     )}
                     {tiptap && <FieldCard editor={tiptap} containerRef={pageBoxRef} />}
                     {tiptap && <FormFieldCard editor={tiptap} containerRef={pageBoxRef} />}
+                    {tiptap && <TableBar editor={tiptap} containerRef={pageBoxRef} />}
                     <EditorContent editor={tiptap} />
                   </div>
                 </div>
@@ -3159,7 +3163,6 @@ function DocumentEditorSurface({
 /** The sections most templates want, by their plain names. The rest are one click away. */
 const COMMON_SECTIONS: { label: string; preset: string; icon: typeof Plus }[] = [
   { label: "Heading", preset: "Heading", icon: HeadingIcon },
-  { label: "Table", preset: "Table", icon: TableIcon },
   { label: "Checklist", preset: "Checklist", icon: ListChecks },
   { label: "Change order", preset: "Change order", icon: FileSignature },
   { label: "Sign-off", preset: "Completion sign-off", icon: FileCheck2 },
@@ -3199,7 +3202,10 @@ function AddPanel({
 }) {
   const [allSections, setAllSections] = useState(false);
   const [allFields, setAllFields] = useState(false);
-  const [photos, setPhotos] = useState(false);
+  /** The tile whose "how many" is showing under it. */
+  const [asking, setAsking] = useState<"photos" | "table" | "items" | null>(null);
+  const ask = (what: NonNullable<typeof asking>) => () =>
+    setAsking((was) => (was === what ? null : what));
   const everyField = [...new Set([...fields, ...PLACEHOLDERS.map((p) => p.token)])];
   const shownFields = allFields ? everyField : fields.slice(0, FIELDS_SHOWN);
   const addPreset = (label: string) => {
@@ -3245,10 +3251,10 @@ function AddPanel({
             <AddTile
               icon={ImageIcon}
               label="Photos"
-              aria-expanded={photos}
-              onClick={() => setPhotos((v) => !v)}
+              aria-expanded={asking === "photos"}
+              onClick={ask("photos")}
             />
-            {photos && (
+            {asking === "photos" && (
               <div className="col-span-2 flex items-center gap-1.5 rounded-lg bg-muted px-3 py-2 text-sm">
                 <span className="mr-auto text-muted-foreground">How many in a row?</span>
                 {([1, 2, 3, 4] as const).map((n) => (
@@ -3264,6 +3270,21 @@ function AddPanel({
                   </Button>
                 ))}
               </div>
+            )}
+            <AddTile
+              icon={TableIcon}
+              label="Table"
+              aria-expanded={asking === "table"}
+              onClick={ask("table")}
+            />
+            <AddTile
+              icon={ListOrdered}
+              label="Line items"
+              aria-expanded={asking === "items"}
+              onClick={ask("items")}
+            />
+            {(asking === "table" || asking === "items") && (
+              <TableSizePicker key={asking} kind={asking} onAdd={onSection} />
             )}
             {COMMON_SECTIONS.slice(1).map((c) => (
               <AddTile
@@ -3360,7 +3381,7 @@ const SECTION_PRESETS: {
   {
     label: "Table",
     thumb: "table",
-    html: "<table><tbody><tr><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></tbody></table><p></p>",
+    html: tableHtml("table", 5),
   },
   {
     label: "Bulleted list",
@@ -3380,7 +3401,7 @@ const SECTION_PRESETS: {
   {
     label: "Line items",
     thumb: "table",
-    html: "<h3>Line items</h3><table><thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Price</th></tr></thead><tbody><tr><td>1</td><td></td><td></td><td></td></tr><tr><td>2</td><td></td><td></td><td></td></tr></tbody></table><p></p>",
+    html: tableHtml("items", 5),
   },
   {
     label: "Action items",
@@ -3418,6 +3439,20 @@ function presetHtml(preset: SectionPreset, nextPhotoIndex: () => number): string
   return typeof preset.html === "function" ? preset.html(nextPhotoIndex()) : preset.html;
 }
 
+/** A table on its own, or under its own heading. */
+const BLANK_TABLE_RE = /^(<h3>[^<]*<\/h3>)?<table>/;
+
+function firstBlankCell(editor: Editor, from: number): number | null {
+  let found: number | null = null;
+  const { doc } = editor.state;
+  doc.nodesBetween(from, doc.content.size, (node, pos) => {
+    if (found !== null) return false;
+    if (node.type.name === "tableCell" && !node.textContent) found = pos + 2;
+    return true;
+  });
+  return found;
+}
+
 /** Put blocks at a gap between blocks, or in place of one, and leave the caret in them. */
 function insertBlocks(editor: Editor, where: number | { from: number; to: number }, html: string) {
   const at = typeof where === "number" ? where : where.from;
@@ -3425,7 +3460,11 @@ function insertBlocks(editor: Editor, where: number | { from: number; to: number
   // A new heading or paragraph has its sample words selected, so typing
   // replaces them; anything else just gets the caret beside it.
   const first = editor.state.doc.nodeAt(at);
-  if (!first) {
+  const cell = BLANK_TABLE_RE.test(html) ? firstBlankCell(editor, at) : null;
+  if (cell !== null) {
+    // In the table, where the buttons for more rows and columns show.
+    editor.chain().setTextSelection(cell).focus().scrollIntoView().run();
+  } else if (!first) {
     editor.commands.focus();
   } else if (first.isTextblock) {
     editor
