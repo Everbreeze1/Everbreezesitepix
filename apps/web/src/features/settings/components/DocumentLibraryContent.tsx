@@ -289,12 +289,14 @@ function ReportsView({
               onClick={() => setSelectedId(report.id)}
               className={`cursor-pointer rounded-[13px] border p-3.5 transition-colors ${
                 active
-                  ? "border-primary bg-[oklch(93%_0.03_55)]"
+                  ? "border-primary bg-primary/10"
                   : "border-border bg-card hover:border-primary"
               }`}
             >
               <div className="text-[13.5px] font-semibold text-foreground">{report.name}</div>
-              <div className="mt-0.5 text-[11.5px] text-faint">
+              <div
+                className={`mt-0.5 text-[11.5px] ${active ? "text-muted-foreground" : "text-faint"}`}
+              >
                 {report.sectionCount} {report.sectionCount === 1 ? "section" : "sections"}
               </div>
             </div>
