@@ -149,6 +149,12 @@ describe("noteEditorLayout", () => {
     expect(layout.noteMaxHeight).toBeGreaterThanOrEqual(44);
     expect(layout.noteMaxHeight).toBeLessThanOrEqual(140);
   });
+
+  it("gives the note the photo's room at rest when the editor has no photo", () => {
+    const at = { width: 390, height: 800, wide: false, roomy: true };
+    expect(noteEditorLayout({ ...at, keyboard: 0, typing: false }).noteMaxHeight).toBe(280);
+    expect(noteEditorLayout({ ...at, keyboard: 300, typing: true }).noteMaxHeight).toBe(140);
+  });
 });
 
 describe("the voice note", () => {
@@ -235,6 +241,13 @@ describe("wiring", () => {
     expect(viewer).toContain('edit(photo.id, projectId, "caption", { caption: next })');
     // Android's Back closes the editor first, keeping the caption.
     expect(viewer).toContain("if (backFirst.current?.()) return;");
+  });
+
+  it("does not repeat the photo in the caption window over an open photo", () => {
+    const start = viewer.indexOf("<PhotoNoteEditor");
+    const use = viewer.slice(start, viewer.indexOf("/>", start));
+    expect(use).toMatch(/\bsimple\b/);
+    expect(use).not.toContain("photoUri");
   });
 
   it("puts the caption under the tiles of the project grid", () => {
