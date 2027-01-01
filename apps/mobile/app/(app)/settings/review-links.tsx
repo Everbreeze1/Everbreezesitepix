@@ -4,6 +4,7 @@ import { Stack } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { withMenu } from "@/components/AppMenu";
+import { WorkspaceGate } from "@/components/WorkspaceGate";
 import { getMyTeam } from "@/api/team";
 import { listReviewLinks, setReviewLinks } from "@/api/review-links";
 import {
@@ -43,6 +44,14 @@ import {
  * Log. The list is saved whole, as the web saves it, so Save sends every row.
  */
 export default function ReviewLinksScreen() {
+  return (
+    <WorkspaceGate>
+      <ReviewLinks />
+    </WorkspaceGate>
+  );
+}
+
+function ReviewLinks() {
   const queryClient = useQueryClient();
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
   const allowed = reviewLinksAllowed(teamQuery.data);

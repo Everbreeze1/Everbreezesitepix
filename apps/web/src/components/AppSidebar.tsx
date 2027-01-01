@@ -36,6 +36,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useProfile } from "@/hooks/use-profile";
 import { useQuery } from "@tanstack/react-query";
+import { can } from "@everlumen/shared/team-permissions";
 import { getMyTeam } from "@/lib/teams.functions";
 import { checkIsPlatformAdmin } from "@/lib/admin.functions";
 
@@ -139,10 +140,12 @@ export function AppSidebar() {
   const isInvitedMember =
     !!teamData && !!teamData.team && !!teamData.myRole && teamData.myRole !== "owner";
   const showOwnerNav = !isInvitedMember;
-  // Templates: Pro/Team plans only. Visible to all team members on that plan
-  // (they can apply templates); only owners/admins can create/edit (enforced on the page).
+  // Templates: Pro/Team plans only, and only for whoever may change them. Crew
+  // apply a template from inside a job, so the library has nothing for them.
   const plan: string = (teamData?.plan as string | undefined) ?? "starter";
-  const showTemplates = plan === "pro" || plan === "team";
+  const showTemplates =
+    (plan === "pro" || plan === "team") &&
+    (!teamData?.myRole || can(teamData.myRole, "manage_templates"));
   /*
    * Full Team access, named once because two rows read it: the Portfolio gate
    * below, and whether "Upgrade" is worth showing at all. Internal /

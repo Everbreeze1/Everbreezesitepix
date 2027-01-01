@@ -23,6 +23,7 @@ import {
 } from "@/api/subcontractor-view";
 import { getMyTeam } from "@/api/team";
 import { withMenu } from "@/components/AppMenu";
+import { WorkspaceGate } from "@/components/WorkspaceGate";
 import { spacing } from "@/theme";
 import { CircleCheck, FolderKanban, Send, TriangleAlert, UserPlus, UserX } from "@/ui/icons";
 import {
@@ -63,6 +64,14 @@ import {
  *    neither can a Pro workspace, and both are told which it is.
  */
 export default function CollaboratorsScreen() {
+  return (
+    <WorkspaceGate>
+      <Collaborators />
+    </WorkspaceGate>
+  );
+}
+
+function Collaborators() {
   const queryClient = useQueryClient();
 
   const [inviting, setInviting] = useState(false);

@@ -1,8 +1,10 @@
+import { can } from "@everlumen/shared/team-permissions";
+
 /**
  * Who may see what, as rules.
  *
- * Import-free so it can be tested. Two gates live here and both are decided by
- * the server; the app only reads the answer.
+ * No React and no network, so it can be tested. The gates here are all decided
+ * by the server; the app only reads the answer.
  *
  * **Platform admin** is membership of `platform_admins`, which has no client
  * access at all. `checkIsPlatformAdmin` is the only way to ask, and it is the
@@ -16,6 +18,9 @@
  * managers and below) do not get the menu row or the screen. Not knowing yet is
  * also a no, so the row appears once the answer arrives rather than flashing
  * for somebody who then loses it.
+ *
+ * **Workspace settings** follow the role matrix in `team-permissions.ts`, the
+ * one the API refuses with. See `workspaceAccess`.
  */
 
 export type AdminRole = "support" | "billing" | "superadmin";
@@ -38,15 +43,49 @@ export function isAccountOwner(team: { myRole?: string | null } | null | undefin
   return team?.myRole === "owner";
 }
 
-export type AccessFacts = { isPlatformAdmin: boolean; isAccountOwner: boolean };
+export type WorkspaceAccess = {
+  /**
+   * Collaborators, company details, the business profile and review links:
+   * owner and admin, the roles the server lets change them.
+   */
+  canRunCompany: boolean;
+  /** Templates and the label catalog: owner, admin and manager. */
+  canManageTemplates: boolean;
+};
+
+/**
+ * What the signed-in person may change about the workspace.
+ *
+ * Aj, 2026-12-31, signed in as a team member: "I also shouldn't have a lot of
+ * access to the workspace ... only people with privileges have control over
+ * this, like the owner". A null role is somebody with no team, who is the whole
+ * company. No answer yet is a no to everything.
+ */
+export function workspaceAccess(
+  team: { myRole?: string | null } | null | undefined,
+): WorkspaceAccess {
+  if (!team) return { canRunCompany: false, canManageTemplates: false };
+  const solo = !team.myRole;
+  return {
+    canRunCompany: solo || can(team.myRole, "manage_users"),
+    canManageTemplates: solo || can(team.myRole, "manage_templates"),
+  };
+}
+
+export type AccessFacts = {
+  isPlatformAdmin: boolean;
+  isAccountOwner: boolean;
+  canManageTemplates: boolean;
+};
 
 /** Whether a menu row with these flags is drawn for this person. */
 export function canSeeGatedItem(
-  item: { adminOnly?: boolean; ownerOnly?: boolean },
+  item: { adminOnly?: boolean; ownerOnly?: boolean; templatesOnly?: boolean },
   facts: AccessFacts,
 ): boolean {
   if (item.adminOnly && !facts.isPlatformAdmin) return false;
   if (item.ownerOnly && !facts.isAccountOwner) return false;
+  if (item.templatesOnly && !facts.canManageTemplates) return false;
   return true;
 }
 

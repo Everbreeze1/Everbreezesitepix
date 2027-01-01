@@ -407,9 +407,11 @@ export function TeamsLibraryContent() {
         <button onClick={() => setTab("crew")} className={tabClass(tab === "crew")}>
           Crew
         </button>
-        <button onClick={() => setTab("subs")} className={tabClass(tab === "subs")}>
-          Subcontractors
-        </button>
+        {canManageSubs && (
+          <button onClick={() => setTab("subs")} className={tabClass(tab === "subs")}>
+            Subcontractors
+          </button>
+        )}
         <button onClick={() => setTab("permissions")} className={tabClass(tab === "permissions")}>
           Roles &amp; Permissions
         </button>

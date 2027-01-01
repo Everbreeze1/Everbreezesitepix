@@ -8,6 +8,7 @@ import {
 } from "pdf-lib";
 import { walkthroughSummaryBlocks, type RichBlock } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
+import { withTeamCompanyDetails } from "../../lib/company-details";
 import {
   drawRichBlocks,
   paginatingSurface,
@@ -77,7 +78,7 @@ export async function handleWalkthroughPdf(token: string): Promise<Response> {
     return new Response("Report is still being generated", { status: 425 });
   }
 
-  const [{ data: project }, { data: profile }, { data: linkRows }] = await Promise.all([
+  const [{ data: project }, { data: ownProfile }, { data: linkRows }] = await Promise.all([
     supabaseAdmin
       .from("projects")
       .select("name, street, city, state, zip")
@@ -94,6 +95,8 @@ export async function handleWalkthroughPdf(token: string): Promise<Response> {
       .eq("walkthrough_id", walk.id)
       .order("position", { ascending: true }),
   ]);
+
+  const profile = await withTeamCompanyDetails(ownProfile, walk.created_by);
 
   const links = (linkRows as any[]) ?? [];
   const urlById = new Map<string, string>();

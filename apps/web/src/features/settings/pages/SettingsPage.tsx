@@ -51,7 +51,7 @@ import { supabase } from "@/integrations/everlumen/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getMyTeam, createBillingPortalSession } from "@/features/settings/api";
 // Same matrix the billing RPC enforces with - see domains/billing/service.ts.
-import { can } from "@everlumen/shared/team-permissions";
+import { can, type Capability } from "@everlumen/shared/team-permissions";
 import { WorkspaceLabelsSection } from "@/features/settings/components/WorkspaceLabelsSection";
 import { RoleBadge } from "@/features/teams/components/RoleBadge";
 import {
@@ -90,6 +90,12 @@ const SECTIONS: {
   icon: React.ElementType;
   group: "Account" | "Your Company";
   hint: string;
+  /**
+   * What the reader's role must hold for the section to be listed at all: the
+   * capability the server checks when it is saved. Your own Account sections
+   * have none.
+   */
+  needs?: Capability;
 }[] = [
   {
     id: "profile",
@@ -119,6 +125,7 @@ const SECTIONS: {
     icon: Building2,
     group: "Your Company",
     hint: "Branding and storage",
+    needs: "manage_users",
   },
   {
     id: "billing",
@@ -126,6 +133,7 @@ const SECTIONS: {
     icon: CreditCard,
     group: "Your Company",
     hint: "Plan and included usage",
+    needs: "billing",
   },
   {
     id: "team",
@@ -133,6 +141,7 @@ const SECTIONS: {
     icon: Users,
     group: "Your Company",
     hint: "Invite and manage access",
+    needs: "manage_users",
   },
   {
     id: "sso",
@@ -140,6 +149,7 @@ const SECTIONS: {
     icon: ShieldCheck,
     group: "Your Company",
     hint: "Sign in with your company identity provider",
+    needs: "billing",
   },
   {
     // Moved here out of the Templates hub at the client's request: labels are a
@@ -149,6 +159,7 @@ const SECTIONS: {
     icon: Tag,
     group: "Your Company",
     hint: "The label catalog projects and photos use",
+    needs: "manage_templates",
   },
   {
     id: "reviews",
@@ -156,6 +167,7 @@ const SECTIONS: {
     icon: Star,
     group: "Your Company",
     hint: "Get customers to leave reviews",
+    needs: "manage_users",
   },
 ];
 
@@ -229,8 +241,18 @@ export function SettingsPage() {
   });
   const myTeamRole = teamData?.myRole ?? (teamData?.team ? "member" : "owner");
 
-  const [active, setActive] = useState<SectionId>("profile");
-  const current = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0];
+  /*
+   * Company sections are for whoever may change them (Aj, 2026-12-31: "only
+   * people with privileges have control over this, like the owner"). No role on
+   * a loaded team is somebody with no team, who is the whole company. Until the
+   * team has loaded they stay out, so they never flash up for a crew member.
+   */
+  const sections = SECTIONS.filter(
+    (s) => !s.needs || (!!teamData && (!teamData.myRole || can(teamData.myRole, s.needs))),
+  );
+  const [picked, setActive] = useState<SectionId>("profile");
+  const current = sections.find((s) => s.id === picked) ?? sections[0];
+  const active = current.id;
 
   const displayName = profile?.full_name || user?.email || "Account";
   const initial = (profile?.full_name || user?.email || "?")[0]?.toUpperCase();
@@ -275,7 +297,7 @@ export function SettingsPage() {
         {/* Sidebar (desktop) */}
         <aside className="hidden lg:block">
           <div className="sticky top-24 space-y-4">
-            <SidebarNav active={active} onSelect={setActive} />
+            <SidebarNav sections={sections} active={active} onSelect={setActive} />
             <Button
               variant="outline"
               className="w-full justify-start rounded-xl border-border bg-card/70 font-manrope font-bold text-muted-foreground hover:bg-card"
@@ -289,7 +311,7 @@ export function SettingsPage() {
         {/* Horizontal tab pills (mobile/tablet) */}
         <div className="lg:hidden -mx-4 px-4 overflow-x-auto scrollbar-none">
           <div className="flex gap-2 pb-2 min-w-max">
-            {SECTIONS.map((s) => (
+            {sections.map((s) => (
               <button
                 key={s.id}
                 onClick={() => setActive(s.id)}
@@ -378,17 +400,19 @@ export function SettingsPage() {
 /* ---------------- Sidebar ---------------- */
 
 function SidebarNav({
+  sections,
   active,
   onSelect,
 }: {
+  sections: typeof SECTIONS;
   active: SectionId;
   onSelect: (id: SectionId) => void;
 }) {
   const grouped = useMemo(() => {
     const groups: Record<string, typeof SECTIONS> = {};
-    for (const s of SECTIONS) (groups[s.group] ||= []).push(s);
+    for (const s of sections) (groups[s.group] ||= []).push(s);
     return groups;
-  }, []);
+  }, [sections]);
   return (
     <nav className="rounded-3xl border border-border bg-card/[0.82] p-3">
       {Object.entries(grouped).map(([group, items], gi) => (
