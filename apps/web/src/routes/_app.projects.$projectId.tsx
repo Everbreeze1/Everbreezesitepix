@@ -48,31 +48,20 @@ export const Route = createFileRoute("/_app/projects/$projectId")({
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search.folder)
         ? search.folder
         : undefined,
-    // `timeline` is the old name for what is now the Calendar tab; keep
-    // accepting it so links shared before the rename still open the right tab.
+    // `calendar`, and `timeline` before it, were a tab of this job's photos by
+    // day. The days are buttons over the photos now, so an old link to either
+    // falls through to the Photos tab, which is where they live.
     //
-    // `reports` is NOT aliased the same way, and that is deliberate. It used to
+    // `reports` is NOT aliased to Documents, and that is deliberate. It used to
     // be the key behind a tab labelled "Documents" - the mismatch this whole
     // change exists to undo - so it now opens the Reports tab it was always
     // named after, and Documents has its own honest key. A link shared before
     // this lands one tab across rather than on a page that does not exist.
-    panel:
-      search.panel === "timeline"
-        ? "calendar"
-        : (
-              [
-                "tasks",
-                "checklists",
-                "walkthroughs",
-                "documents",
-                "reports",
-                "workflows",
-                "trash",
-                "calendar",
-              ] as const
-            ).includes(search.panel as any)
-          ? (search.panel as ProjectDetailSearch["panel"])
-          : undefined,
+    panel: (
+      ["tasks", "checklists", "walkthroughs", "documents", "reports", "workflows", "trash"] as const
+    ).includes(search.panel as any)
+      ? (search.panel as ProjectDetailSearch["panel"])
+      : undefined,
   }),
   component: ProjectDetailPage,
 });

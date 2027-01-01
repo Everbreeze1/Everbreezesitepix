@@ -1,4 +1,4 @@
-import { photoObjectPaths, thumbPathFor } from "@everlumen/shared";
+import { photoObjectPaths, readSiteDays, thumbPathFor, type SiteDay } from "@everlumen/shared";
 import { randomUUID } from "expo-crypto";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
@@ -39,6 +39,8 @@ export type PhotoListItem = {
   taken_at: string | null;
   phase: string | null;
   tags: string[] | null;
+  /** Hidden from the timeline. Only read where a grid narrows to one day. */
+  hidden?: boolean | null;
 };
 
 /** A photo as handed over by `expo-camera` or `expo-image-picker`. */
@@ -429,7 +431,9 @@ export async function listProjectPhotoPage(
 ): Promise<PhotoPage> {
   let query = supabase
     .from("photos")
-    .select("id, caption, storage_path, thumb_path, image_url, created_at, taken_at, phase, tags")
+    .select(
+      "id, caption, storage_path, thumb_path, image_url, created_at, taken_at, phase, tags, hidden",
+    )
     // The trash is not part of the photo library, and `deleted_at` has no RLS
     // predicate behind it, so this read excludes it by hand like the rest.
     .is("deleted_at", null)
@@ -452,6 +456,28 @@ export async function listProjectPhotoPage(
     // cost a round trip on every scroll.
     nextCursor: photos.length === limit ? (photos[photos.length - 1]?.created_at ?? null) : null,
   };
+}
+
+/**
+ * The days a project has photos from, with how many were taken on each.
+ *
+ * Dates only, for every photo on the job. Hidden photos are left out, as they
+ * are from the timeline and the web page's own day list.
+ */
+export function listProjectSiteDays(projectId: string): Promise<SiteDay[]> {
+  return readSiteDays(async (from, to) => {
+    const { data, error } = await (supabase as any)
+      .from("photos")
+      .select("taken_at, created_at")
+      .eq("project_id", projectId)
+      .is("deleted_at", null)
+      .eq("hidden", false)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
 }
 
 /** Photos for a project, newest first. Walkthrough captures included, trash excluded. */

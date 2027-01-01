@@ -87,14 +87,14 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       {
         id: "project-tabs",
         title: "What each project tab holds",
-        summary: "Photos, Documents, Reports, Checklists, Walkthroughs, Tasks, Calendar.",
+        summary: "Photos, Documents, Reports, Checklists, Walkthroughs, Tasks.",
         steps: [
           "Photos: everything captured on the job. Select photos here to tag, share, or generate a document from them.",
           "Documents: paperwork produced from your document templates.",
           "Reports: client-ready PDFs and AI summaries.",
           "Checklists: the work the crew runs on site.",
           "Tasks: who is doing what, by when.",
-          "Calendar: the same photos laid out by the day they were taken.",
+          "To see when the job was done, read the On site line at the top of the project. On the website, pick a day above the photos to see only that day; in the app, the days are in the dot menu beside Select.",
         ],
       },
       {

@@ -116,11 +116,14 @@ export function toggleTag(selected: string[], tag: string): string[] {
 
 /** How many filters are narrowing the grid, for the dot menu. */
 export function activeFilterCount(filters: {
+  /** The one day shown, or null for the whole job. */
+  day?: string | null;
   phase: PhaseFilter;
   tags: string[];
   media: MediaFilter;
 }): number {
   return (
+    (filters.day ? 1 : 0) +
     (filters.phase !== "all" ? 1 : 0) +
     (filters.tags.length > 0 ? 1 : 0) +
     (filters.media !== "all" ? 1 : 0)

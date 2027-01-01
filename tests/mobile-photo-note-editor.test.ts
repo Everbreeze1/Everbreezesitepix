@@ -237,8 +237,7 @@ describe("wiring", () => {
     expect(viewer).toContain("if (backFirst.current?.()) return;");
   });
 
-  it("puts the caption under the tiles of the project grid and the calendar", () => {
+  it("puts the caption under the tiles of the project grid", () => {
     expect(read("apps/mobile/app/(app)/project/[id]/index.tsx")).toContain("<TileCaption");
-    expect(read("apps/mobile/src/components/ProjectPhotoCalendar.tsx")).toContain("<TileCaption");
   });
 });
