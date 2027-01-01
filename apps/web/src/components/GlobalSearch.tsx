@@ -1,3 +1,4 @@
+import { COMPANY_FEED_STATUS } from "@everlumen/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -102,6 +103,7 @@ function GlobalSearchDialog({
       const { data, error } = await (supabase as any)
         .from("projects")
         .select("id, name, street, city, state, location")
+        .neq("status", COMPANY_FEED_STATUS)
         .is("deleted_at", null)
         .order("updated_at", { ascending: false });
       if (error) throw error;

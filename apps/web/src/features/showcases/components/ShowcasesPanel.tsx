@@ -1,3 +1,4 @@
+import { COMPANY_FEED_STATUS } from "@everlumen/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
@@ -138,6 +139,7 @@ export function ShowcasesPanel({
       const { data } = await supabase
         .from("projects")
         .select("id, name, location, street, city, state")
+        .neq("status", COMPANY_FEED_STATUS)
         .order("updated_at", { ascending: false })
         .limit(50);
       setProjects(

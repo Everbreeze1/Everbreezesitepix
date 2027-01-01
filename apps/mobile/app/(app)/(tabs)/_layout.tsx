@@ -4,16 +4,17 @@ import Tabs from "expo-router/js-tabs";
 import { TabBar } from "@/components/TabBar";
 import { tasksTabLabel } from "@/api/dashboard-view";
 import { useMyTaskCount, useRefreshMyTasksOnFocus } from "@/lib/use-my-tasks";
+import { useCompanyFeedId } from "@/lib/use-company-feed";
 import { useRightRail } from "@/theme";
 import { CountBadge, Icon } from "@/ui";
 
 /**
- * The five top-level surfaces. The bar carries no camera: capture belongs to a
- * job, so it is on Home and on each project page (see `TabBar`).
+ * The top-level surfaces. The bar draws the first four and a Camera button in
+ * the last place; Account is a tab with no button of its own (see `TabBar`).
  *
  * Which five is a judgement about the field, not a mirror of the web sidebar.
  * The bar holds the set someone standing on a site opens: what needs them, the
- * jobs, their own tasks, the pictures, and their account. Everything else the web sidebar
+ * jobs, their own tasks, the pictures, and the camera. Everything else the web sidebar
  * lists is one tap further, in the app menu (`AppMenu`), which Home's header
  * opens on a phone.
  *
@@ -41,6 +42,8 @@ export default function TabsLayout() {
   const rail = useRightRail();
   const tasks = useMyTaskCount();
   useRefreshMyTasksOnFocus();
+  // Read as the app opens, so the Camera button works later with no signal.
+  useCompanyFeedId();
   return (
     <Tabs
       /*

@@ -1,3 +1,4 @@
+import { COMPANY_FEED_STATUS } from "@everlumen/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -487,7 +488,8 @@ export function MapPage() {
     // `pipeline_stage_id` exists.
     const { data } = await (supabase as any)
       .from("projects")
-      .select("id, name, status, pipeline_stage_id, street, city, state, zip, latitude, longitude");
+      .select("id, name, status, pipeline_stage_id, street, city, state, zip, latitude, longitude")
+      .neq("status", COMPANY_FEED_STATUS);
     const all = ((data as ProjectPin[]) ?? []).filter(hasAddress);
 
     /*

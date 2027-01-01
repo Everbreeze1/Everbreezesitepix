@@ -41,7 +41,7 @@ import {
   type MyFeedbackReport,
 } from "@/lib/feedback";
 import { clientContextRows, readClientContext, type ClientContext } from "@/lib/feedback-context";
-import { projectDisplayName } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, projectDisplayName } from "@everlumen/shared";
 
 /** The two things people actually come here to do. */
 const MODES: Array<{
@@ -146,6 +146,7 @@ export function ReportIssuePage() {
       const { data } = await supabase
         .from("projects")
         .select("id, name")
+        .neq("status", COMPANY_FEED_STATUS)
         .is("deleted_at", null)
         .order("updated_at", { ascending: false })
         .limit(200);

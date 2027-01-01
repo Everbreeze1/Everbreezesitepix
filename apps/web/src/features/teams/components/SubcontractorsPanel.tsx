@@ -18,7 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useConfirm } from "@/hooks/use-confirm";
 import { supabase } from "@/integrations/everlumen/client";
-import { projectDisplayName } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, projectDisplayName } from "@everlumen/shared";
 import {
   inviteSubcontractor,
   listSubcontractors,
@@ -195,6 +195,7 @@ function InviteSubcontractorDialog({
       const { data, error } = await (supabase as any)
         .from("projects")
         .select("id, name")
+        .neq("status", COMPANY_FEED_STATUS)
         .order("created_at", { ascending: false })
         .limit(200);
       if (error) throw error;

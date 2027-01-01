@@ -1,3 +1,4 @@
+export { COMPANY_FEED_STATUS } from "./company-feed";
 export { relativeTime } from "./relative-time";
 export { uncoveredPhotoIds, type PhotoCopy } from "./photo-versions";
 export { emailHandle, personName } from "./person-name";

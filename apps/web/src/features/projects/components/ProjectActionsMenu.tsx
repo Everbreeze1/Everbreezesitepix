@@ -1,5 +1,6 @@
 "use client";
 
+import { COMPANY_FEED_STATUS } from "@everlumen/shared";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -280,6 +281,7 @@ export function ProjectActionsMenu({
     (supabase as any)
       .from("projects")
       .select("id, name, street, city, state, zip")
+      .neq("status", COMPANY_FEED_STATUS)
       .eq("created_by", user.id)
       .is("deleted_at", null)
       .neq("id", project.id)

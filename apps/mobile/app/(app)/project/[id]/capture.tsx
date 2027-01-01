@@ -51,6 +51,7 @@ import { PhotoShareSheet } from "@/components/photo-viewer/PhotoShareSheet";
 import { formatAddress, getProject, projectCoords } from "@/api/projects";
 import { projectDisplayName } from "@everlumen/shared";
 import { useAuth } from "@/lib/auth";
+import { useCompanyFeedId } from "@/lib/use-company-feed";
 import { listenCaptureNotice, takeCaptureNotice } from "@/lib/capture-notice";
 import {
   LiveMeasureView,
@@ -208,6 +209,13 @@ export default function CaptureScreen() {
    */
   const wide = Math.min(winWidth, winHeight) >= 600;
   const { user } = useAuth();
+  /*
+   * Opened from the Camera tab: no project, so the photos go to the company
+   * feed. The pill at the top still picks a project for them instead.
+   */
+  const feedId = useCompanyFeedId();
+  const inFeed = Boolean(projectId) && projectId === feedId;
+  const closeTo = inFeed ? "/gallery" : `/project/${projectId}`;
 
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -1077,13 +1085,16 @@ export default function CaptureScreen() {
       });
       // After the enqueue, so a session row can never point at a photo that
       // was never queued. A failure here costs the log, not the photograph.
-      await recordSessionPhoto({
-        outboxId: shot.id,
-        sessionId: session.sessionId,
-        projectId,
-        source: "camera",
-        tzOffsetMinutes: session.tzOffsetMinutes,
-      }).catch(() => {});
+      // The feed is not a job, so it has no Daily Log to write up.
+      if (!inFeed) {
+        await recordSessionPhoto({
+          outboxId: shot.id,
+          sessionId: session.sessionId,
+          projectId,
+          source: "camera",
+          tzOffsetMinutes: session.tzOffsetMinutes,
+        }).catch(() => {});
+      }
       patchShot(shot.id, { localUri, failed: false });
       flashSaved();
       await refreshQueue();
@@ -1313,7 +1324,11 @@ export default function CaptureScreen() {
     metaTimers.current.delete(id);
     const gone = shot.localUri ? await discardUnsent(id).catch(() => false) : true;
     if (!gone) {
-      showNotice("Already uploaded. Delete it from the project timeline.");
+      showNotice(
+        inFeed
+          ? "Already uploaded. Delete it from the Gallery."
+          : "Already uploaded. Delete it from the project timeline.",
+      );
       return;
     }
     setRecent(recentRef.current.filter((item) => item.id !== id));
@@ -1444,7 +1459,7 @@ export default function CaptureScreen() {
             { color: theme.colors.mutedForeground, textAlign: "center", paddingHorizontal: 24 },
           ]}
         >
-          Everlumen uses the camera to attach job-site photos to this project.
+          Everlumen uses the camera to take job-site photos.
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -1460,7 +1475,7 @@ export default function CaptureScreen() {
           accessibilityRole="button"
           accessibilityLabel="Close camera"
           style={styles.primaryButton}
-          onPress={() => goBack(`/project/${projectId}`)}
+          onPress={() => goBack(closeTo)}
         >
           <Text style={[typography.bodyStrong, { color: theme.colors.foreground }]}>Back</Text>
         </Pressable>
@@ -1491,9 +1506,11 @@ export default function CaptureScreen() {
    */
   const rowShots =
     mode === "measure" || mode === "scan" ? recent.filter((shot) => shot.ruler || shot.scan) : [];
-  const projectLabel = project
-    ? (formatAddress(project) ?? projectDisplayName(project))
-    : "Loading job";
+  const projectLabel = inFeed
+    ? "Company feed"
+    : project
+      ? (formatAddress(project) ?? projectDisplayName(project))
+      : "Loading job";
   const noteActive = noteIsActive(note);
   const noteLabel = noteSummary(note);
 
@@ -1867,7 +1884,7 @@ export default function CaptureScreen() {
             accessibilityRole="button"
             accessibilityLabel="Close camera"
             style={styles.roundButton}
-            onPress={() => goBack(`/project/${projectId}`)}
+            onPress={() => goBack(closeTo)}
             hitSlop={8}
           >
             <Icon icon={X} size="md" color={CHROME_FG} />
@@ -1925,7 +1942,11 @@ export default function CaptureScreen() {
             {canSwitchJob ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Job: ${projectLabel}. Change job`}
+                accessibilityLabel={
+                  inFeed
+                    ? "Saving to the company feed. Pick a project"
+                    : `Job: ${projectLabel}. Change job`
+                }
                 accessibilityHint="Pick a different project for these photos"
                 onPress={switchJob}
                 hitSlop={4}
@@ -2025,7 +2046,7 @@ export default function CaptureScreen() {
         ) : null}
 
         <CameraModeRow
-          modes={cameraModes(canMeasure)}
+          modes={cameraModes(canMeasure, inFeed)}
           value={mode}
           onChange={(next) => void changeMode(next)}
           disabled={busy}

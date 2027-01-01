@@ -46,7 +46,12 @@ import { chunkIds, mutateByIds } from "@/lib/chunked-ids";
 import { ensureGlobalTag } from "@/hooks/use-tag-colors";
 import { useConfirm } from "@/hooks/use-confirm";
 import { clampPhotosPerPage, useProfile } from "@/hooks/use-profile";
-import { cleanCaption, sanitizeCaption, describeProjects } from "@everlumen/shared";
+import {
+  COMPANY_FEED_STATUS,
+  cleanCaption,
+  sanitizeCaption,
+  describeProjects,
+} from "@everlumen/shared";
 import { SharePhotoDialog, shareUrl } from "@/features/photos/components/SharePhotoDialog";
 import { PhotoTagPopoverBody } from "@/features/photos/components/PhotoTagPopoverBody";
 import { createPhotoShare } from "@/lib/photo-shares.functions";
@@ -998,7 +1003,8 @@ function MoveDialog({
        */
       const query = supabase
         .from("projects")
-        .select("id, name, street, city, state, zip, client_name, project_number, created_at");
+        .select("id, name, street, city, state, zip, client_name, project_number, created_at")
+        .neq("status", COMPANY_FEED_STATUS);
       const { data } = await (projectId ? query.neq("id", projectId) : query)
         .order("updated_at", { ascending: false })
         .limit(200);

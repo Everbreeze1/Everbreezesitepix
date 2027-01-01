@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Images, Search, SlidersHorizontal } from "@/ui/icons";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -24,6 +24,7 @@ import { PhotoBulkBar, type PhotoBulkAction } from "@/components/PhotoBulkBar";
 import { GalleryFilterPills } from "@/components/GalleryFilterPills";
 import { photoPatchRowId, type PhotoPatchPayload } from "@/offline/handlers";
 import { enqueue } from "@/offline/outbox";
+import { useQueue } from "@/offline/use-queue";
 import { refreshQueue, requestSync } from "@/offline/sync";
 import { gridColumns, HIT_TARGET, radius, spacing, useLayout, useTheme } from "@/theme";
 import {
@@ -39,6 +40,7 @@ import {
   type ChipOption,
 } from "@/ui";
 import { useTabBack } from "@/lib/navigation";
+import { useCompanyFeedId } from "@/lib/use-company-feed";
 
 /**
  * Every photo in the workspace, newest first.
@@ -58,15 +60,18 @@ import { useTabBack } from "@/lib/navigation";
  * One row of pills, one choice at a time, as the design draws it.
  *
  * "By project" regroups rather than filters: the same photos, sectioned under
- * their job instead of their day. "This week" and the three phases narrow the
+ * their job instead of their day. "Company feed" is the photos taken with no
+ * project, from the Camera button, and is there once the company has a feed.
+ * "This week" and the three phases narrow the
  * set. The design also shows a "Flagged" pill, which is left out on purpose:
  * `photos` has no flag or star column, so the pill would have nothing to read
  * and would always come up empty.
  */
-type LibraryFilter = "all" | "project" | "week" | "before" | "after" | "untagged";
+type LibraryFilter = "all" | "feed" | "project" | "week" | "before" | "after" | "untagged";
 
 const FILTERS: ChipOption<LibraryFilter>[] = [
   { id: "all", label: "All photos" },
+  { id: "feed", label: "Company feed" },
   { id: "project", label: "By project" },
   { id: "week", label: "This week" },
   { id: "before", label: "Before" },
@@ -145,14 +150,33 @@ export default function GalleryScreen() {
     setLightboxId(null);
   }, [params.nonce, params.from, params.to, params.review, params.projectId]);
 
-  const queryKey = useMemo(() => ["gallery-photos", refine] as const, [refine]);
+  // Asked of the database, so the feed is whole and not just what has loaded.
+  const feedId = useCompanyFeedId();
+  const applied = useMemo(
+    () => (filter === "feed" && feedId ? { ...refine, projectIds: [feedId] } : refine),
+    [filter, feedId, refine],
+  );
+  const queryKey = useMemo(() => ["gallery-photos", applied] as const, [applied]);
 
   const query = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam }) => listGalleryPhotoPage(pageParam, undefined, refine),
+    queryFn: ({ pageParam }) => listGalleryPhotoPage(pageParam, undefined, applied),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
   });
+
+  /*
+   * Photos just taken upload in the background and land here while this page is
+   * already loaded, so it reads again once the last of them has been sent.
+   */
+  const { outstanding } = useQueue();
+  const wasSending = useRef(false);
+  useEffect(() => {
+    if (wasSending.current && outstanding === 0) {
+      void queryClient.invalidateQueries({ queryKey: ["gallery-photos"] });
+    }
+    wasSending.current = outstanding > 0;
+  }, [outstanding, queryClient]);
 
   const photos = useMemo(
     () => query.data?.pages.flatMap((page) => page.photos) ?? [],
@@ -259,6 +283,10 @@ export default function GalleryScreen() {
           setBulkError(refusal);
           return;
         }
+        if (feedId && projectIds.includes(feedId)) {
+          setBulkError("These photos are in the company feed. Move them to a project first.");
+          return;
+        }
         if (projectIds.length !== 1) {
           setBulkError("A write-up belongs to one job. Pick photos from a single project.");
           return;
@@ -359,7 +387,7 @@ export default function GalleryScreen() {
       endSelection();
       setBusy(false);
     },
-    [photos, selected, queryClient, endSelection, queryKey],
+    [photos, selected, queryClient, endSelection, queryKey, feedId],
   );
 
   const showSearch = searchOpen || search.length > 0;
@@ -454,7 +482,7 @@ export default function GalleryScreen() {
             />
           ) : null}
           <GalleryFilterPills
-            options={FILTERS}
+            options={feedId ? FILTERS : FILTERS.filter((option) => option.id !== "feed")}
             value={filter}
             onChange={setFilter}
             label="Filter photos"
@@ -536,7 +564,13 @@ export default function GalleryScreen() {
           windowSize={5}
           removeClippedSubviews
           ListEmptyComponent={
-            filtered ? (
+            filter === "feed" && search.trim() === "" && refineCount === 0 ? (
+              <EmptyState
+                icon={Images}
+                title="Nothing in the company feed yet"
+                body="Photos taken with the Camera button land here for the whole team. Select any of them to move them into a project."
+              />
+            ) : filtered ? (
               <EmptyState
                 title="Nothing matches here"
                 body={

@@ -1,3 +1,4 @@
+import { COMPANY_FEED_STATUS } from "@everlumen/shared";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import type { ProjectListItem } from "./projects";
@@ -52,6 +53,7 @@ export async function listMergeTargets(projectId: string): Promise<MergeTarget[]
     .from("projects")
     .select("id, name, street, city, state, zip")
     .eq("created_by", userId)
+    .neq("status", COMPANY_FEED_STATUS)
     .is("deleted_at", null)
     .neq("id", projectId)
     .order("name", { ascending: true });

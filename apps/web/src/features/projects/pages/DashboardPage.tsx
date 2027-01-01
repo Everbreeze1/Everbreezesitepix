@@ -1,3 +1,4 @@
+import { COMPANY_FEED_STATUS } from "@everlumen/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -141,6 +142,7 @@ export function DashboardPage() {
     const { data: projectList } = await (supabase as any)
       .from("projects")
       .select("id, name, city, state, street, location, status, updated_at")
+      .neq("status", COMPANY_FEED_STATUS)
       .is("deleted_at", null)
       .order("updated_at", { ascending: false });
 

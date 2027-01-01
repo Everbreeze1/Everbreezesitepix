@@ -1,3 +1,4 @@
+import { COMPANY_FEED_STATUS } from "@everlumen/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -106,6 +107,7 @@ export function ApplyBlueprintDialog({
       const { data } = await supabase
         .from("projects")
         .select("id, name, street, city, archived")
+        .neq("status", COMPANY_FEED_STATUS)
         .order("updated_at", { ascending: false })
         .limit(200);
       if (cancelled) return;

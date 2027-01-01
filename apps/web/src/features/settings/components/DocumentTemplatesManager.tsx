@@ -70,7 +70,7 @@ import { FillField, MergeToken } from "@/lib/tiptap-fill-field";
 import { DocumentToolbar } from "@/features/projects/components/DocumentToolbar";
 import { TemplateToken, pillsToTokens, tokensToPills } from "@/lib/tiptap-template-token";
 import { Pagination, documentHeading, refreshPagination } from "@/lib/tiptap-pagination";
-import { SIGNATURE_PANEL_HTML, SIGNATURE_SLOT_SRC } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, SIGNATURE_PANEL_HTML, SIGNATURE_SLOT_SRC } from "@everlumen/shared";
 import { photoRowHtml } from "@/lib/tiptap-photo-slot";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -777,6 +777,7 @@ export function DocumentTemplatesManager({ teamId, canManage, initialTab = "docu
         const { data } = await supabase
           .from("projects")
           .select("id, name, location, street, city, state")
+          .neq("status", COMPANY_FEED_STATUS)
           .order("updated_at", { ascending: false })
           .limit(50);
         setProjects(

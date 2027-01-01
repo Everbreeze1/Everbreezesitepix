@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getMyTeam, getTeamActivity, type TeamActivityItem } from "@/lib/teams.functions";
 import { supabase } from "@/integrations/everlumen/client";
-import { relativeTime } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, relativeTime } from "@everlumen/shared";
 import { useSubscription } from "@/hooks/use-subscription";
 import { RoleBadge } from "@/features/teams/components/RoleBadge";
 
@@ -105,11 +105,15 @@ export function CollaboratorsPage() {
     enabled: teamReady,
     queryFn: async () => {
       const [{ count: projects }, { count: photos }, { data: recent }] = await Promise.all([
-        supabase.from("projects").select("id", { count: "exact", head: true }),
+        supabase
+          .from("projects")
+          .select("id", { count: "exact", head: true })
+          .neq("status", COMPANY_FEED_STATUS),
         supabase.from("photos").select("id", { count: "exact", head: true }),
         supabase
           .from("projects")
           .select("id, name, status, updated_at")
+          .neq("status", COMPANY_FEED_STATUS)
           .order("updated_at", { ascending: false })
           .limit(5),
       ]);
