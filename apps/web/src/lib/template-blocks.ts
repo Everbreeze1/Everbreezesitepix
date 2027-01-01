@@ -99,6 +99,12 @@ export function assembleBlocks(
   });
 }
 
+/** Index of the first block that differs from the document as it was. */
+export function firstDifference(before: string[], after: TemplateBlock[]): number {
+  const i = after.findIndex((b, n) => b.html !== before[n]);
+  return i < 0 ? Math.max(0, after.length - 1) : i;
+}
+
 export const joinBlocks = (blocks: TemplateBlock[]): string => blocks.map((b) => b.html).join("");
 
 function headings(html: string): string[] {
@@ -121,8 +127,9 @@ function fields(html: string): string[] {
 
 /**
  * What the original had that the new version does not: section headings and
- * self-filling fields. Not the title, which is in plain view at the top. Worked out from the two documents rather than taken from
- * the reply, so something dropped by mistake is still pointed out.
+ * self-filling fields. Not the title, which is in plain view at the top. Worked
+ * out from the two documents rather than taken from the reply, so something
+ * dropped by mistake is still pointed out.
  */
 export function whatIsGone(
   before: string,
