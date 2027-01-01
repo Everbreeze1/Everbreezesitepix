@@ -111,23 +111,6 @@ export function byDate(days: TimelineDay[]): Map<string, TimelineDay> {
   return map;
 }
 
-/**
- * How busy a day was, on a four-step scale.
- *
- * Fixed thresholds rather than relative to the busiest day in view. Relative
- * shading makes a quiet month look exactly like a busy one, which is the one
- * thing a heat calendar exists to distinguish, and it makes two months
- * incomparable when you page between them.
- */
-export type Density = 0 | 1 | 2 | 3;
-
-export function densityOf(count: number): Density {
-  if (count <= 0) return 0;
-  if (count < 5) return 1;
-  if (count < 20) return 2;
-  return 3;
-}
-
 /** What a tapped day says above its photos. */
 export function dayHeading(day: TimelineDay | undefined): string {
   if (!day || day.photoCount === 0) return "No photos on this day";

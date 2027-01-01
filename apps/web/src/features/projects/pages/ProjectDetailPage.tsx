@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Camera,
   Sparkles,
-  Calendar,
   Loader2,
   ImageOff,
   Upload,
@@ -42,9 +41,16 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { formatBytes } from "@/hooks/use-storage-usage";
-import { photoObjectPaths } from "@everlumen/shared";
+import {
+  photoObjectPaths,
+  photoSiteDay,
+  siteDayPhotoFilter,
+  siteDaysLine,
+  type SiteDay,
+} from "@everlumen/shared";
 import { COPY_NOT_LINKED, linkAnnotatedCopy } from "@/lib/annotated-copy";
 import { uploadPhotoThumbnail } from "@/lib/photo-thumbnails";
+import { listProjectSiteDays } from "@/lib/site-days";
 import { downloadBlobFile } from "@/lib/download-file";
 import { isOverUploadLimit, overUploadLimitMessage } from "@/lib/upload-limits";
 import { uploadWithResume } from "@/lib/resumable-upload";
@@ -57,8 +63,7 @@ import { ProjectChecklists } from "@/features/projects/components/ProjectCheckli
 import { ProjectBlueprintOrigin } from "@/features/projects/components/ProjectBlueprintOrigin";
 import { ProjectStatusChip } from "@/features/projects/components/ProjectStatusChip";
 import { useProjectBlueprintOrigin } from "@/hooks/use-project-blueprint-origin";
-import { startOfMonth } from "date-fns";
-import { PhotoCalendar, type CalendarPhoto } from "@/features/gallery/components/PhotoCalendar";
+import { ProjectSiteDays } from "@/features/projects/components/ProjectSiteDays";
 import { PhotoThumb } from "@/components/PhotoThumb";
 import { ReferencePill, ReferenceTabStrip } from "@/components/ui/reference";
 import { ProjectWorkflowStrip } from "@/features/projects/components/ProjectWorkflowStrip";
@@ -204,15 +209,7 @@ const MAX_TRANSCRIPTION_BYTES = 12_500_000;
 export type ProjectDetailSearch = {
   camera?: 1;
   walkthrough?: 1;
-  panel?:
-    | "tasks"
-    | "checklists"
-    | "walkthroughs"
-    | "documents"
-    | "reports"
-    | "workflows"
-    | "trash"
-    | "calendar";
+  panel?: "tasks" | "checklists" | "walkthroughs" | "documents" | "reports" | "workflows" | "trash";
   /** Photo id to open the viewer on. See the effect that consumes it. */
   photo?: string;
   /** Task id to open on the Tasks tab. See the effect that consumes it. */
@@ -264,15 +261,18 @@ export function ProjectDetailPage() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
   const [signed, setSigned] = useState<Record<string, string>>({});
-  // Calendar tab. Its photos are a day at a time and loaded by the calendar
-  // itself, so they get their own lightbox rather than being forced into the
-  // Photos tab's list - that one is paged and filtered and would not always
-  // contain the day you just opened.
-  const [calendarMonth, setCalendarMonth] = useState<Date>(() => startOfMonth(new Date()));
-  const [calendarDay, setCalendarDay] = useState<string | null>(null);
-  const [calendarPhotos, setCalendarPhotos] = useState<CalendarPhoto[]>([]);
-  const [calendarSigned, setCalendarSigned] = useState<Record<string, string>>({});
-  const [calendarLightbox, setCalendarLightbox] = useState<number | null>(null);
+  /*
+   * The days this job was worked on, counted from every photo rather than the
+   * page of them the grid has loaded, and the one the grid is narrowed to.
+   */
+  const [siteDays, setSiteDays] = useState<SiteDay[]>([]);
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  // A day whose photos have all gone to the trash or moved stops filtering:
+  // its button is gone too, so nothing on screen could turn it off.
+  const siteDay = siteDays.some((d) => d.date === pickedDay) ? pickedDay : null;
+  // Read by `load`, which the realtime channel keeps from an earlier render.
+  const siteDayRef = useRef<string | null>(null);
+  siteDayRef.current = siteDay;
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -488,7 +488,7 @@ export function ProjectDetailPage() {
     // Keyed on the inputs that produce `filteredPhotos` rather than the array
     // itself, which `.filter()` rebuilds on every single render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photos, phaseFilter, tagFilter, tagLogic, mediaType]);
+  }, [photos, siteDay, phaseFilter, tagFilter, tagLogic, mediaType]);
 
   /*
    * Escape drops out of picking - but only against the bare grid. Any layer
@@ -648,24 +648,36 @@ export function ProjectDetailPage() {
 
   const load = async (options?: { silent?: boolean }) => {
     if (!options?.silent) setLoading(true);
-    const [{ data: p, error: pErr }, { data: ph }, { count }] = await Promise.all([
-      supabase.from("projects").select("*").eq("id", projectId).maybeSingle(),
-      (supabase as any)
-        .from("photos")
-        .select(
-          "id, storage_path, thumb_path, image_url, caption, phase, tags, created_at, taken_at, latitude, longitude, hidden, deleted_at",
-        )
-        .eq("project_id", projectId)
-        .is("deleted_at", null)
-        .order("taken_at", { ascending: false, nullsFirst: false })
-        .order("created_at", { ascending: false })
-        .limit(photoLimit),
-      supabase
-        .from("photos")
-        .select("id", { count: "exact", head: true })
-        .eq("project_id", projectId)
-        .is("deleted_at", null),
-    ]);
+    const PHOTO_COLUMNS =
+      "id, storage_path, thumb_path, image_url, caption, phase, tags, created_at, taken_at, latitude, longitude, hidden, deleted_at";
+    const day = siteDayRef.current;
+    const dayFilter = day ? siteDayPhotoFilter(day) : null;
+    const [{ data: p, error: pErr }, { data: ph }, { count }, { data: dayRows }] =
+      await Promise.all([
+        supabase.from("projects").select("*").eq("id", projectId).maybeSingle(),
+        (supabase as any)
+          .from("photos")
+          .select(PHOTO_COLUMNS)
+          .eq("project_id", projectId)
+          .is("deleted_at", null)
+          .order("taken_at", { ascending: false, nullsFirst: false })
+          .order("created_at", { ascending: false })
+          .limit(photoLimit),
+        supabase
+          .from("photos")
+          .select("id", { count: "exact", head: true })
+          .eq("project_id", projectId)
+          .is("deleted_at", null),
+        // The picked day in full. It can be older than the newest `photoLimit`.
+        dayFilter
+          ? (supabase as any)
+              .from("photos")
+              .select(PHOTO_COLUMNS)
+              .eq("project_id", projectId)
+              .is("deleted_at", null)
+              .or(dayFilter)
+          : Promise.resolve({ data: null }),
+      ]);
     if (pErr || !p) {
       toast.error("Project not found");
       navigate({ to: "/projects" });
@@ -683,8 +695,15 @@ export function ProjectDetailPage() {
      * tile below badges it, as does PhotoCarousel - it just no longer hides
      * anything.
      */
-    const photoList = (ph as Photo[]) ?? [];
-    setPhotos(photoList);
+    const withExtras = (base: Photo[], extras: Photo[]) => {
+      const have = new Set(base.map((x) => x.id));
+      return [...base, ...extras.filter((x) => !have.has(x.id))];
+    };
+    const photoList = withExtras((ph as Photo[]) ?? [], (dayRows as Photo[]) ?? []);
+    // Another day was picked while this was in flight: keep what that day has
+    // already put on screen instead of wiping it with this older answer.
+    const overtaken = siteDayRef.current !== null && siteDayRef.current !== day;
+    setPhotos((prev) => (overtaken ? withExtras(photoList, prev) : photoList));
 
     // The rest of this load is several independent tracks (AI analyses for
     // this project's photos, walkthroughs, videos, secondary feature counts,
@@ -718,7 +737,7 @@ export function ProjectDetailPage() {
             urls.forEach((u, i) => {
               if (u.signedUrl) map[toSign[i]] = u.signedUrl;
             });
-            setSigned(map);
+            setSigned((prev) => ({ ...prev, ...map }));
           }
         }
       })(),
@@ -856,6 +875,14 @@ export function ProjectDetailPage() {
         }
       })(),
       (async () => {
+        // When the job was done. A failed read keeps the last answer.
+        try {
+          setSiteDays(await listProjectSiteDays(projectId));
+        } catch (daysErr) {
+          console.warn("[site-days] read failed", daysErr, { projectId });
+        }
+      })(),
+      (async () => {
         // Trash count for tab badge
         try {
           const { count: trashN } = await (supabase as any)
@@ -880,6 +907,36 @@ export function ProjectDetailPage() {
     if (photoLimit > 120)
       void load({ silent: true }); /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [photoLimit]);
+
+  // The days of one job say nothing about the next one.
+  useEffect(() => {
+    setSiteDays([]);
+    setPickedDay(null);
+  }, [projectId]);
+
+  // Picking a day older than what the grid holds fetches the rest of that day.
+  const dayCount = siteDays.find((d) => d.date === siteDay)?.count ?? 0;
+  const dayLoaded = siteDay
+    ? photos.filter((p) => !p.hidden && photoSiteDay(p) === siteDay).length
+    : 0;
+  const [dayLoading, setDayLoading] = useState(false);
+  useEffect(() => {
+    if (!siteDay || dayLoaded >= dayCount) {
+      setDayLoading(false);
+      return;
+    }
+    let current = true;
+    setDayLoading(true);
+    void load({ silent: true }).finally(() => {
+      if (current) setDayLoading(false);
+    });
+    return () => {
+      current = false;
+    };
+    // Once per pick. Keying on the counts would retry for ever on a day that
+    // cannot be read in full.
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [siteDay]);
 
   // Track this project as the most-recently-visited so the global floating
   // camera button shoots into it from anywhere in the app.
@@ -1077,6 +1134,7 @@ export function ProjectDetailPage() {
 
   const filteredPhotos = useMemo(() => {
     const filtered = photos.filter((p) => {
+      if (siteDay && (p.hidden || photoSiteDay(p) !== siteDay)) return false;
       const ph = normalizedPhase(p);
       const phaseOk = phaseFilter === "all" ? true : ph === phaseFilter;
       if (!phaseOk) return false;
@@ -1092,7 +1150,7 @@ export function ProjectDetailPage() {
       return sortOrder === "newest" ? tb - ta : ta - tb;
     });
     return sorted;
-  }, [photos, phaseFilter, tagFilter, tagLogic, sortOrder]);
+  }, [photos, siteDay, phaseFilter, tagFilter, tagLogic, sortOrder]);
 
   /*
    * ?photo=<id> opens the viewer on that photo, then clears itself the way
@@ -1103,7 +1161,7 @@ export function ProjectDetailPage() {
    * link at the project, which on a job with a few hundred photos is a search
    * problem handed to the person you just asked to do something.
    *
-   * The phase and tag filters are cleared on the way in. They matter when the
+   * The day, phase and tag filters are cleared on the way in. They matter when the
    * reader is ALREADY on this project with a filter applied - the router keeps
    * the component mounted and only swaps the search param, so those filters are
    * live and would swallow the photo the link exists to show. Silently, too: a
@@ -1144,6 +1202,7 @@ export function ProjectDetailPage() {
     if (!search.photo) return;
     setPendingPhotoId(search.photo);
     pendingPhotoWidened.current = false;
+    setPickedDay(null);
     setPhaseFilter("all");
     setTagFilter([]);
     navigate({
@@ -2708,12 +2767,15 @@ export function ProjectDetailPage() {
   }
   if (!project) return null;
 
+  // A picked day is shown whole: it is already the short list.
+  const showAllTiles = photosExpanded || siteDay !== null;
+
   const photoSrc = (p: Photo) => p.image_url ?? signed[p.storage_path] ?? "";
 
   // (AI report generation lives in the global sidebar, not this page.)
 
   // Full-page panel view - replaces the project page when a tab is opened.
-  // Walkthroughs, Checklists, Documents, Reports, Workflows, Tasks and Calendar
+  // Walkthroughs, Checklists, Documents, Reports, Workflows and Tasks
   // inline instead (alongside the hero + tab nav), see below. Anything missing
   // from this list falls through to the full-page branch, which only knows how
   // to draw Trash - so it would render as an empty page.
@@ -2724,8 +2786,7 @@ export function ProjectDetailPage() {
     panel !== "documents" &&
     panel !== "reports" &&
     panel !== "workflows" &&
-    panel !== "tasks" &&
-    panel !== "calendar"
+    panel !== "tasks"
   ) {
     const panelTitle = panel === "trash" ? "Trash" : "";
     return (
@@ -2862,6 +2923,13 @@ export function ProjectDetailPage() {
                 (projectAddress(project) ?? project.location)}
             </a>
           )}
+          {/* When the job was done, from when its photos were taken. */}
+          {siteDaysLine(siteDays) && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+              {siteDaysLine(siteDays)}
+            </p>
+          )}
           {project.description && (
             <p className="mt-3 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
               {project.description}
@@ -2954,7 +3022,7 @@ export function ProjectDetailPage() {
         className="mb-[22px]"
         value={panel ?? "photos"}
         items={[
-          { key: "photos", label: "Photos", count: photos.length },
+          { key: "photos", label: "Photos", count: Math.max(totalPhotos, photos.length) },
           { key: "documents", label: "Documents", count: counts.documents },
           // Pages only - summaries are counted on Walkthroughs, where they live.
           {
@@ -2973,9 +3041,6 @@ export function ProjectDetailPage() {
             ? [{ key: "workflows", label: "Workflows", count: counts.workflows }]
             : []),
           { key: "tasks", label: "Tasks", count: counts.tasksOpen },
-          // No count: the calendar is a view of the photos already counted on
-          // the Photos tab, so a number here would double-count the same work.
-          { key: "calendar", label: "Calendar", count: null },
         ]}
         onChange={(key) => {
           if (key === "photos") {
@@ -3343,33 +3408,6 @@ export function ProjectDetailPage() {
           />
         </div>
       )}
-      {/* The same calendar the gallery uses, scoped to this job - one
-          implementation, so the two can't drift. */}
-      {panel === "calendar" && (
-        <div className="mt-9">
-          <PhotoCalendar
-            month={calendarMonth}
-            onMonthChange={(next) => {
-              setCalendarMonth(next);
-              setCalendarDay(null);
-            }}
-            projectIds={[project.id]}
-            projects={[{ id: project.id, name: project.name }]}
-            selectedDay={calendarDay}
-            onSelectDay={setCalendarDay}
-            // A project breakdown says the same thing on every row when the
-            // whole view is already one project.
-            showProjectBreakdown={false}
-            onDayPhotosChange={(dayPhotos, dayUrls) => {
-              setCalendarPhotos(dayPhotos);
-              setCalendarSigned(dayUrls);
-            }}
-            onOpenPhoto={(p, dayPhotos) =>
-              setCalendarLightbox(dayPhotos.findIndex((x) => x.id === p.id))
-            }
-          />
-        </div>
-      )}
       {panel === "documents" && (
         // The space below lets the last row scroll clear of the camera button.
         <div className="mt-9 pb-28">
@@ -3471,6 +3509,8 @@ export function ProjectDetailPage() {
               ) : null;
             })()}
           </div>
+
+          <ProjectSiteDays days={siteDays} value={siteDay} onChange={setPickedDay} />
 
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
             {photos.length > 0 ? (
@@ -3750,6 +3790,10 @@ export function ProjectDetailPage() {
                 </Button>
               </div>
             </Card>
+          ) : filteredPhotos.length === 0 && dayLoading ? (
+            <div className="flex justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
           ) : filteredPhotos.length === 0 ? (
             <Card className="mt-3 flex flex-col items-center p-8 text-center border-dashed">
               <ImageOff className="h-8 w-8 text-muted-foreground" />
@@ -3763,7 +3807,7 @@ export function ProjectDetailPage() {
                   PHOTO_PREVIEW_TILES the last tile becomes "+N more" and opens
                   the rest, as the reference draws it. */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {(photosExpanded || filteredPhotos.length <= PHOTO_PREVIEW_TILES
+                {(showAllTiles || filteredPhotos.length <= PHOTO_PREVIEW_TILES
                   ? filteredPhotos
                   : filteredPhotos.slice(0, PHOTO_PREVIEW_TILES - 1)
                 ).map((p, idx) => {
@@ -3871,7 +3915,7 @@ export function ProjectDetailPage() {
                     </div>
                   );
                 })}
-                {!photosExpanded && filteredPhotos.length > PHOTO_PREVIEW_TILES && (
+                {!showAllTiles && filteredPhotos.length > PHOTO_PREVIEW_TILES && (
                   <button
                     type="button"
                     onClick={() => setPhotosExpanded(true)}
@@ -3881,7 +3925,7 @@ export function ProjectDetailPage() {
                   </button>
                 )}
               </div>
-              {photosExpanded && filteredPhotos.length > PHOTO_PREVIEW_TILES && (
+              {photosExpanded && !siteDay && filteredPhotos.length > PHOTO_PREVIEW_TILES && (
                 <div className="flex justify-center">
                   <button
                     type="button"
@@ -3892,7 +3936,7 @@ export function ProjectDetailPage() {
                   </button>
                 </div>
               )}
-              {totalPhotos > photos.length && (
+              {!siteDay && totalPhotos > photos.length && (
                 <div className="flex justify-center pt-2">
                   <Button
                     variant="outline"
@@ -4117,31 +4161,6 @@ export function ProjectDetailPage() {
         mimeType={playerVideo?.mime ?? null}
         emptyMessage={playerVideo?.emptyMessage}
       />
-
-      {/* Calendar tab: a plain viewer over the selected day. The Photos tab's
-          lightbox below carries per-photo tooling that is keyed to its own
-          filtered list, so the two stay separate. */}
-      {calendarLightbox !== null && calendarPhotos.length > 0 && (
-        <PhotoLightbox
-          photos={calendarPhotos.map((p) => ({
-            id: p.id,
-            url: p.image_url ?? calendarSigned[p.id] ?? "",
-            caption: p.caption,
-            takenAt: p.taken_at ?? p.created_at,
-          }))}
-          index={Math.min(calendarLightbox, calendarPhotos.length - 1)}
-          onClose={() => setCalendarLightbox(null)}
-          onIndexChange={(i) => setCalendarLightbox(i)}
-          onSharePhoto={(lp) => {
-            const ph = calendarPhotos.find((x) => x.id === lp.id);
-            if (!ph) return;
-            void sharePhotoNative({
-              url: ph.image_url ?? calendarSigned[ph.id] ?? "",
-              title: ph.caption ?? "Photo",
-            });
-          }}
-        />
-      )}
 
       {lightboxIndex !== null && filteredPhotos.length > 0 && (
         <PhotoLightbox

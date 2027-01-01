@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { View } from "react-native";
+import { siteDayLabel, siteDayMonths, type SiteDay } from "@everlumen/shared";
 import {
   PHASE_FILTER_LABELS,
   type MediaFilter,
@@ -12,13 +14,16 @@ import { Button, Chip, Sheet, Text } from "@/ui";
 
 /**
  * Everything that narrows or arranges the project grid, behind its dot menu:
- * before or after, the tags on this job's photos, photos against videos, how
+ * the day it was taken, before or after, the tags on this job's photos, photos against videos, how
  * big the tiles are and which end of the job comes first. The phase and tag
  * rows used to sit over the grid and crowd the photos off a phone.
  */
 export function PhotoFilterSheet({
   visible,
   onClose,
+  days,
+  day,
+  onDay,
   phase,
   onPhase,
   tags,
@@ -38,6 +43,10 @@ export function PhotoFilterSheet({
 }: {
   visible: boolean;
   onClose: () => void;
+  /** The days this job has photos from, first day first. */
+  days: SiteDay[];
+  day: string | null;
+  onDay: (next: string | null) => void;
   phase: PhaseFilter;
   onPhase: (next: PhaseFilter) => void;
   /** Tags on the loaded photos, most used first. */
@@ -75,6 +84,9 @@ export function PhotoFilterSheet({
         </View>
       }
     >
+      {/* A one-day job has nothing to choose between. */}
+      {days.length > 1 ? <DayChoices days={days} day={day} onDay={onDay} /> : null}
+
       <View style={{ gap: spacing.sm }}>
         <Text variant="overline" tone="muted">
           SHOW
@@ -178,5 +190,53 @@ export function PhotoFilterSheet({
         </View>
       </View>
     </Sheet>
+  );
+}
+
+/** A chip per day on the job. A long job shows its months, each opening to its days. */
+function DayChoices({
+  days,
+  day,
+  onDay,
+}: {
+  days: SiteDay[];
+  day: string | null;
+  onDay: (next: string | null) => void;
+}) {
+  const months = siteDayMonths(days);
+  const [openMonth, setOpenMonth] = useState<string | null>(day?.slice(0, 7) ?? null);
+  const shown = months ? (months.find((month) => month.key === openMonth)?.days ?? []) : days;
+  const dayChips = shown.map((entry) => (
+    <Chip
+      key={entry.date}
+      label={siteDayLabel(entry.date, days)}
+      count={entry.count}
+      selected={day === entry.date}
+      onPress={() => onDay(day === entry.date ? null : entry.date)}
+    />
+  ));
+  const row = { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm } as const;
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Text variant="overline" tone="muted">
+        DAY
+      </Text>
+      <View style={row}>
+        <Chip label="All days" selected={day === null} onPress={() => onDay(null)} />
+        {months
+          ? months.map((month) => (
+              <Chip
+                key={month.key}
+                label={month.label}
+                selected={openMonth === month.key}
+                onPress={() => setOpenMonth(openMonth === month.key ? null : month.key)}
+              />
+            ))
+          : dayChips}
+      </View>
+      {months && shown.length > 0 ? (
+        <View style={[row, { paddingLeft: spacing.md }]}>{dayChips}</View>
+      ) : null}
+    </View>
   );
 }
