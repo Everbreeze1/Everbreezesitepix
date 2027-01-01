@@ -845,9 +845,16 @@ function ViewerBody({
 
         {/*
           The caption, under the photo and just above the lowered sheet: the
-          photo's note, typed or spoken. Tapping it opens the note editor.
+          photo's note, typed or spoken. Tapping it opens the note editor,
+          which shows the same words, so this one goes while it is open.
         */}
-        {!tablet && !chromeHidden && !zoomed && snap === "peek" && sheetHandle > 0 && photo ? (
+        {!tablet &&
+        !note &&
+        !chromeHidden &&
+        !zoomed &&
+        snap === "peek" &&
+        sheetHandle > 0 &&
+        photo ? (
           <View
             onLayout={(e) => setCaptionHeight(e.nativeEvent.layout.height)}
             style={{
@@ -882,7 +889,8 @@ function ViewerBody({
         <PhotoNoteEditor
           key={note.id}
           title="Photo caption"
-          photoUri={imageUrl}
+          // No picture in the window: the photo itself is open right behind it.
+          simple
           caption={note.draft}
           onCaptionChange={(draft) => setNote((prev) => (prev ? { ...prev, draft } : prev))}
           placeholder="Type a caption, or tap Add voice note"

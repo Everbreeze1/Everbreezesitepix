@@ -75,6 +75,7 @@ export function noteEditorLayout({
   keyboard,
   typing,
   wide,
+  roomy = false,
 }: {
   /** The room the editor has: the window less its safe insets. */
   width: number;
@@ -87,6 +88,8 @@ export function noteEditorLayout({
    */
   typing: boolean;
   wide: boolean;
+  /** No photo in the editor: at rest the note may use that room instead. */
+  roomy?: boolean;
 }): NoteEditorLayout {
   const landscape = width > height;
   const mode = typing || keyboard > 0 ? "typing" : "full";
@@ -105,7 +108,8 @@ export function noteEditorLayout({
   }
   /* What is left above the keyboard, less the bar's padding and the hint. */
   const room = height - keyboard;
-  const noteMaxHeight = Math.max(44, Math.min(140, room - 96));
+  const tallest = roomy && mode === "full" ? Math.max(140, Math.round(height * 0.35)) : 140;
+  const noteMaxHeight = Math.max(44, Math.min(tallest, room - 96));
   return {
     mode,
     arrangement,

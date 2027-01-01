@@ -75,6 +75,11 @@ const PHASES: { id: PhotoPhase; label: string }[] = [
  * The note input stays mounted in the same place in both shapes, so folding
  * never drops its focus and closes the keyboard it is folding for.
  *
+ * **Simple in the viewer.** Opened over a photo that already fills the screen,
+ * `simple` leaves only the words: Done in the header, the note, and one quiet
+ * voice note button under it. Aj (2027-01-01) found the photo repeated in the
+ * window, with two big orange buttons around the note, very crowded.
+ *
  * An overlay rather than a Modal, so the camera's tag picker (a Modal) can
  * open over it: iOS will not present a modal on a modal that is already
  * presenting. Dark whatever the app's scheme, because it sits over the live
@@ -96,6 +101,7 @@ export function PhotoNoteEditor({
   startWith,
   voiceAfterClose = false,
   message,
+  simple = false,
   wide,
   insets,
   onDone,
@@ -123,6 +129,8 @@ export function PhotoNoteEditor({
   voiceAfterClose?: boolean;
   /** A line under the note, such as a failed save. */
   message?: string | null;
+  /** Just the note, a quiet voice button and Done: for over an open photo. */
+  simple?: boolean;
   wide: boolean;
   insets: { top: number; bottom: number; left: number; right: number };
   /** Done: the note is kept and the editor closes. */
@@ -178,6 +186,7 @@ export function PhotoNoteEditor({
     keyboard: keyboard.overlap,
     typing: keyboard.visible,
     wide,
+    roomy: simple,
   });
   const typing = layout.mode === "typing";
   const side = layout.arrangement === "side";
@@ -283,6 +292,78 @@ export function PhotoNoteEditor({
     />
   ) : null;
 
+  const voiceColor = simple ? FG : theme.colors.primaryForeground;
+  /** The voice note button, or the recording bar and live words while it runs. */
+  const voiceControls = (
+    <>
+      {listening ? (
+        <View
+          style={[styles.recording, typing && styles.recordingTyping]}
+          accessibilityLiveRegion="polite"
+        >
+          {voice.phase === "recording" ? (
+            <View style={styles.recordingDot} />
+          ) : (
+            <ActivityIndicator size="small" color={FG} />
+          )}
+          <Text style={styles.recordingText} numberOfLines={1}>
+            {voice.phase === "transcribing"
+              ? TRANSCRIBING_LABEL
+              : voice.phase === "starting"
+                ? "Starting the mic..."
+                : `Recording ${formatElapsed(voice.elapsedMs)}`}
+          </Text>
+          {voice.phase === "recording" && !typing ? (
+            <Text style={styles.recordingLimit} numberOfLines={1}>
+              {`max ${formatElapsed(VOICE_NOTE_MAX_SECONDS * 1000)}`}
+            </Text>
+          ) : null}
+          {voice.phase === "recording" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Stop recording"
+              accessibilityHint="Stops and adds your words to the note"
+              onPress={() => void voice.stop()}
+              style={styles.stop}
+            >
+              <Icon icon={Square} size="sm" color={FG} />
+              <Text style={styles.stopText}>Stop</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : !typing ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={VOICE_NOTE_LABEL}
+          accessibilityHint="Records a spoken note. Tap Stop when finished."
+          onPress={startVoiceNote}
+          style={[
+            styles.voice,
+            simple ? styles.voiceQuiet : { backgroundColor: theme.colors.primary },
+          ]}
+        >
+          <Icon icon={Mic} size={simple ? "sm" : "md"} color={voiceColor} />
+          <Text style={[styles.voiceText, simple && styles.voiceTextQuiet, { color: voiceColor }]}>
+            {VOICE_NOTE_LABEL}
+          </Text>
+        </Pressable>
+      ) : null}
+
+      {listening && voice.liveText !== null ? (
+        <ScrollView
+          ref={liveScroll}
+          style={[styles.live, typing && styles.liveTyping]}
+          nestedScrollEnabled
+          onContentSizeChange={() => liveScroll.current?.scrollToEnd({ animated: true })}
+        >
+          <Text style={[styles.liveText, !voice.liveText && styles.liveHint]}>
+            {voice.liveText || LIVE_WORDS_HINT}
+          </Text>
+        </ScrollView>
+      ) : null}
+    </>
+  );
+
   const availableHeight = screen.height - insets.top - keyboard.overlap - spacing.sm * 2;
 
   return (
@@ -328,15 +409,29 @@ export function PhotoNoteEditor({
               <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
                 {title}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={close}
-                hitSlop={8}
-                style={styles.close}
-              >
-                <Icon icon={X} size="md" color={FG} />
-              </Pressable>
+              {simple ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Done"
+                  onPress={done}
+                  hitSlop={4}
+                  style={[styles.doneHeader, { backgroundColor: theme.colors.primary }]}
+                >
+                  <Text style={[styles.doneText, { color: theme.colors.primaryForeground }]}>
+                    Done
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  onPress={close}
+                  hitSlop={8}
+                  style={styles.close}
+                >
+                  <Icon icon={X} size="md" color={FG} />
+                </Pressable>
+              )}
             </View>
           ) : null}
 
@@ -382,68 +477,7 @@ export function PhotoNoteEditor({
                 </View>
               ) : null}
 
-              {listening ? (
-                <View
-                  style={[styles.recording, typing && styles.recordingTyping]}
-                  accessibilityLiveRegion="polite"
-                >
-                  {voice.phase === "recording" ? (
-                    <View style={styles.recordingDot} />
-                  ) : (
-                    <ActivityIndicator size="small" color={FG} />
-                  )}
-                  <Text style={styles.recordingText} numberOfLines={1}>
-                    {voice.phase === "transcribing"
-                      ? TRANSCRIBING_LABEL
-                      : voice.phase === "starting"
-                        ? "Starting the mic..."
-                        : `Recording ${formatElapsed(voice.elapsedMs)}`}
-                  </Text>
-                  {voice.phase === "recording" && !typing ? (
-                    <Text style={styles.recordingLimit} numberOfLines={1}>
-                      {`max ${formatElapsed(VOICE_NOTE_MAX_SECONDS * 1000)}`}
-                    </Text>
-                  ) : null}
-                  {voice.phase === "recording" ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Stop recording"
-                      accessibilityHint="Stops and adds your words to the note"
-                      onPress={() => void voice.stop()}
-                      style={styles.stop}
-                    >
-                      <Icon icon={Square} size="sm" color={FG} />
-                      <Text style={styles.stopText}>Stop</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : !typing ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={VOICE_NOTE_LABEL}
-                  accessibilityHint="Records a spoken note. Tap Stop when finished."
-                  onPress={startVoiceNote}
-                  style={[styles.voice, { backgroundColor: theme.colors.primary }]}
-                >
-                  <Icon icon={Mic} size="md" color={theme.colors.primaryForeground} />
-                  <Text style={[styles.voiceText, { color: theme.colors.primaryForeground }]}>
-                    {VOICE_NOTE_LABEL}
-                  </Text>
-                </Pressable>
-              ) : null}
-
-              {listening && voice.liveText !== null ? (
-                <ScrollView
-                  ref={liveScroll}
-                  style={[styles.live, typing && styles.liveTyping]}
-                  nestedScrollEnabled
-                  onContentSizeChange={() => liveScroll.current?.scrollToEnd({ animated: true })}
-                >
-                  <Text style={[styles.liveText, !voice.liveText && styles.liveHint]}>
-                    {voice.liveText || LIVE_WORDS_HINT}
-                  </Text>
-                </ScrollView>
-              ) : null}
+              {simple ? null : voiceControls}
 
               {typing && dictating ? (
                 <View style={styles.hintRow} accessibilityLiveRegion="polite">
@@ -465,6 +499,8 @@ export function PhotoNoteEditor({
                 accessibilityLabel="Photo note"
                 accessibilityHint="Shown as the caption under the photo"
               />
+
+              {simple ? voiceControls : null}
 
               {typing && dictating && !voiceMessage && layout.typingThumb > 40 ? (
                 <Text style={styles.detail} numberOfLines={1}>
@@ -519,7 +555,7 @@ export function PhotoNoteEditor({
             ) : null}
           </ScrollView>
 
-          {!typing ? (
+          {!typing && !simple ? (
             <View style={[styles.actions, wide && styles.actionsWide]}>
               {actions.map((action) => (
                 <Pressable
@@ -616,6 +652,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   voiceText: { fontSize: 16, fontWeight: "800" },
+  /* Sized to its words, so the note stays the main thing in the window. */
+  voiceQuiet: { alignSelf: "flex-start", backgroundColor: "rgba(255,255,255,0.12)" },
+  voiceTextQuiet: { fontSize: 15, fontWeight: "700" },
   recording: {
     flexDirection: "row",
     alignItems: "center",
@@ -705,6 +744,12 @@ const styles = StyleSheet.create({
     gap: 6,
     minHeight: HIT_TARGET,
     paddingHorizontal: spacing.xl,
+    borderRadius: radius.pill,
+  },
+  doneHeader: {
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
   },
   doneGrow: { flexGrow: 1 },
