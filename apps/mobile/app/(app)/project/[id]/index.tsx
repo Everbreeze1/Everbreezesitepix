@@ -32,7 +32,6 @@ import {
   QrCode,
   FileArchive,
   Share2,
-  SlidersHorizontal,
   Sparkles,
   SquareCheckBig,
   Star,
@@ -96,8 +95,9 @@ import { listProjectBoards } from "@/api/pipelines";
 import {
   activeFilterCount,
   filterPhotos,
-  PHASE_FILTER_LABELS,
+  phaseFilterLabel,
   phasePill,
+  PHONE_MAX_SHORT_SIDE,
   photoGridColumns,
   photoTagCounts,
   toggleTag,
@@ -139,18 +139,13 @@ import {
   ProjectCrew,
   ActionSheet,
   Chip,
-  ChipGroup,
   Icon,
   EmptyState,
   ErrorState,
   PhotoThumb,
   SkeletonList,
   Text as UIText,
-  type ChipOption,
 } from "@/ui";
-
-/* The web's chips and words: All captures, Before work, After work, Needs review. */
-const FILTERS: ChipOption<PhaseFilter>[] = PHASE_FILTER_LABELS;
 
 const GRID_GAP = spacing.sm;
 
@@ -242,9 +237,14 @@ export default function ProjectDetailScreen() {
   const screenWidth = layout.width;
   // The photo grid's gutter, plus the notch of a phone on its side (zero upright).
   const gridSide = spacing.lg + layout.safeSide;
-  /* The web Filters popover's Photo size. Medium is the grid phones always drew. */
+  /* The web Filters popover's Photo size. Medium is two across on an upright phone. */
   const [photoSize, setPhotoSize] = useState<PhotoSize>("md");
-  const columns = photoGridColumns(screenWidth - gridSide * 2, photoSize);
+  const columns = photoGridColumns(
+    screenWidth - gridSide * 2,
+    photoSize,
+    // The short side, so a phone turned on its side is still a phone.
+    Math.min(layout.width, layout.height) < PHONE_MAX_SHORT_SIDE,
+  );
   /*
    * `photo` is a deep link, not something this screen ever sets.
    *
@@ -262,13 +262,13 @@ export default function ProjectDetailScreen() {
   const theme = useTheme();
   const [filter, setFilter] = useState<PhaseFilter>("all");
   /*
-   * The web grid's other filters: tags (any-of or all-of), photos against
-   * videos, and whether the tag row is showing at all. Hiding the row clears
-   * the tag filter, so a filter nobody can see never narrows the grid.
+   * The web grid's other filters: tags (any-of or all-of) and photos against
+   * videos. They and the phase live behind the dot menu, so the photos get the
+   * room (Aj, 2027-01-01). Whatever is on shows as a chip over the grid, so a
+   * filter nobody can see never narrows it.
    */
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [tagLogic, setTagLogic] = useState<TagLogic>("or");
-  const [showTags, setShowTags] = useState(false);
   const [media, setMedia] = useState<MediaFilter>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
   /*
@@ -381,7 +381,12 @@ export default function ProjectDetailScreen() {
   });
   const videos = videosQuery.data ?? [];
   const showPhotos = media !== "videos";
-  const moreFilters = activeFilterCount({ tags: tagFilter, media });
+  const filterCount = activeFilterCount({ phase: filter, tags: tagFilter, media });
+  const clearFilters = () => {
+    setFilter("all");
+    setTagFilter([]);
+    setMedia("all");
+  };
 
   /*
    * The stage name, for the edit sheet: where a stage owns the status, the
@@ -1077,23 +1082,32 @@ export default function ProjectDetailScreen() {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={
-                            moreFilters > 0 ? `Filters, ${moreFilters} on` : "Filters"
+                            filterCount > 0 ? `Filter photos, ${filterCount} on` : "Filter photos"
                           }
-                          accessibilityHint="Tags, photos or videos, photo size and order"
+                          accessibilityHint="Before or after, tags, photos or videos, photo size and order"
                           onPress={() => setFiltersOpen(true)}
                           hitSlop={12}
-                          style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                          style={({ pressed }) => ({
+                            width: 32,
+                            height: 32,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            borderRadius: radius.pill,
+                            backgroundColor:
+                              filterCount > 0 ? theme.colors.primary : theme.colors.card,
+                            opacity: pressed ? 0.6 : 1,
+                          })}
                         >
-                          <SlidersHorizontal
-                            size={16}
-                            strokeWidth={2.25}
-                            color={theme.colors.primary}
+                          <MoreGlyph
+                            size={20}
+                            color={
+                              filterCount > 0
+                                ? theme.colors.primaryForeground
+                                : theme.colors.primary
+                            }
                           />
-                          <UIText variant="bodyStrong" tone="primary" style={{ fontWeight: "700" }}>
-                            {moreFilters > 0 ? `Filters (${moreFilters})` : "Filters"}
-                          </UIText>
                         </Pressable>
-                        {/* Newest or oldest first is set in Filters, as on the web. */}
+                        {/* Newest or oldest first is set in the same menu. */}
                       </View>
                     </View>
 
@@ -1113,71 +1127,43 @@ export default function ProjectDetailScreen() {
                     ) : null}
 
                     {/*
-                      Was a hand-rolled row of Pressables with its own chip
-                      style. The same control exists on the gallery and the
-                      task list, so it lives in the kit now and all three agree
-                      on height.
+                      Only the filters that are on, each a tap to take off. With
+                      none on there is no row at all, and the photos start here.
                     */}
-                    {showPhotos ? (
-                      <View style={{ marginHorizontal: -spacing.lg, marginBottom: spacing.md }}>
-                        <ChipGroup
-                          options={FILTERS}
-                          value={filter}
-                          onChange={setFilter}
-                          label="Filter photos by phase"
-                        />
-                      </View>
-                    ) : null}
-
-                    {/*
-                      The photo tags, as the web's tag panel: tap to filter,
-                      tap again to drop it. Any or all is set in Filters.
-                    */}
-                    {showPhotos && showTags ? (
-                      <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                          }}
-                        >
-                          <UIText variant="overline" tone="muted">
-                            {`PHOTO TAGS · MATCH ${tagLogic === "and" ? "ALL" : "ANY"}`}
-                          </UIText>
-                          {tagFilter.length > 0 ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              onPress={() => setTagFilter([])}
-                              hitSlop={12}
-                            >
-                              <UIText
-                                variant="caption"
-                                tone="primary"
-                                style={{ fontWeight: "700" }}
-                              >
-                                Clear
-                              </UIText>
-                            </Pressable>
-                          ) : null}
-                        </View>
-                        {tagCounts.length === 0 ? (
-                          <UIText variant="caption" tone="muted">
-                            None of the loaded photos are tagged yet.
-                          </UIText>
-                        ) : (
-                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-                            {tagCounts.map(({ tag, count }) => (
-                              <Chip
-                                key={tag}
-                                label={tag}
-                                count={count}
-                                selected={tagFilter.includes(tag)}
-                                onPress={() => setTagFilter((current) => toggleTag(current, tag))}
-                              />
-                            ))}
-                          </View>
-                        )}
+                    {filterCount > 0 ? (
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          flexWrap: "wrap",
+                          gap: spacing.sm,
+                          marginBottom: spacing.md,
+                        }}
+                      >
+                        {filter !== "all" ? (
+                          <Chip
+                            label={phaseFilterLabel(filter)}
+                            icon={X}
+                            selected
+                            onPress={() => setFilter("all")}
+                          />
+                        ) : null}
+                        {tagFilter.map((tag) => (
+                          <Chip
+                            key={tag}
+                            label={tag}
+                            icon={X}
+                            selected
+                            onPress={() => setTagFilter((current) => toggleTag(current, tag))}
+                          />
+                        ))}
+                        {media !== "all" ? (
+                          <Chip
+                            label={media === "photos" ? "Photos only" : "Videos only"}
+                            icon={X}
+                            selected
+                            onPress={() => setMedia("all")}
+                          />
+                        ) : null}
                       </View>
                     ) : null}
 
@@ -1220,16 +1206,11 @@ export default function ProjectDetailScreen() {
               ) : (
                 <EmptyState
                   icon={ImageOff}
-                  title={
-                    tagFilter.length > 0 ? "Nothing matches these filters" : "Nothing in this phase"
-                  }
-                  body="Switch the filter above, or tag some photos as you shoot them."
+                  title="Nothing matches these filters"
+                  body="Take a filter off above, or tag some photos as you shoot them."
                   action={{
                     label: "Show all",
-                    onPress: () => {
-                      setFilter("all");
-                      setTagFilter([]);
-                    },
+                    onPress: clearFilters,
                   }}
                 />
               )
@@ -1304,7 +1285,7 @@ export default function ProjectDetailScreen() {
                               {
                                 borderColor: picked ? theme.colors.primary : "transparent",
                                 // Unpicked tiles dim so the chosen ones read at a
-                                // glance across a three-column grid.
+                                // glance across the grid.
                                 backgroundColor: picked ? "transparent" : "rgba(0,0,0,0.35)",
                               },
                             ]}
@@ -1399,11 +1380,13 @@ export default function ProjectDetailScreen() {
       <PhotoFilterSheet
         visible={filtersOpen}
         onClose={() => setFiltersOpen(false)}
-        showTags={showTags}
-        onShowTags={(next) => {
-          setShowTags(next);
-          if (!next) setTagFilter([]);
-        }}
+        phase={filter}
+        onPhase={setFilter}
+        tags={tagCounts}
+        selectedTags={tagFilter}
+        onToggleTag={(tag) => setTagFilter((current) => toggleTag(current, tag))}
+        activeCount={filterCount}
+        onClear={clearFilters}
         logic={tagLogic}
         onLogic={setTagLogic}
         media={media}

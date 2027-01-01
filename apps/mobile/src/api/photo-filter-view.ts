@@ -15,7 +15,7 @@ export type PhotoSize = "sm" | "md" | "lg";
 export type PhotoOrder = "newest" | "oldest";
 
 /**
- * The phase chips, in the web's words and order.
+ * The phase choices, in the web's words and order.
  *
  * "Needs review" is the untagged bucket: a photo nobody has marked before or
  * after yet. It was "Untagged" here, which read as "has no tags" and sent
@@ -27,6 +27,10 @@ export const PHASE_FILTER_LABELS: { id: PhaseFilter; label: string }[] = [
   { id: "after", label: "After work" },
   { id: "untagged", label: "Needs review" },
 ];
+
+export function phaseFilterLabel(phase: PhaseFilter): string {
+  return PHASE_FILTER_LABELS.find((option) => option.id === phase)?.label ?? "All captures";
+}
 
 /**
  * The pill in a tile's corner, as the web grid draws it: Before, After,
@@ -42,15 +46,25 @@ export function phasePill(phase: string | null): {
   return { label: "Needs review", tone: "review" };
 }
 
+/** A screen whose short side is under this is a phone, whichever way it is held. */
+export const PHONE_MAX_SHORT_SIDE = 600;
+
 /**
  * Tiles across for a photo size.
  *
- * Medium is the grid every phone has always drawn (three across, more on a
- * tablet). Small packs a contact sheet for scanning a long job; Large drops to
- * two across on a phone so a detail can be read without opening the photo.
+ * On a phone, Medium is two across upright so a photo can be read without
+ * opening it (Aj, 2027-01-01); it was three. Small is that old three-across
+ * grid for scanning a long job, and Large is one photo the width of the screen.
+ * Each fits more across when the phone is on its side. A tablet has the room
+ * already and keeps its denser grid.
  */
-export function photoGridColumns(width: number, size: PhotoSize): number {
+export function photoGridColumns(width: number, size: PhotoSize, phone: boolean): number {
   const w = Math.max(0, width);
+  if (phone) {
+    if (size === "sm") return Math.max(3, Math.floor(w / 105));
+    if (size === "lg") return Math.max(1, Math.floor(w / 300));
+    return Math.max(2, Math.floor(w / 170));
+  }
   if (size === "sm") return Math.min(10, Math.max(4, Math.floor(w / 80)));
   if (size === "lg") return Math.min(6, Math.max(2, Math.floor(w / 170)));
   return Math.min(8, Math.max(3, Math.floor(w / 105)));
@@ -100,7 +114,15 @@ export function toggleTag(selected: string[], tag: string): string[] {
   return selected.includes(tag) ? selected.filter((t) => t !== tag) : [...selected, tag];
 }
 
-/** How many filters beyond the phase chips are narrowing the grid, for the button. */
-export function activeFilterCount(filters: { tags: string[]; media: MediaFilter }): number {
-  return (filters.tags.length > 0 ? 1 : 0) + (filters.media !== "all" ? 1 : 0);
+/** How many filters are narrowing the grid, for the dot menu. */
+export function activeFilterCount(filters: {
+  phase: PhaseFilter;
+  tags: string[];
+  media: MediaFilter;
+}): number {
+  return (
+    (filters.phase !== "all" ? 1 : 0) +
+    (filters.tags.length > 0 ? 1 : 0) +
+    (filters.media !== "all" ? 1 : 0)
+  );
 }

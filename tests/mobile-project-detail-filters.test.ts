@@ -3,6 +3,8 @@ import {
   activeFilterCount,
   filterPhotos,
   normalizedPhase,
+  phaseFilterLabel,
+  photoGridColumns,
   photoTagCounts,
   toggleTag,
 } from "../apps/mobile/src/api/photo-filter-view";
@@ -48,8 +50,27 @@ describe("project photo filters", () => {
   it("toggles a tag and counts the active filters", () => {
     expect(toggleTag(["a"], "b")).toEqual(["a", "b"]);
     expect(toggleTag(["a", "b"], "a")).toEqual(["b"]);
-    expect(activeFilterCount({ tags: [], media: "all" })).toBe(0);
-    expect(activeFilterCount({ tags: ["a"], media: "videos" })).toBe(2);
+    expect(activeFilterCount({ phase: "all", tags: [], media: "all" })).toBe(0);
+    expect(activeFilterCount({ phase: "all", tags: ["a"], media: "videos" })).toBe(2);
+    // The phase has no row of its own any more, so the dot menu has to count it.
+    expect(activeFilterCount({ phase: "before", tags: [], media: "all" })).toBe(1);
+    expect(phaseFilterLabel("before")).toBe("Before work");
+  });
+});
+
+describe("project photo grid size", () => {
+  it("draws two big photos across an upright phone, three on Small, one on Large", () => {
+    // Content widths of an iPhone SE, 15 and 15 Pro Max, less the gutters.
+    for (const width of [288, 361, 398]) {
+      expect(photoGridColumns(width, "md", true)).toBe(2);
+      expect(photoGridColumns(width, "sm", true)).toBe(3);
+      expect(photoGridColumns(width, "lg", true)).toBe(1);
+    }
+  });
+
+  it("fits more across a phone on its side and leaves tablets as they were", () => {
+    expect(photoGridColumns(700, "md", true)).toBe(4);
+    expect(photoGridColumns(788, "md", false)).toBe(7);
   });
 });
 
