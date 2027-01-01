@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
+import { pickableAssignees, taskEditRights } from "@everlumen/shared/team-permissions";
 import { listProjectPeople } from "@/api/task-comments";
 import { memberLabel, type MentionMember } from "@/api/task-mentions";
 import { TASK_PRIORITY_LABELS, type TaskPriority } from "@/api/task-status";
 import type { TaskDraft, TaskRow } from "@/api/tasks";
 import { DueDateField } from "@/components/DueDateField";
+import { useTaskViewer } from "@/lib/use-access";
 import { HIT_TARGET, spacing, useTheme } from "@/theme";
 import { Check, Flag, UserX } from "@/ui/icons";
 import { Avatar, Button, Chip, Field, Icon, ListGroup, RowDivider, Sheet, Text } from "@/ui";
@@ -20,6 +22,9 @@ import { Avatar, Button, Chip, Field, Icon, ListGroup, RowDivider, Sheet, Text }
  * Everything here is optional except the title. A task with only a title is a
  * useful task, and a form that refuses to save without an assignee and a date
  * is a form people work around by not using it.
+ *
+ * Team members are offered only themselves as the assignee: handing a task to
+ * somebody else is for owners and managers (see `taskEditRights`).
  */
 
 export type TaskEditorSheetProps = {
@@ -51,6 +56,9 @@ export function TaskEditorSheet({
   const [assignee, setAssignee] = useState<MentionMember | null>(null);
   const [touched, setTouched] = useState(false);
 
+  const viewer = useTaskViewer(visible);
+  const rights = taskEditRights(viewer, task ?? null);
+
   const membersQuery = useQuery({
     queryKey: ["project-people", projectId],
     queryFn: () => listProjectPeople(projectId),
@@ -72,6 +80,15 @@ export function TaskEditorSheet({
       ...members,
     ];
   }, [membersQuery.data, task]);
+
+  const choices = pickableAssignees(
+    people,
+    (member) => member.user_id,
+    rights,
+    viewer,
+    task?.assignee_user_id,
+  );
+  const canClear = !task?.assignee_user_id || rights.canGiveBack;
 
   /*
    * Reset when the sheet opens, not when it closes.
@@ -175,14 +192,16 @@ export function TaskEditorSheet({
           Assigned to
         </Text>
         <ListGroup>
-          <AssigneeRow
-            title="Nobody yet"
-            selected={assignee === null}
-            onPress={() => setAssignee(null)}
-          />
-          {people.map((member) => (
+          {canClear ? (
+            <AssigneeRow
+              title="Nobody yet"
+              selected={assignee === null}
+              onPress={() => setAssignee(null)}
+            />
+          ) : null}
+          {choices.map((member, index) => (
             <View key={member.user_id}>
-              <RowDivider />
+              {canClear || index > 0 ? <RowDivider /> : null}
               <AssigneeRow
                 title={memberLabel(member)}
                 subtitle={member.email ?? undefined}
@@ -193,6 +212,11 @@ export function TaskEditorSheet({
             </View>
           ))}
         </ListGroup>
+        {!rights.canAssign && viewer.role !== undefined ? (
+          <Text variant="caption" tone="muted">
+            Only an owner or manager can assign a task to someone else.
+          </Text>
+        ) : null}
         {membersQuery.isLoading ? (
           <Text variant="caption" tone="muted">
             Loading teammates

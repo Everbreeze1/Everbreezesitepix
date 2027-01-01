@@ -74,6 +74,8 @@ export function useTeamMembers() {
     myRole,
     /** Workspace admin or project manager - allowed to close another crew member's work. */
     isManager: isManagerRole(myRole),
+    /** For `taskEditRights`: null is a solo account, undefined is not known yet. */
+    taskRole: q.data ? (q.data.myRole ?? null) : undefined,
     /** Pending invitees. They have no auth user yet, so they are NOT assignable. */
     pendingInvites: ((q.data as any)?.invites ?? []) as Array<{
       id: string;

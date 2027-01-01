@@ -19,8 +19,15 @@ import {
   taskPhotoProgress,
   taskPhotoStatus,
 } from "@everlumen/shared";
+import { taskEditRights } from "@everlumen/shared/team-permissions";
 import { Image } from "expo-image";
-import { deleteTask, listProjectTasks, type TaskDraft, type TaskRow } from "@/api/tasks";
+import {
+  deleteTask,
+  listProjectTasks,
+  taskEditChanges,
+  type TaskDraft,
+  type TaskRow,
+} from "@/api/tasks";
 import { canDeleteTask } from "@/api/record-edit-rules";
 import { getTaskPhotoState, type TaskPhoto } from "@/api/task-photos";
 import {
@@ -62,6 +69,7 @@ import { PhotoViewer } from "@/components/photo-viewer";
 import { TaskEditorSheet } from "@/components/TaskEditorSheet";
 import { TaskPhotoStatusSheet, TASK_PHOTO_STATUS_ICONS } from "@/components/TaskPhotoStatusSheet";
 import { useAuth } from "@/lib/auth";
+import { useTaskViewer } from "@/lib/use-access";
 import { useSetTaskPhotoStatus } from "@/lib/use-task-photo-status";
 import { taskEditRowId, type TaskEditPayload } from "@/offline/handlers";
 import { enqueue } from "@/offline/outbox";
@@ -143,6 +151,8 @@ export default function TaskDetailScreen() {
   });
 
   const task = tasksQuery.data?.find((row) => row.id === id) ?? null;
+  const viewer = useTaskViewer();
+  const rights = taskEditRights(viewer, task);
 
   const photosQuery = useQuery({
     // "rows": older saved results lack the columns the photo viewer needs.
@@ -203,11 +213,12 @@ export default function TaskDetailScreen() {
    * and must not replace one another.
    */
   const saveEdit = useCallback(
-    async (next: TaskDraft) => {
+    async (next: Partial<TaskDraft>, assignedBy?: string | null) => {
       if (!id) return;
+      const shown = assignedBy === undefined ? next : { ...next, assigned_by: assignedBy };
 
       queryClient.setQueryData<TaskRow[]>(tasksKey, (current) =>
-        (current ?? []).map((row) => (row.id === id ? { ...row, ...next } : row)),
+        (current ?? []).map((row) => (row.id === id ? { ...row, ...shown } : row)),
       );
       setEditing(false);
 
@@ -401,12 +412,14 @@ export default function TaskDetailScreen() {
                   onPress={confirmDeleteTask}
                 />
               ) : null}
-              <IconButton
-                icon={PenLine}
-                accessibilityLabel="Edit task"
-                tone="primary"
-                onPress={() => setEditing(true)}
-              />
+              {rights.canEdit ? (
+                <IconButton
+                  icon={PenLine}
+                  accessibilityLabel="Edit task"
+                  tone="primary"
+                  onPress={() => setEditing(true)}
+                />
+              ) : null}
             </View>
           ) : null
         }
@@ -446,6 +459,26 @@ export default function TaskDetailScreen() {
             on and when it is due were only visible on the screen behind.
           */}
           {task ? <TaskSummary task={task} /> : null}
+
+          {/* Team members cannot open the editor on somebody else's task. */}
+          {task && viewer.role !== undefined && !rights.canEdit && rights.canTake ? (
+            <Button
+              label="Take this task"
+              icon={User}
+              onPress={() =>
+                void saveEdit(
+                  { assignee_user_id: user?.id ?? null, assignee_email: user?.email ?? null },
+                  user?.id ?? null,
+                )
+              }
+            />
+          ) : task && viewer.role !== undefined && !rights.canEdit && rights.canGiveBack ? (
+            <Button
+              label="Give this task back"
+              variant="secondary"
+              onPress={() => void saveEdit({ assignee_user_id: null, assignee_email: null }, null)}
+            />
+          ) : null}
 
           {photoState && photoState.photos.length > 0 ? (
             <View style={{ gap: spacing.sm }}>
@@ -702,7 +735,7 @@ export default function TaskDetailScreen() {
         onClose={() => setEditing(false)}
         projectId={projectId ?? ""}
         task={task}
-        onSave={(next) => void saveEdit(next)}
+        onSave={(next) => void saveEdit(taskEditChanges(task, next))}
       />
 
       <TaskPhotoStatusSheet
