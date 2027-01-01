@@ -62,6 +62,7 @@ import { PhotoViewer } from "@/components/photo-viewer";
 import { TaskEditorSheet } from "@/components/TaskEditorSheet";
 import { TaskPhotoStatusSheet, TASK_PHOTO_STATUS_ICONS } from "@/components/TaskPhotoStatusSheet";
 import { useAuth } from "@/lib/auth";
+import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
 import { useSetTaskPhotoStatus } from "@/lib/use-task-photo-status";
 import { taskEditRowId, type TaskEditPayload } from "@/offline/handlers";
 import { enqueue } from "@/offline/outbox";
@@ -244,6 +245,7 @@ export default function TaskDetailScreen() {
         (current ?? []).filter((row) => row.id !== id),
       );
       void queryClient.invalidateQueries({ queryKey: tasksKey });
+      void queryClient.invalidateQueries({ queryKey: [MY_OPEN_TASKS] });
       if (router.canGoBack()) router.back();
       else if (projectId) router.replace(`/project/${projectId}/tasks`);
       else router.replace("/");

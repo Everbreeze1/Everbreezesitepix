@@ -13,10 +13,12 @@
  * crowded for users"): the planning tools a CRM would have (Schedule, Maps,
  * Pipelines) and the app's other browse screens wait behind that one row.
  *
- * Tasks, Walkthroughs and Reports have no row at all: each is a tab on its
- * project, beside its photos (Aj, 2026-12-28: "those two should be on project
- * level"). The `/walkthroughs` and `/reports` screens that listed them across
+ * Walkthroughs and Reports have no row at all: each is a tab on its project, beside
+ * its photos (Aj, 2026-12-28: "those two should be on project level"). The `/walkthroughs` and `/reports` screens that listed them across
  * every job are still in the app, with nothing linking to them.
+ *
+ * Tasks is the signed-in person's own list, across every job (Aj, 2027-01-01).
+ * Each project still keeps its full list on its Tasks tab.
  *
  * Notifications is not a row either. The bell sits in the header at the top of
  * the page, where it shows the unread count, and a second copy in this list
@@ -36,6 +38,7 @@
 export type AppMenuIcon =
   | "overview"
   | "projects"
+  | "tasks"
   | "photos"
   | "map"
   | "pipelines"
@@ -96,6 +99,7 @@ export const APP_MENU: AppMenuGroup[] = [
     items: [
       { label: "Overview", href: "/", icon: "overview", tab: true },
       { label: "Projects", href: "/projects", icon: "projects", tab: true },
+      { label: "Tasks", href: "/tasks", icon: "tasks", tab: true },
       { label: "Photo Library", href: "/gallery", icon: "photos", tab: true },
     ],
   },

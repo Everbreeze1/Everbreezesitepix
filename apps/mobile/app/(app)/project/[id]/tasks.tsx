@@ -20,6 +20,7 @@ import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
 import { QueueBanner } from "@/components/QueueBanner";
 import { TaskEditorSheet } from "@/components/TaskEditorSheet";
 import { useAuth } from "@/lib/auth";
+import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
 import {
   taskCreateRowId,
   taskRowId,
@@ -212,6 +213,7 @@ export default function ProjectTasksScreen() {
       try {
         await deleteTask(task.id);
         void queryClient.invalidateQueries({ queryKey });
+        void queryClient.invalidateQueries({ queryKey: [MY_OPEN_TASKS] });
       } catch (e) {
         if (previous) queryClient.setQueryData(queryKey, previous);
         Alert.alert(

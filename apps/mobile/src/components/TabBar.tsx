@@ -26,7 +26,7 @@ import { withAlpha } from "./AppMenu";
  * **On a tablet, or any screen in landscape, there is no bar at all.** A
  * full-height rail and then a floating menu button stood on the right edge
  * there. Now the menu is at the top right of every page, Home included (Aj,
- * 2026-12-28), and `AppMenu` lists these four with everything else, so the
+ * 2026-12-28), and `AppMenu` lists these five with everything else, so the
  * page keeps the full width.
  */
 export function TabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {

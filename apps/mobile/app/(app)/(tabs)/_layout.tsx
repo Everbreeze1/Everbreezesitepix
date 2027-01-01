@@ -1,16 +1,19 @@
-import { FolderKanban, House, Images, User } from "@/ui/icons";
+import { FolderKanban, House, Images, ListTodo, User } from "@/ui/icons";
+import { View } from "react-native";
 import Tabs from "expo-router/js-tabs";
 import { TabBar } from "@/components/TabBar";
+import { tasksTabLabel } from "@/api/dashboard-view";
+import { useMyTaskCount, useRefreshMyTasksOnFocus } from "@/lib/use-my-tasks";
 import { useRightRail } from "@/theme";
-import { Icon } from "@/ui";
+import { CountBadge, Icon } from "@/ui";
 
 /**
- * The four top-level surfaces. The bar carries no camera: capture belongs to a
+ * The five top-level surfaces. The bar carries no camera: capture belongs to a
  * job, so it is on Home and on each project page (see `TabBar`).
  *
- * Which four is a judgement about the field, not a mirror of the web sidebar.
+ * Which five is a judgement about the field, not a mirror of the web sidebar.
  * The bar holds the set someone standing on a site opens: what needs them, the
- * jobs, the pictures, and their own account. Everything else the web sidebar
+ * jobs, their own tasks, the pictures, and their account. Everything else the web sidebar
  * lists is one tap further, in the app menu (`AppMenu`), which Home's header
  * opens on a phone.
  *
@@ -22,16 +25,22 @@ import { Icon } from "@/ui";
  * app. It kept its
  * `/activity` path, so nothing that linked to it broke.
  *
+ * **Tasks sits beside Projects** with the number still open on it (Aj,
+ * 2027-01-01). An alert is easy to miss; the number stays until the work is
+ * done, and turns red when something is late.
+ *
  * `headerShown` is off because the parent stack draws the header. Two
  * navigators both rendering one would stack two title bars on every tab.
  *
- * On a tablet or in landscape there is no bar: these four are rows in the app
+ * On a tablet or in landscape there is no bar: these five are rows in the app
  * menu with everything else. `tabBarPosition` is "right" there so the
  * navigator reports no bottom bar height to the screens. Read here, from the
  * same hook the bar uses, so the two can never disagree after a rotation.
  */
 export default function TabsLayout() {
   const rail = useRightRail();
+  const tasks = useMyTaskCount();
+  useRefreshMyTasksOnFocus();
   return (
     <Tabs
       /*
@@ -55,6 +64,22 @@ export default function TabsLayout() {
         options={{
           title: "Projects",
           tabBarIcon: ({ color }) => <Icon icon={FolderKanban} size="lg" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="tasks"
+        options={{
+          title: "Tasks",
+          tabBarAccessibilityLabel: tasksTabLabel(tasks.open, tasks.overdue),
+          tabBarIcon: ({ color }) => (
+            <View>
+              <Icon icon={ListTodo} size="lg" color={color} />
+              {/* Hung off the icon's corner, so the icon stays centred over its label. */}
+              <View style={{ position: "absolute", top: -6, left: 14 }}>
+                <CountBadge count={tasks.open} tone={tasks.overdue > 0 ? "danger" : "primary"} />
+              </View>
+            </View>
+          ),
         }}
       />
       <Tabs.Screen
