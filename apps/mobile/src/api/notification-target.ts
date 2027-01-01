@@ -114,9 +114,8 @@ function isPlainId(value: string | null | undefined): value is string {
 /**
  * Where tapping a notification should go, or null if nowhere yet.
  *
- * Null is a real answer, not a failure: `/teams`, `/settings` and
- * `/report-issue` notifications point at surfaces the phone does not have
- * native screens for. A row with no target still reads and still marks itself
+ * Null is a real answer, not a failure: `/settings` (billing) notifications
+ * point at a surface the phone does not have a native screen for. A row with no target still reads and still marks itself
  * read; it just does not navigate, which is better than pushing a route that
  * renders blank.
  */
@@ -136,6 +135,14 @@ export function notificationTarget(n: NotificationTargetInput): NotificationTarg
             ? { id: n.entityId, projectId: n.projectId }
             : { id: n.entityId },
         };
+      case "task_comment": {
+        // The entity is the comment, which has no screen: its task does. The
+        // trigger only names that task in the path, so it is read from there.
+        if (!isPlainId(query.task)) break;
+        const params: Record<string, string> = { id: query.task, comment: n.entityId };
+        if (isPlainId(n.projectId)) params.projectId = n.projectId;
+        return { pathname: "/task/[id]", params };
+      }
       case "checklist":
         return { pathname: "/checklist/[id]", params: { id: n.entityId } };
       case "workflow":
@@ -153,11 +160,18 @@ export function notificationTarget(n: NotificationTargetInput): NotificationTarg
    * 2. A comment mention. The entity is the comment, which has no screen of its
    *    own: photos are viewed in the project's lightbox. So it opens the
    *    project with the photo id, which that screen reads to open the lightbox
-   *    directly on the photo somebody wrote about.
+   *    directly on the photo somebody wrote about, and the comment id, which
+   *    opens that photo on its Comments tab. A `?task=` still beats the project.
    */
   if (isPlainId(n.projectId)) {
+    if (isPlainId(query.task)) {
+      return { pathname: "/task/[id]", params: { id: query.task, projectId: n.projectId } };
+    }
     const params: Record<string, string> = { id: n.projectId };
-    if (isPlainId(query.photo)) params.photo = query.photo;
+    if (isPlainId(query.photo)) {
+      params.photo = query.photo;
+      if (n.entityType === "photo_comment" && isPlainId(n.entityId)) params.comment = n.entityId;
+    }
     return { pathname: "/project/[id]", params };
   }
 
@@ -180,6 +194,10 @@ export function notificationTarget(n: NotificationTargetInput): NotificationTarg
 
   const checklist = /^\/projects\/[^/?#]+\/checklists\/([^/?#]+)$/.exec(path);
   if (checklist) return { pathname: "/checklist/[id]", params: { id: checklist[1] } };
+
+  // Somebody joined the team, and a reply to feedback you sent.
+  if (path === "/teams") return { pathname: "/team", params: {} };
+  if (path === "/report-issue") return { pathname: "/report-issue", params: {} };
 
   return null;
 }

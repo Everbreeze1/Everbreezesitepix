@@ -158,7 +158,13 @@ const GRID_GAP = spacing.sm;
 type InPlaceTab = "photos" | "calendar";
 /** Tabs that open the section's own screen, which already exists as a route. */
 type LinkedTab =
-  "documents" | "reports" | "checklists" | "workflows" | "tasks" | "site-logs" | "walkthroughs";
+  | "documents"
+  | "reports"
+  | "checklists"
+  | "workflows"
+  | "tasks"
+  | "site-logs"
+  | "walkthroughs";
 type DetailTab = InPlaceTab | LinkedTab;
 
 /*
@@ -248,7 +254,11 @@ export default function ProjectDetailScreen() {
    * it. Without this the reader lands on a grid of forty photos and has to find
    * the one somebody wrote about, which is the tap doing half its job.
    */
-  const { id, photo: deepLinkPhoto } = useLocalSearchParams<{ id: string; photo?: string }>();
+  const {
+    id,
+    photo: deepLinkPhoto,
+    comment: deepLinkComment,
+  } = useLocalSearchParams<{ id: string; photo?: string; comment?: string }>();
   const theme = useTheme();
   const [filter, setFilter] = useState<PhaseFilter>("all");
   /*
@@ -1589,6 +1599,7 @@ export default function ProjectDetailScreen() {
         projectId={String(id)}
         onEndReached={calendarPick ? undefined : loadMore}
         inProject
+        commentId={deepLinkPhoto ? deepLinkComment : undefined}
       />
     </>
   );

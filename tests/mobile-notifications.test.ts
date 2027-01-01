@@ -8,6 +8,7 @@ import {
   unreadCount,
   type NotificationTargetInput,
 } from "../apps/mobile/src/api/notification-target";
+import { revealOffset } from "../apps/mobile/src/lib/reveal-offset";
 
 /*
  * Notification routing.
@@ -92,7 +93,29 @@ describe("notificationTarget: the structured columns", () => {
     ).toEqual({ pathname: "/task/[id]", params: { id: E, projectId: P } });
   });
 
-  it("ignores an entity type with no screen behind it", () => {
+  it("sends a task comment to its task, on that comment", () => {
+    // The row `notify_task_comment` writes. It used to open the whole project,
+    // because the entity is the comment and only the path names the task.
+    const C = "33333333-3333-3333-3333-333333333333";
+    const row = {
+      ...base,
+      type: "task_comment",
+      entityType: "task_comment",
+      entityId: C,
+      projectId: P,
+    };
+    expect(notificationTarget({ ...row, linkPath: `/projects/${P}?task=${E}` })).toEqual({
+      pathname: "/task/[id]",
+      params: { id: E, projectId: P, comment: C },
+    });
+    // With no task to open, the project is still better than nothing.
+    expect(notificationTarget({ ...row, linkPath: `/projects/${P}` })).toEqual({
+      pathname: "/project/[id]",
+      params: { id: P },
+    });
+  });
+
+  it("opens a photo comment on its photo, with the comment", () => {
     // `photo_comment` is a real entity_type and has no route: photos live in
     // the project lightbox. It has to fall through to the project rather than
     // push "/photo_comment/[id]".
@@ -105,7 +128,23 @@ describe("notificationTarget: the structured columns", () => {
         projectId: P,
         linkPath: `/projects/${P}?photo=${E}`,
       }),
-    ).toEqual({ pathname: "/project/[id]", params: { id: P, photo: E } });
+    ).toEqual({ pathname: "/project/[id]", params: { id: P, photo: E, comment: E } });
+  });
+});
+
+describe("revealOffset", () => {
+  const view = { viewport: 600, margin: 16 };
+
+  it("does not move when the comment is already on screen", () => {
+    expect(revealOffset({ ...view, top: 300, height: 100 })).toBe(0);
+  });
+
+  it("moves just far enough to show one below the fold", () => {
+    expect(revealOffset({ ...view, top: 900, height: 100 })).toBe(416);
+  });
+
+  it("starts a comment taller than the screen at its first line", () => {
+    expect(revealOffset({ ...view, top: 900, height: 2000 })).toBe(884);
   });
 });
 
@@ -142,14 +181,21 @@ describe("notificationTarget: reading a web link path", () => {
     });
   });
 
+  it("opens Teams and Feedback, which have screens on the phone", () => {
+    expect(notificationTarget({ ...base, linkPath: "/teams" })?.pathname).toBe("/team");
+    expect(notificationTarget({ ...base, linkPath: "/report-issue" })?.pathname).toBe(
+      "/report-issue",
+    );
+  });
+
   it("returns null for a surface the phone has no screen for", () => {
     /*
-     * Null is a real answer, not a failure. `/teams`, `/settings` and
-     * `/report-issue` notifications still read and still mark themselves read;
+     * Null is a real answer, not a failure. `/settings` (billing)
+     * notifications still read and still mark themselves read;
      * they just do not navigate, which beats pushing a route that renders
      * blank.
      */
-    for (const path of ["/teams", "/settings", "/report-issue", "/", ""]) {
+    for (const path of ["/settings", "/", ""]) {
       expect(notificationTarget({ ...base, linkPath: path })).toBeNull();
     }
     expect(notificationTarget(base)).toBeNull();

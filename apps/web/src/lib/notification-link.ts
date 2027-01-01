@@ -29,3 +29,25 @@ export function notificationLinkTarget(linkPath: string): NotificationLinkTarget
   // A trailing "?" with nothing after it is a path, not a search.
   return Object.keys(search).length ? { to, search } : { to };
 }
+
+/**
+ * Where opening a notification goes: the thing it is about, not its project.
+ *
+ * Some triggers store only the bare project link ("Task completed", "New
+ * checklist assigned to you"), while the columns beside it always name the task
+ * or checklist. Reading those also fixes the rows already sent. A link that
+ * already points inside the project, such as at a photo, is left alone.
+ */
+export function notificationOpenTarget(n: {
+  linkPath: string | null;
+  projectId: string | null;
+  entityType: string | null;
+  entityId: string | null;
+}): NotificationLinkTarget | null {
+  const project = n.projectId ? `/projects/${n.projectId}` : null;
+  if (project && n.entityId && (!n.linkPath || n.linkPath === project)) {
+    if (n.entityType === "task") return { to: project, search: { task: n.entityId } };
+    if (n.entityType === "checklist") return { to: `${project}/checklists/${n.entityId}` };
+  }
+  return n.linkPath ? notificationLinkTarget(n.linkPath) : null;
+}

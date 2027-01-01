@@ -19,7 +19,7 @@ import { useSubscriptionGate } from "@/hooks/use-subscription-gate";
 import { useNotifications } from "@/hooks/use-notifications";
 import { useTheme } from "@/hooks/use-theme";
 import { formatRelativeTime } from "@/lib/format-time";
-import { notificationLinkTarget } from "@/lib/notification-link";
+import { notificationOpenTarget } from "@/lib/notification-link";
 
 function getInitials(name?: string | null, email?: string | null) {
   const trimmed = name?.trim();
@@ -142,7 +142,8 @@ export function AppHeader() {
                       onClick={() => {
                         void markRead(n.id);
                         setNotifOpen(false);
-                        if (n.linkPath) navigate(notificationLinkTarget(n.linkPath) as any);
+                        const target = notificationOpenTarget(n);
+                        if (target) navigate(target as any);
                       }}
                       className="flex w-full items-start gap-2 px-4 py-3 text-left text-sm transition-colors hover:bg-accent"
                     >
