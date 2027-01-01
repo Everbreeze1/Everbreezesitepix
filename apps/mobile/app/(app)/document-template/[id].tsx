@@ -77,7 +77,7 @@ export default function DocumentTemplateScreen() {
 
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
   const teamId = teamQuery.data?.team?.id ?? null;
-  const canManage = canManageLibrary(teamQuery.data?.myRole, teamQuery.isSuccess);
+  const canManage = canManageLibrary(teamQuery.data, teamQuery.isSuccess);
   const listQuery = useQuery({
     queryKey: ["doc-templates-admin", teamId],
     queryFn: () => listDocTemplates(teamId),

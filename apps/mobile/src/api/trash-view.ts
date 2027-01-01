@@ -99,16 +99,3 @@ export function purgeWarning(project: TrashedProject): string {
 export function deleteWarning(projectName: string): string {
   return `${projectName} moves to the trash and stops appearing in your projects. You have ${RETENTION_DAYS} days to put it back.`;
 }
-
-/**
- * Why this account cannot delete this project, or null.
- *
- * Only the owner can. The server enforces it as `eq("owner_id", userId)` on an
- * update, and an update matching nothing is not an error in PostgREST - the op
- * answers `{ ok: true }` either way. So a teammate would be told the job was
- * deleted and it would still be there. Refusing in the client is what stops
- * that, which makes this message load-bearing rather than decorative.
- */
-export function deleteRefusal(owns: boolean): string | null {
-  return owns ? null : "Only the person who created this job can delete it.";
-}

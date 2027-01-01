@@ -51,7 +51,7 @@ export default function DocumentTemplatesScreen() {
 
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
   const teamId = teamQuery.data?.team?.id ?? null;
-  const canManage = canManageLibrary(teamQuery.data?.myRole, teamQuery.isSuccess);
+  const canManage = canManageLibrary(teamQuery.data, teamQuery.isSuccess);
 
   // Arriving from the Templates chooser opens the create sheet once.
   const { create: createParam } = useLocalSearchParams<{ create?: string }>();

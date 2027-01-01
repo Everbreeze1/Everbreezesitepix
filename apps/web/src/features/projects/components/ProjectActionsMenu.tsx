@@ -46,6 +46,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/everlumen/client";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useConfirm } from "@/hooks/use-confirm";
 import { useProfile } from "@/hooks/use-profile";
@@ -57,6 +58,7 @@ import { ProjectQrDialog } from "./ProjectQrDialog";
 interface ProjectActionsMenuProps {
   project: {
     id: string;
+    created_by?: string | null;
     name: string;
     status: string;
     location: string | null;
@@ -181,6 +183,7 @@ export function ProjectActionsMenu({
 }: ProjectActionsMenuProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { can, canTrash } = useMyPermissions();
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -527,20 +530,22 @@ export function ProjectActionsMenu({
             </DropdownMenuItem>
           )}
 
-          <DropdownMenuItem
-            onClick={() => {
-              setOpen(false);
-              setQrOpen(true);
-            }}
-          >
-            <QrCode className={itemIcon} />
-            {/*
+          {can("share_links") && (
+            <DropdownMenuItem
+              onClick={() => {
+                setOpen(false);
+                setQrOpen(true);
+              }}
+            >
+              <QrCode className={itemIcon} />
+              {/*
               Keeps its hint, and the hint is the whole point: this code now
               resolves without a login, so the person clicking needs to know
               that before they print it and tape it to a door.
             */}
-            <MenuText title="QR code for this job" hint="Anyone can scan it - no sign-in" />
-          </DropdownMenuItem>
+              <MenuText title="QR code for this job" hint="Anyone can scan it - no sign-in" />
+            </DropdownMenuItem>
+          )}
 
           <DropdownMenuItem
             onClick={() => {
@@ -581,21 +586,23 @@ export function ProjectActionsMenu({
             <MenuText title="Recently deleted" />
           </DropdownMenuItem>
 
-          <DropdownMenuItem
-            onClick={() => {
-              setOpen(false);
-              setDeleteOpen(true);
-            }}
-            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
-          >
-            <Trash2 className="mr-2 h-4 w-4 shrink-0" />
-            <span className="min-w-0">
-              <span className="block font-semibold">Delete this project</span>
-              <span className="block text-xs font-normal leading-snug text-destructive/70">
-                Goes to Trash - recoverable for 60 days
+          {canTrash(project.created_by) && (
+            <DropdownMenuItem
+              onClick={() => {
+                setOpen(false);
+                setDeleteOpen(true);
+              }}
+              className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4 shrink-0" />
+              <span className="min-w-0">
+                <span className="block font-semibold">Delete this project</span>
+                <span className="block text-xs font-normal leading-snug text-destructive/70">
+                  Goes to Trash - recoverable for 60 days
+                </span>
               </span>
-            </span>
-          </DropdownMenuItem>
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

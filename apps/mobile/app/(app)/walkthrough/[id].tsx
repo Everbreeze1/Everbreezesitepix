@@ -51,6 +51,7 @@ import {
   walkthroughEditPatch,
 } from "@/api/walkthrough-list-view";
 import { goBack } from "@/lib/navigation";
+import { useMyPermissions } from "@/lib/use-access";
 import { openShareSheet } from "@/api/sharing";
 import { SummaryReport } from "@/components/walkthrough/SummaryReport";
 import { radius, spacing, useLayout, useTheme } from "@/theme";
@@ -102,6 +103,7 @@ function timecode(seconds: number): string {
  * transcript tab: the transcript only exists to write the Summary.
  */
 export default function WalkthroughDetailScreen() {
+  const { canTrash } = useMyPermissions();
   const { id, play } = useLocalSearchParams<{ id: string; tab?: string; play?: string }>();
   const theme = useTheme();
   /*
@@ -789,15 +791,17 @@ export default function WalkthroughDetailScreen() {
                     </Text>
                   ) : null}
                   {holdMessage ? <UploadHold message={holdMessage} /> : null}
-                  <Button
-                    label="Delete walkthrough"
-                    icon={Trash2}
-                    variant="destructive"
-                    fullWidth
-                    loading={busy === "delete"}
-                    disabled={Boolean(busy)}
-                    onPress={confirmDelete}
-                  />
+                  {canTrash(detail.created_by) ? (
+                    <Button
+                      label="Delete walkthrough"
+                      icon={Trash2}
+                      variant="destructive"
+                      fullWidth
+                      loading={busy === "delete"}
+                      disabled={Boolean(busy)}
+                      onPress={confirmDelete}
+                    />
+                  ) : null}
                 </View>
               </View>
             </View>

@@ -465,14 +465,14 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         steps: [
           "Templates need the Pro or Team plan. Below that, the section shows an upgrade card instead.",
           "Everyone on the plan can apply templates to their own projects.",
-          "Only the account owner and Admins can create or edit them. Managers and Standard members see the library read-only.",
+          "The owner, admins and managers can create or edit them, and so can a position with that switched on. Everybody else uses them inside a job.",
         ],
       },
     ],
   },
   {
     id: "teams",
-    title: "Team, roles & permissions",
+    title: "Team, positions & permissions",
     icon: "users",
     blurb: "Invite your crew, set what they can reach, and bring in subcontractors.",
     guides: [
@@ -482,8 +482,8 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         summary: "Add a crew member to your workspace.",
         steps: [
           "Open Team in the sidebar and click Invite teammate.",
-          "Enter their email and send. There is no role to choose here: everyone joins at the base level.",
-          "Once they appear on the roster, open the menu on their row to change their role.",
+          "Enter their email and pick their position. Technician is chosen for you.",
+          "To change it later, pick another position on their row.",
         ],
         tips: [
           "Below the Team plan the invite dialog shows how many seats you have left. Subcontractors never use a seat.",
@@ -491,31 +491,32 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       },
       {
         id: "roles",
-        title: "Roles & permissions",
-        summary: "Owner, Admin, Manager, Standard, Restricted.",
+        title: "Positions & permissions",
+        summary: "The roles on a team: Owner, Admin, Manager, Technician, and your own.",
         steps: [
-          "Owner: whoever created the account. Full control including billing, and the only role that cannot be removed or re-roled, so a workspace can never end up with nobody who can pay the bill.",
-          "Admin: the same access as the Owner. Billing, the team, every project, and the template library.",
-          "Manager: runs their own crew and sees every project. They can re-role Standard and Restricted members, but never another Manager or an Admin. No billing, and no editing of the shared template library. Team plan only.",
-          "Standard: works on every project, but cannot manage the team or billing. On Starter and Pro this seat is simply called Member, because on a flat plan there is no tier above or below it to be standard compared to.",
-          "Restricted: sees only the jobs you assign them, and nothing else in the workspace. Team plan only.",
+          "Owner: whoever created the account. Full control including billing, and the only position that cannot be removed or changed.",
+          "Admin: the same access as the owner.",
+          "Manager: runs jobs and crew, assigns tasks, sends contracts, edits templates and runs the Portfolio. Managers invite and manage technicians only. No billing. Team plan only.",
+          "Technician: works on every job, and creates jobs and tasks. They move only their own photos and jobs to Trash.",
+          "Technician, assigned jobs only: the same, but they see only the jobs you put them on, and do not create jobs. Team plan only.",
+          "Your own positions (Team plan): on the Team page open Positions, then New position. Name it and choose what it can do. Changing it later reaches everybody who has it.",
         ],
         tips: [
-          "Starter is one Admin plus one Member. Pro is deliberately flat: Admins and Members, one level apart. The middle tier (Manager) and per-person job scoping (Restricted) are what the Team plan adds.",
-          "Deleting projects, and editing templates, need Owner or Admin. Every gate is enforced on the server as well as hidden in the app.",
+          "A position prints as the person's job title on reports and documents. Type a different title on the Crew tab if you want one. It never changes what they can do.",
+          "Deleting for good, billing and company details always stay with the owner and admins.",
         ],
       },
       {
         id: "job-scoping",
-        title: "Scope somebody to named jobs",
-        summary: "The Restricted role, and how to pick their jobs.",
+        title: "Limit somebody to certain jobs",
+        summary: "They see only the jobs you choose.",
         steps: [
-          "On the Team page, open the menu on that person's row and set their role to Restricted.",
-          "Open the menu again and choose “Choose their jobs”.",
-          "Tick the jobs they may open. Those are the only ones they can see. With nothing ticked they keep their seat and see no jobs at all.",
+          "On the Team page, set their position to Technician, assigned jobs only.",
+          "In the Assigned jobs column on their row, click Choose jobs.",
+          "Tick the jobs they may open. With nothing ticked they see no jobs at all.",
         ],
         tips: [
-          "Putting a teammate on a job (the crew list on a project) is a different thing, and every plan has it. Scoping a person so that those jobs are all they can reach is the Restricted role, and that is what the Team plan sells.",
+          "Anybody can be put on a job's crew on every plan. Only this position is limited to those jobs, and it comes with the Team plan.",
         ],
       },
       {
@@ -634,10 +635,11 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       {
         id: "profile",
         title: "Update your profile",
-        summary: "Change your name, photo, phone, or job title.",
+        summary: "Change your name, photo, or phone.",
         steps: [
           "Click your name at the bottom of the sidebar to open Account & settings, then Profile.",
           "Edit the fields and click Save.",
+          "Job titles for the crew are set by the owner or a manager, on the Teams page.",
         ],
       },
       {

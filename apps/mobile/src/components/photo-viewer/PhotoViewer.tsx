@@ -64,6 +64,7 @@ import { ViewerCaption } from "./PhotoCaption";
 import { PhotoCommentsThread, photoCommentsKey } from "./PhotoCommentsThread";
 import { PhotoDetailsTab } from "./PhotoDetailsTab";
 import { PanelBody, PanelHeader, type PanelTab } from "./PhotoPanel";
+import { useMyPermissions } from "@/lib/use-access";
 import { PhotoShareSheet } from "./PhotoShareSheet";
 import { PhotoTagSheet } from "./PhotoTagSheet";
 import { PhotoTasksTab, photoTasksKey } from "./PhotoTasksTab";
@@ -265,6 +266,7 @@ function ViewerBody({
   const [area, setArea] = useState<number>(0);
   const [zoomed, setZoomed] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const { can } = useMyPermissions();
   const [shareOpen, setShareOpen] = useState(false);
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
   const [topBarHeight, setTopBarHeight] = useState(0);
@@ -603,7 +605,9 @@ function ViewerBody({
             if (tablet) setPanelOpen(false);
           }}
         />
-        <BarButton icon={Share2} label="Share photo" onPress={() => setShareOpen(true)} />
+        {can("share_links") ? (
+          <BarButton icon={Share2} label="Share photo" onPress={() => setShareOpen(true)} />
+        ) : null}
         <BarButton icon={X} label="Close photo" onPress={onClose} />
       </View>
     </View>

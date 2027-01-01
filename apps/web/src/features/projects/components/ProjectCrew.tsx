@@ -4,8 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useTeamMembers } from "@/hooks/use-team-members";
-import { useSubscription } from "@/hooks/use-subscription";
-import { normaliseRole, roleLabelForTier } from "@everlumen/shared/team-permissions";
+import { normaliseRole, positionLabel } from "@everlumen/shared/team-permissions";
 
 /**
  * The crew on a job: who was put on it, as opposed to who has happened to
@@ -61,7 +60,6 @@ export function ProjectCrew({
   className?: string;
 }) {
   const { members } = useTeamMembers();
-  const { tier } = useSubscription();
 
   const crew = useMemo(() => {
     const byId = new Map(members.map((m) => [m.user_id, m]));
@@ -110,7 +108,7 @@ export function ProjectCrew({
                       <TooltipContent side="bottom" className="text-xs">
                         <div className="font-medium">{name}</div>
                         <div className="text-muted-foreground">
-                          {roleLabelForTier(m.role, tier)}
+                          {positionLabel(m)}
                           {normaliseRole(m.role) === "restricted"
                             ? " - this job is one of the few they can see"
                             : " - assigned to this job"}
@@ -193,7 +191,7 @@ export function ProjectCrew({
                     <TooltipContent side="bottom" className="text-xs">
                       <div className="font-medium">{name}</div>
                       <div className="text-muted-foreground">
-                        {roleLabelForTier(m.role, tier)}
+                        {positionLabel(m)}
                         {normaliseRole(m.role) === "restricted"
                           ? " - this job is one of the few they can see"
                           : " - assigned to this job"}

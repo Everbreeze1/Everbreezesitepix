@@ -100,7 +100,7 @@ export default function WalkthroughTemplateScreen() {
   const key = ["walkthrough-templates-admin"];
   const libraryQuery = useQuery({ queryKey: key, queryFn: loadWalkthroughLibrary });
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
-  const canManage = canManageLibrary(teamQuery.data?.myRole, teamQuery.isSuccess);
+  const canManage = canManageLibrary(teamQuery.data, teamQuery.isSuccess);
 
   const library = libraryQuery.data;
   const template =

@@ -36,13 +36,15 @@ export function needsProjectScope(member: { role: string }): boolean {
 /**
  * Whether this caller may change it.
  *
- * The server gates on `manage_users` and nothing else. The team screen's own
- * `canManageUsers` is broader - it also allows `manage_own_crew` - so reusing
- * that would put the control in front of somebody whose save is refused. This
- * takes the narrower answer deliberately.
+ * The server asks for all three: may put people on jobs, sees every job (the
+ * list replaces all of them), and manages this person.
  */
-export function canScopeProjects(permissions: { manageUsers: boolean }): boolean {
-  return permissions.manageUsers;
+export function canScopeProjects(caller: {
+  assignsCrew: boolean;
+  seesAllJobs: boolean;
+  managesThem: boolean;
+}): boolean {
+  return caller.assignsCrew && caller.seesAllJobs && caller.managesThem;
 }
 
 /** Flip one job in or out. Order is preserved so the sheet does not reshuffle. */

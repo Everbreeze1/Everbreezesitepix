@@ -3,13 +3,16 @@ import { Alert, Pressable, ScrollView, Share, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  assignableRoles,
+  JOB_TITLE_MAX,
   can,
   canManageMember,
+  myAccess,
   normaliseRole,
-  roleDescriptionForTier,
-  roleLabelForTier,
-  type AssignableRole,
+  positionJobTitle,
+  positionKey,
+  positionLabel,
+  positionOptions,
+  type PositionOption,
 } from "@everlumen/shared/team-permissions";
 import {
   getMyTeam,
@@ -19,6 +22,7 @@ import {
   resendInvite,
   resendMemberConfirmation,
   revokeInvite,
+  updateMemberJobTitle,
   updateMemberRole,
   type MyTeam,
 } from "@/api/team";
@@ -27,8 +31,8 @@ import {
   inviteEmailError,
   isInviteExpired,
   memberActions,
+  memberDetail,
   memberName,
-  memberSubtitle,
   rosterEmptyBody,
   seatSummary,
   seatsUsed,
@@ -58,6 +62,7 @@ import {
   Link,
   LogIn,
   LogOut,
+  Pencil,
   Send,
   Share2,
   Sparkles,
@@ -112,7 +117,7 @@ export default function TeamScreen() {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<AssignableRole>("standard");
+  const [invitePosition, setInvitePosition] = useState<PositionOption | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
   const theme = useTheme();
@@ -120,7 +125,8 @@ export default function TeamScreen() {
   const layout = useLayout();
   const [actionsFor, setActionsFor] = useState<TeamMember | null>(null);
   const [roleFor, setRoleFor] = useState<TeamMember | null>(null);
-  /** The Restricted member whose jobs are being chosen, and the picked set. */
+  const [titleFor, setTitleFor] = useState<TeamMember | null>(null);
+  /** The member limited to assigned jobs whose jobs are being chosen, and the picked set. */
   const [scopeFor, setScopeFor] = useState<TeamMember | null>(null);
   const [scopePicked, setScopePicked] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -135,15 +141,10 @@ export default function TeamScreen() {
   const used = seatsUsed(members.length, invites.length);
   const limit = data?.memberLimit ?? 2;
 
-  const blocked = inviteBlockedReason(myRole, used, limit);
-  const canManageUsers = can(myRole, "manage_users") || can(myRole, "manage_own_crew");
-  const inviteRoles = useMemo(
-    () =>
-      assignableRoles(plan, { assignmentsEnforced: true }).filter((role) =>
-        myRole ? canManageMember(myRole, role) : false,
-      ),
-    [plan, myRole],
-  );
+  const me = useMemo(() => myAccess(data), [data]);
+  const blocked = inviteBlockedReason(me, used, limit);
+  const canManageUsers = can(me, "manage_users") || can(me, "manage_own_crew");
+  const options = useMemo(() => positionOptions(data), [data]);
 
   /**
    * Every write refetches the roster rather than patching it optimistically.
@@ -167,13 +168,13 @@ export default function TeamScreen() {
       setInviteError(error);
       return;
     }
+    if (!invitePosition) return;
     setInviteError(null);
     setInviteOpen(false);
     const email = inviteEmail.trim().toLowerCase();
-    const role = inviteRole;
     setInviteEmail("");
-    run.mutate(() => inviteMember(email, role));
-  }, [inviteEmail, inviteRole, members, invites, run]);
+    run.mutate(() => inviteMember(email, invitePosition));
+  }, [inviteEmail, invitePosition, members, invites, run]);
 
   /**
    * Removal asks first, and names the person.
@@ -251,10 +252,16 @@ export default function TeamScreen() {
 
   const rowActions = useCallback(
     (member: TeamMember): SheetAction[] => {
-      const allowed = memberActions(myRole, member, user?.id ?? null);
+      const allowed = memberActions(me, member, user?.id ?? null);
       const actions: SheetAction[] = [];
       if (allowed.has("change_role")) {
-        actions.push({ label: "Change role", icon: Users, onPress: () => setRoleFor(member) });
+        actions.push({ label: "Change position", icon: Users, onPress: () => setRoleFor(member) });
+        // The same people the server lets set it: whoever may manage them.
+        actions.push({
+          label: member.profile?.job_title ? "Change job title" : "Set job title",
+          icon: Pencil,
+          onPress: () => setTitleFor(member),
+        });
       }
       if (allowed.has("resend_confirmation")) {
         actions.push({
@@ -263,16 +270,15 @@ export default function TeamScreen() {
           onPress: () => run.mutate(() => resendMemberConfirmation(member.id)),
         });
       }
-      /*
-       * Only a Restricted member is fenced to particular jobs, and only a
-       * caller with `manage_users` may change it - which is NARROWER than this
-       * screen's own `canManageUsers`, that also allows `manage_own_crew`.
-       * Offering it any wider would put a control in front of somebody whose
-       * save the server refuses.
-       */
+      // Only somebody limited to assigned jobs has jobs to choose, and only for
+      // a caller the server will let save them.
       if (
         needsProjectScope(member) &&
-        canScopeProjects({ manageUsers: can(myRole, "manage_users") })
+        canScopeProjects({
+          assignsCrew: can(me, "assign_crew"),
+          seesAllJobs: can(me, "view_all_projects"),
+          managesThem: allowed.has("change_role"),
+        })
       ) {
         actions.push({
           label: "Choose their jobs",
@@ -290,16 +296,16 @@ export default function TeamScreen() {
       }
       return actions;
     },
-    [myRole, user?.id, run, confirmRemove],
+    [me, user?.id, run, confirmRemove],
   );
 
   // Named because the header calls it; the roster no longer has its own copy.
   const openInvite = useCallback(() => {
     setInviteError(null);
-    // Standard when the plan offers it, else the first role it does.
-    setInviteRole(inviteRoles.includes("standard") ? "standard" : (inviteRoles[0] ?? "standard"));
+    // Technician: a default that hands out more is the wrong mistake to make.
+    setInvitePosition(options.find((o) => o.role === "standard") ?? options[0] ?? null);
     setInviteOpen(true);
-  }, [inviteRoles]);
+  }, [options]);
 
   if (query.isLoading) {
     return (
@@ -398,7 +404,7 @@ export default function TeamScreen() {
                     {index > 0 ? <RowDivider /> : null}
                     <ListRow
                       title={memberName(member)}
-                      subtitle={memberSubtitle(member)}
+                      subtitle={memberDetail(member)}
                       right={
                         <View
                           style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}
@@ -413,7 +419,7 @@ export default function TeamScreen() {
                             <Badge label="Unconfirmed" tone="warning" variant="soft" />
                           ) : null}
                           <Badge
-                            label={roleLabelForTier(member.role, plan)}
+                            label={positionLabel(member)}
                             tone={normaliseRole(member.role) === "owner" ? "primary" : "neutral"}
                             variant="outline"
                           />
@@ -446,7 +452,6 @@ export default function TeamScreen() {
                     {index > 0 ? <RowDivider /> : null}
                     <InviteRow
                       invite={invite}
-                      plan={plan}
                       canManage={canManageUsers}
                       link={teamInviteLink(invite.token, webAppUrl)}
                       onResend={() => run.mutate(() => resendInvite(invite.id))}
@@ -573,12 +578,22 @@ export default function TeamScreen() {
 
       <RolePicker
         member={roleFor}
-        plan={plan}
+        options={options}
         onClose={() => setRoleFor(null)}
-        onPick={(role) => {
+        onPick={(next) => {
           const member = roleFor;
           setRoleFor(null);
-          if (member) run.mutate(() => updateMemberRole(member.id, role));
+          if (member) run.mutate(() => updateMemberRole(member.id, next));
+        }}
+      />
+
+      <JobTitleSheet
+        member={titleFor}
+        onClose={() => setTitleFor(null)}
+        onSave={(title) => {
+          const member = titleFor;
+          setTitleFor(null);
+          if (member) run.mutate(() => updateMemberJobTitle(member.id, title));
         }}
       />
 
@@ -607,25 +622,21 @@ export default function TeamScreen() {
 
           <View style={{ gap: spacing.sm }}>
             <Text variant="caption" tone="muted">
-              Role
+              Position
             </Text>
-            {/*
-              Every role the plan holds and the inviter may hand out, as the
-              web's invite dialog offers: `assignableRoles` for the plan and
-              `canManageMember` for the inviter, the two rules the server
-              applies to the same request.
-            */}
             <ListGroup>
-              {inviteRoles.map((role, index) => (
-                <View key={role}>
+              {options.map((option, index) => (
+                <View key={positionKey(option)}>
                   {index > 0 ? <RowDivider /> : null}
                   <ListRow
-                    title={roleLabelForTier(role, plan)}
-                    subtitle={roleDescriptionForTier(role, plan)}
+                    title={option.label}
+                    subtitle={option.description}
                     right={
-                      inviteRole === role ? <Badge label="Chosen" tone="primary" /> : undefined
+                      invitePosition && positionKey(invitePosition) === positionKey(option) ? (
+                        <Badge label="Chosen" tone="primary" />
+                      ) : undefined
                     }
-                    onPress={() => setInviteRole(role)}
+                    onPress={() => setInvitePosition(option)}
                   />
                 </View>
               ))}
@@ -649,14 +660,12 @@ const afterSheet = (run: () => void) => setTimeout(run, 350);
 /** One pending invitation, with the two things anybody does to one. */
 function InviteRow({
   invite,
-  plan,
   canManage,
   link,
   onResend,
   onRevoke,
 }: {
   invite: TeamInvite;
-  plan: "starter" | "pro" | "team";
   canManage: boolean;
   /** The web's Copy link, or null when this build has no web origin. */
   link: string | null;
@@ -698,7 +707,7 @@ function InviteRow({
     <>
       <ListRow
         title={invite.email}
-        subtitle={roleLabelForTier(invite.role, plan)}
+        subtitle={positionLabel(invite)}
         right={
           expired ? (
             <Badge label="Expired" tone="warning" variant="soft" />
@@ -724,49 +733,82 @@ function InviteRow({
   );
 }
 
-/**
- * The role sheet.
- *
- * Offers only what the plan actually holds. `assignableRoles` is the same
- * function the web app and the API use, so a Pro workspace sees Admin and
- * Standard and no Manager row that would be refused on submit.
- */
+/** The position sheet: what the plan holds and this person may hand out. */
 function RolePicker({
   member,
-  plan,
+  options,
   onClose,
   onPick,
 }: {
   member: TeamMember | null;
-  plan: "starter" | "pro" | "team";
+  options: PositionOption[];
   onClose: () => void;
-  onPick: (role: AssignableRole) => void;
+  onPick: (position: PositionOption) => void;
 }) {
-  // `assignmentsEnforced` is true: the project-assignment RLS shipped in
-  // 20260919000000_project_assignment_notifications.sql and the web app passes
-  // the same value. Passing false here would silently hide Restricted on Team.
-  const roles = assignableRoles(plan, { assignmentsEnforced: true });
-  const current = member ? normaliseRole(member.role) : null;
+  const current = member
+    ? positionKey({ role: member.role, positionId: member.position?.id })
+    : null;
 
   return (
     <Sheet
       visible={member !== null}
       onClose={onClose}
-      title={member ? `Role for ${memberName(member)}` : undefined}
+      title={member ? `Position for ${memberName(member)}` : undefined}
+      subtitle="It decides what they can see and do."
     >
       <ListGroup>
-        {roles.map((role, index) => (
-          <View key={role}>
+        {options.map((option, index) => (
+          <View key={positionKey(option)}>
             {index > 0 ? <RowDivider /> : null}
             <ListRow
-              title={roleLabelForTier(role, plan)}
-              subtitle={roleDescriptionForTier(role, plan)}
-              right={current === role ? <Badge label="Current" tone="primary" /> : undefined}
-              onPress={() => onPick(role)}
+              title={option.label}
+              subtitle={option.description}
+              right={
+                current === positionKey(option) ? (
+                  <Badge label="Current" tone="primary" />
+                ) : undefined
+              }
+              onPress={() => onPick(option)}
             />
           </View>
         ))}
       </ListGroup>
+    </Sheet>
+  );
+}
+
+/** What a team member does here, set for them by whoever manages them. */
+function JobTitleSheet({
+  member,
+  onClose,
+  onSave,
+}: {
+  member: TeamMember | null;
+  onClose: () => void;
+  onSave: (title: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  useEffect(() => setTitle(member?.profile?.job_title ?? ""), [member]);
+
+  return (
+    <Sheet
+      visible={member !== null}
+      onClose={onClose}
+      title={member ? `Job title for ${memberName(member)}` : undefined}
+      subtitle="Printed on reports they make. Leave it empty to print their position."
+    >
+      <View style={{ gap: spacing.lg }}>
+        <Field
+          label="Job title"
+          value={title}
+          onChangeText={(next) => setTitle(next.slice(0, JOB_TITLE_MAX))}
+          placeholder={positionJobTitle(member) ?? "Lead technician"}
+          autoCapitalize="words"
+          returnKeyType="done"
+          onSubmitEditing={() => onSave(title)}
+        />
+        <Button label="Save job title" icon={Check} fullWidth onPress={() => onSave(title)} />
+      </View>
     </Sheet>
   );
 }

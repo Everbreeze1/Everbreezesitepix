@@ -2,6 +2,8 @@ import { z } from "zod";
 import { allPhotoObjectPaths } from "@everlumen/shared";
 import type { ServiceContext } from "../../lib/user-context";
 import { chunk, mutateIn, selectIn } from "../../lib/chunked-in";
+import { accessAllows, loadMemberAccess, requireCapability } from "../../lib/member-access";
+import { getSupabaseAdmin } from "../../lib/supabase";
 
 export const TRASH_RETENTION_DAYS = 60;
 
@@ -10,6 +12,56 @@ function daysLeft(deletedAt: string | null): number {
   const purgeAt = new Date(deletedAt).getTime() + TRASH_RETENTION_DAYS * 86400_000;
   const left = Math.ceil((purgeAt - Date.now()) / 86400_000);
   return Math.max(0, left);
+}
+
+/**
+ * Whose jobs the caller may move to Trash, see there and bring back: the whole
+ * company's for an owner, admin or manager, otherwise the ones they created.
+ *
+ * Listed by person and not left to RLS alone, because a platform admin's RLS
+ * reaches every company.
+ */
+async function trashOwnerIds(userId: string): Promise<string[]> {
+  const admin = getSupabaseAdmin();
+  const access = await loadMemberAccess(admin, userId);
+  if (!access.teamId || !accessAllows(access, "trash_anything")) return [userId];
+  const { data, error } = await admin
+    .from("team_members" as any)
+    .select("user_id")
+    .eq("team_id", access.teamId);
+  if (error) throw new Error(error.message);
+  return ((data as any[]) ?? []).map((m) => m.user_id as string);
+}
+
+/** Deleting for good stays with the owner and admins, whoever made the thing. */
+const requirePurge = (userId: string) =>
+  requireCapability(
+    userId,
+    "destructive_actions",
+    "Only an owner or admin can delete this for good.",
+  );
+
+async function setProjectDeletedAt(
+  ctx: ServiceContext,
+  projectId: string,
+  deletedAt: string | null,
+) {
+  const { data: rows, error } = await (ctx.supabase as any)
+    .from("projects")
+    .update({ deleted_at: deletedAt })
+    .eq("id", projectId)
+    .in("owner_id", await trashOwnerIds(ctx.userId))
+    .select("id");
+  if (error) throw new Error(error.message);
+  // An update that matches no row is not an error, and used to be reported as
+  // done while the job stayed where it was.
+  if (!rows?.length) {
+    throw Object.assign(
+      new Error("Only the person who created this job, an owner or a manager can do that."),
+      { status: 403 },
+    );
+  }
+  return { ok: true };
 }
 
 export const listTrashedPhotosInputSchema = z.object({ projectId: z.string().uuid() });
@@ -29,15 +81,20 @@ export async function listTrashedPhotosService(
 ) {
   const { data: rows, error } = await (ctx.supabase as any)
     .from("photos")
-    .select("id, storage_path, image_url, caption, tags, taken_at, created_at, deleted_at")
+    .select(
+      "id, storage_path, image_url, caption, tags, taken_at, created_at, deleted_at, uploaded_by",
+    )
     .eq("project_id", data.projectId)
     .not("deleted_at", "is", null)
     .order("deleted_at", { ascending: false })
     .limit(500);
   if (error) throw new Error(error.message);
+  const access = await loadMemberAccess(getSupabaseAdmin(), ctx.userId);
+  const anyones = accessAllows(access, "trash_anything");
   const list =
     (rows as Array<{
       id: string;
+      uploaded_by: string | null;
       storage_path: string;
       image_url: string | null;
       caption: string | null;
@@ -58,8 +115,11 @@ export async function listTrashedPhotosService(
     });
   }
   return {
+    /** Deleting for good is for the owner and admins. */
+    can_purge: accessAllows(access, "destructive_actions"),
     photos: list.map((r) => ({
       id: r.id,
+      can_restore: anyones || r.uploaded_by === ctx.userId,
       storage_path: r.storage_path,
       url: r.image_url ?? signedMap[r.storage_path] ?? "",
       caption: r.caption,
@@ -89,6 +149,8 @@ export async function purgePhotosService(
   ctx: ServiceContext,
   data: z.infer<typeof purgePhotosInputSchema>,
 ) {
+  // Before anything is read, because the files go as well as the rows.
+  await requirePurge(ctx.userId);
   // Chunked for the same reason as restore. RLS still scopes both statements to
   // what the caller may touch - this runs on ctx.supabase, not the service role.
   const rows = await selectIn<{ id: string; storage_path: string; thumb_path: string | null }>(
@@ -127,7 +189,7 @@ export async function listTrashedProjectsService(ctx: ServiceContext) {
     .select(
       "id, name, description, street, city, state, zip, status, deleted_at, updated_at, owner_id",
     )
-    .eq("owner_id", ctx.userId)
+    .in("owner_id", await trashOwnerIds(ctx.userId))
     .not("deleted_at", "is", null)
     .order("deleted_at", { ascending: false });
   if (error) throw new Error(error.message);
@@ -155,7 +217,10 @@ export async function listTrashedProjectsService(ctx: ServiceContext) {
       counts[p.project_id] = (counts[p.project_id] ?? 0) + 1;
     });
   }
+  const access = await loadMemberAccess(getSupabaseAdmin(), ctx.userId);
   return {
+    /** Deleting for good is for the owner and admins. */
+    can_purge: accessAllows(access, "destructive_actions"),
     projects: list.map((r) => ({
       id: r.id,
       name: r.name,
@@ -173,38 +238,28 @@ export async function softDeleteProjectService(
   ctx: ServiceContext,
   data: z.infer<typeof softDeleteProjectInputSchema>,
 ) {
-  const { error } = await (ctx.supabase as any)
-    .from("projects")
-    .update({ deleted_at: new Date().toISOString() })
-    .eq("id", data.projectId)
-    .eq("owner_id", ctx.userId);
-  if (error) throw new Error(error.message);
-  return { ok: true };
+  return setProjectDeletedAt(ctx, data.projectId, new Date().toISOString());
 }
 
 export async function restoreProjectService(
   ctx: ServiceContext,
   data: z.infer<typeof restoreProjectInputSchema>,
 ) {
-  const { error } = await (ctx.supabase as any)
-    .from("projects")
-    .update({ deleted_at: null })
-    .eq("id", data.projectId)
-    .eq("owner_id", ctx.userId);
-  if (error) throw new Error(error.message);
-  return { ok: true };
+  return setProjectDeletedAt(ctx, data.projectId, null);
 }
 
 export async function purgeProjectService(
   ctx: ServiceContext,
   data: z.infer<typeof purgeProjectInputSchema>,
 ) {
+  await requirePurge(ctx.userId);
+  const owners = await trashOwnerIds(ctx.userId);
   const { data: proj } = await (ctx.supabase as any)
     .from("projects")
     .select("id, owner_id")
     .eq("id", data.projectId)
     .maybeSingle();
-  if (!proj || (proj as { owner_id: string }).owner_id !== ctx.userId) {
+  if (!proj || !owners.includes((proj as { owner_id: string }).owner_id)) {
     throw new Error("Project not found");
   }
 
@@ -261,21 +316,18 @@ export async function purgeProjectService(
     }
   }
 
-  const { error } = await (ctx.supabase as any)
-    .from("projects")
-    .delete()
-    .eq("id", data.projectId)
-    .eq("owner_id", ctx.userId);
+  const { error } = await (ctx.supabase as any).from("projects").delete().eq("id", data.projectId);
   if (error) throw new Error(error.message);
   return { ok: true };
 }
 
 export async function getTrashCountsService(ctx: ServiceContext) {
+  const owners = await trashOwnerIds(ctx.userId);
   const [{ count: projectsCount }, { count: photosCount }] = await Promise.all([
     (ctx.supabase as any)
       .from("projects")
       .select("id", { count: "exact", head: true })
-      .eq("owner_id", ctx.userId)
+      .in("owner_id", owners)
       .not("deleted_at", "is", null),
     (ctx.supabase as any)
       .from("photos")

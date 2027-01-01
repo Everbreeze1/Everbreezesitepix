@@ -25,7 +25,7 @@ import {
 } from "@/lib/teams.functions";
 import { authErrorMessage, isUnconfirmedEmail } from "@/lib/auth-errors";
 import heroImg from "@/assets/hero-construction.png";
-import { can, roleLabelForTier, type BillingTier } from "@everlumen/shared/team-permissions";
+import { can, positionLabel } from "@everlumen/shared/team-permissions";
 
 export const Route = createFileRoute("/invite/$token")({
   head: () => ({ meta: [{ title: "Accept your invitation - Everlumen" }] }),
@@ -63,9 +63,6 @@ function AcceptInvitePage() {
   >("loading");
   const [team, setTeam] = useState<{ id: string; name: string } | null>(null);
   const [invite, setInvite] = useState<any | null>(null);
-  // The plan this team is on, only so the seat is named the way that tier
-  // names it. Starter until the lookup says otherwise.
-  const [tier, setTier] = useState<BillingTier>("starter");
   const [message, setMessage] = useState<string>("");
 
   const [fullName, setFullName] = useState("");
@@ -112,7 +109,6 @@ function AcceptInvitePage() {
         }
         setInvite(inv);
         setTeam(res?.team ?? null);
-        setTier((res?.tier as BillingTier) ?? "starter");
         setState("ready");
       } catch (e: any) {
         setState("error");
@@ -337,19 +333,9 @@ function AcceptInvitePage() {
                 product to get this wrong, so both halves now come from the
                 shared matrix.
               */}
-              {/*
-                "Your role will be X", not "You've been invited as a X".
-                Three of the five labels are adjectives - Standard, Restricted -
-                so the old article-plus-noun frame produced "invited as a
-                Standard". It read fine only while this page was printing the
-                raw column, where the value happened to be the noun "member".
-              */}
               <p className="font-manrope mt-4 text-sm leading-[24px] text-muted-foreground">
-                Your role will be{" "}
-                <span className="font-bold text-foreground">
-                  {roleLabelForTier(invite.role, tier)}
-                </span>
-                .{" "}
+                Your position will be{" "}
+                <span className="font-bold text-foreground">{positionLabel(invite)}</span>.{" "}
                 {can(invite.role, "view_all_projects")
                   ? `You'll get access to all of ${teamName}'s projects, photos, and reports.`
                   : `You'll get access to the jobs ${teamName} puts you on, and nothing else in the workspace.`}
@@ -364,9 +350,13 @@ function AcceptInvitePage() {
                 same facts, addressed to the person actually reading it.
               */}
               <p className="font-manrope mt-2 text-sm leading-[24px] text-muted-foreground">
-                {can(invite.role, "billing")
-                  ? "You'll be able to manage the team, billing and every project."
-                  : "You won't be able to manage the team or billing."}
+                {invite.position
+                  ? invite.position.description
+                  : can(invite.role, "billing")
+                    ? "You'll be able to manage the team, billing and every project."
+                    : invite.role === "manager"
+                      ? "You'll run jobs and crew. Billing stays with the owner."
+                      : "You won't be able to manage the team or billing."}
               </p>
 
               {loading ? (

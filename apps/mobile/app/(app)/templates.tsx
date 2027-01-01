@@ -132,7 +132,7 @@ export function TemplateLibrary({ checklistsOnly = false }: { checklistsOnly?: b
   });
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
 
-  const canManage = canManageLibrary(teamQuery.data?.myRole, teamQuery.isSuccess);
+  const canManage = canManageLibrary(teamQuery.data, teamQuery.isSuccess);
   const all = useMemo(() => checklistsQuery.data ?? [], [checklistsQuery.data]);
   const visible = useMemo(
     () => all.filter((template) => (showArchived ? true : !template.archived)),

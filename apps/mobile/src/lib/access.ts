@@ -1,4 +1,4 @@
-import { can, readPortfolioAccess } from "@everlumen/shared/team-permissions";
+import { iCan, readPortfolioAccess } from "@everlumen/shared/team-permissions";
 
 /**
  * Who may see what, as rules.
@@ -58,7 +58,7 @@ export type WorkspaceAccess = {
    * owner and admin, the roles the server lets change them.
    */
   canRunCompany: boolean;
-  /** Templates and the label catalog: owner, admin and manager. */
+  /** Templates and the label catalog: owner, admin, manager, or a position with that switch. */
   canManageTemplates: boolean;
 };
 
@@ -71,13 +71,11 @@ export type WorkspaceAccess = {
  * company. No answer yet is a no to everything.
  */
 export function workspaceAccess(
-  team: { myRole?: string | null } | null | undefined,
+  team: { myRole?: string | null; myPermissions?: string[] | null } | null | undefined,
 ): WorkspaceAccess {
-  if (!team) return { canRunCompany: false, canManageTemplates: false };
-  const solo = !team.myRole;
   return {
-    canRunCompany: solo || can(team.myRole, "manage_users"),
-    canManageTemplates: solo || can(team.myRole, "manage_templates"),
+    canRunCompany: iCan(team, "manage_users"),
+    canManageTemplates: iCan(team, "manage_templates"),
   };
 }
 

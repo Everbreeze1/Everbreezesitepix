@@ -52,13 +52,12 @@ import {
 } from "@/features/teams/api";
 import { relativeTime } from "@everlumen/shared";
 import {
+  ROLE_DESCRIPTION,
   ROLE_LABEL,
   assignableRoles,
   can,
   canManageMember,
   normaliseRole,
-  roleDescriptionForTier,
-  roleLabelForTier,
   tierHasJobScoping,
   type AssignableRole,
   type TeamRole,
@@ -92,8 +91,8 @@ const roleIcon = (r: string) =>
  * purpose: Team runs a hierarchy and calls it Standard, Pro is flat and calls
  * it Member. The rule lives in `team-permissions.ts` so no screen re-derives it.
  */
-const roleLabel = (role: string, plan: TeamPlan) => roleLabelForTier(role, plan);
-const roleTitle = (role: string, plan: TeamPlan) => roleDescriptionForTier(role, plan);
+const roleLabel = (role: string) => ROLE_LABEL[normaliseRole(role)];
+const roleTitle = (role: string) => ROLE_DESCRIPTION[normaliseRole(role)];
 
 function initials(name?: string | null, email?: string | null) {
   const src = (name || email || "?").trim();
@@ -217,7 +216,7 @@ function TeamDesignPreview() {
                       {m.name}
                     </div>
                     <div className="mt-0.5 truncate font-manrope text-xs text-muted-foreground">
-                      {roleTitle(m.role, "team")} · Active {m.active}
+                      {roleTitle(m.role)} · Active {m.active}
                     </div>
                   </div>
                 </div>
@@ -670,7 +669,7 @@ function PendingInvites({
                     so a Pro workspace read "Member" by luck and a Team one would
                     have read "Member" wrongly. */}
                 <div className="font-manrope text-xs text-muted-foreground">
-                  {roleLabel(inv.role, plan)} ·{" "}
+                  {roleLabel(inv.role)} ·{" "}
                   {expired ? (
                     <span className="text-destructive">expired</span>
                   ) : (
@@ -897,7 +896,7 @@ function MembersList({
                         every line. A permission you cannot see is a permission
                         you cannot audit.
                       */}
-                      <RoleBadge role={m.role} tier={plan} />
+                      <RoleBadge role={m.role} position={m.position} />
                       {unconfirmed && (
                         <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-manrope text-[10px] font-extrabold uppercase tracking-[0.5px] text-amber-600 dark:text-amber-400">
                           Email not confirmed
@@ -905,7 +904,7 @@ function MembersList({
                       )}
                     </div>
                     <div className="mt-0.5 truncate font-manrope text-xs text-muted-foreground">
-                      {roleTitle(m.role, plan)}
+                      {roleTitle(m.role)}
                       {unconfirmed ? (
                         <> · Cannot sign in until they confirm their email</>
                       ) : (
@@ -1014,7 +1013,7 @@ function MembersList({
                                        */
                                       if (role === "restricted") {
                                         const n = res?.scopedProjectCount ?? 0;
-                                        toast.success(`Set as ${roleLabel(role, plan)}`, {
+                                        toast.success(`Set as ${roleLabel(role)}`, {
                                           description:
                                             n === 0
                                               ? "They cannot open any job until you pick some."
@@ -1022,7 +1021,7 @@ function MembersList({
                                         });
                                         setAssigning({ id: m.id, name });
                                       } else {
-                                        toast.success(`Set as ${roleLabel(role, plan)}`);
+                                        toast.success(`Set as ${roleLabel(role)}`);
                                       }
                                       onChange();
                                     } catch (e: any) {
@@ -1039,7 +1038,7 @@ function MembersList({
                                   </span>
                                   <span className="min-w-0">
                                     <span className="block font-semibold">
-                                      {roleLabel(role, plan)}
+                                      {roleLabel(role)}
                                       {isCurrent && (
                                         <span className="ml-1.5 font-normal text-muted-foreground">
                                           {offered.includes(role as never)
@@ -1049,7 +1048,7 @@ function MembersList({
                                       )}
                                     </span>
                                     <span className="block text-xs font-normal leading-snug text-muted-foreground">
-                                      {roleTitle(role, plan)}
+                                      {roleTitle(role)}
                                     </span>
                                   </span>
                                 </DropdownMenuItem>

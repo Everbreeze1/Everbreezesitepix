@@ -39,6 +39,8 @@ export type PhotoListItem = {
   taken_at: string | null;
   phase: string | null;
   tags: string[] | null;
+  /** Who took it, for deciding whether this person may move it to Trash. */
+  uploaded_by?: string | null;
   /** Hidden from the timeline. Only read where a grid narrows to one day. */
   hidden?: boolean | null;
 };
@@ -432,7 +434,7 @@ export async function listProjectPhotoPage(
   let query = supabase
     .from("photos")
     .select(
-      "id, caption, storage_path, thumb_path, image_url, created_at, taken_at, phase, tags, hidden",
+      "id, caption, storage_path, thumb_path, image_url, created_at, taken_at, phase, tags, hidden, uploaded_by",
     )
     // The trash is not part of the photo library, and `deleted_at` has no RLS
     // predicate behind it, so this read excludes it by hand like the rest.
@@ -640,7 +642,7 @@ export async function listGalleryPhotoPage(
   let query = supabase
     .from("photos")
     .select(
-      "id, caption, storage_path, thumb_path, image_url, created_at, taken_at, phase, tags, project_id",
+      "id, caption, storage_path, thumb_path, image_url, created_at, taken_at, phase, tags, project_id, uploaded_by",
     )
     // As everywhere else: `deleted_at` carries no RLS predicate, so the trash
     // is excluded by hand or it shows up in the library.

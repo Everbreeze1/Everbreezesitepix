@@ -82,8 +82,8 @@ export function AssignJobsDialog({
         <DialogHeader>
           <DialogTitle className="font-display">Choose jobs for {member?.name}</DialogTitle>
           <DialogDescription className="font-manrope">
-            They are a Restricted member, so they see only what you tick here. Everything else in
-            the workspace stays hidden from them.
+            They are limited to assigned jobs, so they see only what you tick here. Everything else
+            in the workspace stays hidden from them.
           </DialogDescription>
         </DialogHeader>
 

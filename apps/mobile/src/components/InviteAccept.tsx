@@ -249,7 +249,7 @@ export function TeamInviteAccept({ token }: { token: string }) {
     );
   }
 
-  const summary = teamInviteSummary(invite.role, lookup.data?.tier ?? "starter", teamName);
+  const summary = teamInviteSummary(invite, teamName);
 
   const intro = (
     <View style={{ gap: spacing.md }}>
@@ -258,7 +258,7 @@ export function TeamInviteAccept({ token }: { token: string }) {
       </Text>
       <Text variant="title">Join {teamName}.</Text>
       <Text variant="body" tone="muted">
-        Your role will be {summary.roleLabel}. {summary.access}
+        Your position will be {summary.roleLabel}. {summary.access}
       </Text>
       <Text variant="body" tone="muted">
         {summary.manage}

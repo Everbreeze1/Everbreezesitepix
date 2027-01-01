@@ -30,6 +30,7 @@ import {
   SkeletonList,
   Text,
 } from "@/ui";
+import { useMyPermissions } from "@/lib/use-access";
 import { usePhotoHandOver, type HandOverSelection } from "./PhotoHandOver";
 
 /**
@@ -83,6 +84,9 @@ export function PhotoBulkBar({
   const [sheet, setSheet] = useState<"phase" | "tags" | "move" | null>(null);
   const handOverFlow = usePhotoHandOver(handOver);
   const busy = patchBusy || handOverFlow.busy;
+  const { can, canTrash } = useMyPermissions();
+  // One refused photo refuses the whole write, so the button needs all of them.
+  const mayTrash = (handOver?.photos ?? []).every((photo) => canTrash(photo.uploaded_by));
 
   return (
     <>
@@ -152,15 +156,17 @@ export function PhotoBulkBar({
                 disabled={busy}
                 onPress={() => handOverFlow.start("zip")}
               />
-              <Button
-                label="Share"
-                icon={Share2}
-                size="sm"
-                variant="outline"
-                accessibilityHint="Sends a link to each photo"
-                disabled={busy}
-                onPress={() => handOverFlow.start("share")}
-              />
+              {can("share_links") ? (
+                <Button
+                  label="Share"
+                  icon={Share2}
+                  size="sm"
+                  variant="outline"
+                  accessibilityHint="Sends a link to each photo"
+                  disabled={busy}
+                  onPress={() => handOverFlow.start("share")}
+                />
+              ) : null}
             </>
           ) : null}
           <Button
@@ -211,14 +217,16 @@ export function PhotoBulkBar({
             disabled={busy}
             onPress={() => setSheet("move")}
           />
-          <Button
-            label="Trash"
-            icon={Trash2}
-            size="sm"
-            variant="destructive"
-            disabled={busy}
-            onPress={() => onAction({ kind: "trash" })}
-          />
+          {mayTrash ? (
+            <Button
+              label="Trash"
+              icon={Trash2}
+              size="sm"
+              variant="destructive"
+              disabled={busy}
+              onPress={() => onAction({ kind: "trash" })}
+            />
+          ) : null}
         </ScrollView>
       </View>
 

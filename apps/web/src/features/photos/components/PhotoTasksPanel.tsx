@@ -100,7 +100,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
   const [title, setTitle] = useState("");
   const [assignee, setAssignee] = useState<string>("");
   const [saving, setSaving] = useState(false);
-  const { isManager, taskRole } = useTeamMembers();
+  const { isManager, taskRole, taskPermissions } = useTeamMembers();
   /**
    * Per-photo state for the tasks on this picture, keyed task -> photo.
    *
@@ -127,7 +127,7 @@ export function PhotoTasksPanel({ photoId, projectId, currentUserId, contributor
   const { teammates, isLoading: teammatesLoading } = useAssignableTeammates(contributors);
 
   /* Team members may only pick themselves. See `taskEditRights`. */
-  const taskViewer = { userId: currentUserId, role: taskRole };
+  const taskViewer = { userId: currentUserId, role: taskRole, permissions: taskPermissions };
   const pickerFor = (t: Task | null) => {
     const edit = taskEditRights(taskViewer, t);
     return {

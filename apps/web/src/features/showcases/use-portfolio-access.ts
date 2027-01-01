@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { can, readPortfolioAccess } from "@everlumen/shared/team-permissions";
+import { can, myAccess, readPortfolioAccess } from "@everlumen/shared/team-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { getMyTeam } from "@/lib/teams.functions";
 
@@ -17,6 +17,6 @@ export function usePortfolioAccess() {
     access: readPortfolioAccess(data),
     loading: loading || isPending,
     /** Connecting a listing also writes the review links, which are owner and admin only. */
-    canConnectGoogle: !!data && (!data.myRole || can(data.myRole, "manage_users")),
+    canConnectGoogle: !!data && (!data.myRole || can(myAccess(data), "manage_users")),
   };
 }

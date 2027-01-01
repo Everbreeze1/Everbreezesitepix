@@ -1,5 +1,6 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Camera } from "lucide-react";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useLastProjectId } from "@/hooks/use-last-project";
 import { useSubscriptionGate } from "@/hooks/use-subscription-gate";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,7 @@ export function FloatingCameraButton() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const lastProjectId = useLastProjectId();
   const { guard } = useSubscriptionGate();
+  const { can } = useMyPermissions();
 
   // Hide on routes where a camera FAB would be noisy or duplicated. Also hide
   // on individual project detail pages because the page already renders its own
@@ -33,7 +35,8 @@ export function FloatingCameraButton() {
     pathname.startsWith("/walkthroughs/") ||
     isProjectDetailPage;
 
-  if (hidden) return null;
+  // With no project open it starts a new one, which not every position may do.
+  if (hidden || (!lastProjectId && !can("create_projects"))) return null;
 
   // Visually stronger when there's an active project to shoot into.
   const onActiveProjectPage = !!lastProjectId && pathname === `/projects/${lastProjectId}`;

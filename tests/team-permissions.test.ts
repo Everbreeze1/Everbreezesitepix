@@ -9,8 +9,7 @@ import {
   canManageMember,
   normaliseRole,
   roleAllowedOnTier,
-  roleDescriptionForTier,
-  roleLabelForTier,
+  positionLabel,
   tierHasJobScoping,
   type TeamRole,
 } from "@everlumen/shared/team-permissions";
@@ -114,42 +113,19 @@ describe("roles are gated by tier, which is what the pricing page sells", () => 
   });
 });
 
-describe("each tier names the base seat the way it sells it", () => {
-  it("Team calls it Standard, flatter tiers call it Member", () => {
-    expect(roleLabelForTier("standard", "team")).toBe("Standard");
-    expect(roleLabelForTier("standard", "pro")).toBe("Member");
-    expect(roleLabelForTier("standard", "starter")).toBe("Member");
-    // The historical column value renders as the same thing as the spec's name.
-    expect(roleLabelForTier("member", "pro")).toBe("Member");
-    expect(roleLabelForTier("member", "team")).toBe("Standard");
+describe("a position has one name on every plan", () => {
+  it("calls the base seat Technician, the old column value included", () => {
+    expect(positionLabel({ role: "standard" })).toBe("Technician");
+    expect(positionLabel({ role: "member" })).toBe("Technician");
+    for (const role of ALL) expect(positionLabel({ role })).toBe(ROLE_LABEL[role]);
   });
 
-  it("every other role keeps one name on every tier", () => {
-    for (const tier of ["starter", "pro", "team"] as const) {
-      for (const role of ["owner", "admin", "manager", "restricted"] as const) {
-        expect(roleLabelForTier(role, tier)).toBe(ROLE_LABEL[role]);
-      }
-    }
+  it("shows a custom position by its own name", () => {
+    expect(positionLabel({ role: "standard", position: { name: "Lead tech" } })).toBe("Lead tech");
   });
 
-  it("a legacy role a tier can no longer hold still renders as itself", () => {
-    // A Pro workspace that held a Manager before the tier moved must not draw
-    // that person as nothing, or as a Member they are not.
-    expect(roleLabelForTier("manager", "pro")).toBe("Manager");
-    expect(roleDescriptionForTier("manager", "pro")).toBe(ROLE_DESCRIPTION.manager);
-  });
-
-  it("every role has a one-liner on every tier, because the picker renders one", () => {
-    for (const tier of ["starter", "pro", "team"] as const) {
-      for (const role of ALL) {
-        expect(roleDescriptionForTier(role, tier).length).toBeGreaterThan(10);
-      }
-    }
-  });
-
-  it("the flat plans say out loud that Member is one level below Admin", () => {
-    expect(roleDescriptionForTier("standard", "pro")).toMatch(/one level below admin/i);
-    expect(roleDescriptionForTier("standard", "team")).toBe(ROLE_DESCRIPTION.standard);
+  it("every role has a one-liner, because the picker renders one", () => {
+    for (const role of ALL) expect(ROLE_DESCRIPTION[role].length).toBeGreaterThan(10);
   });
 
   it("job scoping is Team's, and is the same answer as the Restricted role", () => {
@@ -229,7 +205,7 @@ describe("family: the matrix is actually enforced, not just declared", () => {
    */
   it("the role-change endpoint asks the matrix, not the owner column", () => {
     const src = read("apps/api/src/domains/teams/service.ts");
-    expect(src).toMatch(/canManageMember\(\(caller as any\)\.role, \(target as any\)\.role\)/);
+    expect(src).toMatch(/canManageMember\(caller, await rowAccess\(/);
     expect(src).not.toMatch(/Only the owner can change roles\./);
   });
 
@@ -303,9 +279,22 @@ describe("family: no capability is declared without a call site", () => {
     "assigned_projects_only",
     "destructive_actions",
     "manage_templates",
+    "assign_tasks",
+    "manage_portfolio",
+    "create_projects",
+    "assign_crew",
+    "send_contracts",
+    "share_links",
+    "trash_anything",
   ];
 
   const SOURCES = [
+    "apps/api/src/lib/portfolio-access.ts",
+    "apps/api/src/domains/trash/service.ts",
+    "apps/api/src/domains/projects/signing.ts",
+    "apps/api/src/domains/projects/public-share.ts",
+    "apps/web/src/features/projects/pages/NewProjectPage.tsx",
+    "packages/shared/src/team-permissions.ts",
     "apps/api/src/domains/teams/service.ts",
     "apps/api/src/domains/billing/service.ts",
     "apps/web/src/features/teams/pages/TeamsPage.tsx",
@@ -316,18 +305,16 @@ describe("family: no capability is declared without a call site", () => {
     .join("\n");
 
   it("every capability in the matrix is asked about somewhere", () => {
-    const unused = CAPABILITIES.filter((c) => !SOURCES.includes(`"${c}"`));
+    const unused = CAPABILITIES.filter(
+      (c) => !new RegExp(`(can|iCan|allows|requireCapability)\\([^;]*?"${c}"`, "is").test(SOURCES),
+    );
     /*
-     * These three are enforced in Postgres, not TypeScript, so no call site
-     * here can show them:
-     *   view_all_projects      - `are_teammates()`, every shared-resource policy
+     * Enforced in Postgres, not TypeScript, so no call site here can show it:
      *   assigned_projects_only - `member_can_reach_project()` (20260911000000)
-     *   destructive_actions    - by the ABSENCE of a DELETE policy, which is the
-     *                            strongest form and the least greppable
      * Anything else showing up in this list is a capability that was written
      * down and never wired.
      */
-    expect(unused).toEqual(["view_all_projects", "assigned_projects_only", "destructive_actions"]);
+    expect(unused).toEqual(["assigned_projects_only"]);
   });
 
   it("Manager can author templates without gaining billing, user admin, or destructive rights", () => {
@@ -364,13 +351,13 @@ describe("family: the roster shows the role, and the picker explains it", () => 
    */
   it("every member row carries a role badge", () => {
     const src = read("apps/web/src/features/teams/pages/TeamsPage.tsx");
-    expect(src).toMatch(/<RoleBadge role=\{m\.role\} tier=\{plan\}/);
+    expect(src).toMatch(/<RoleBadge role=\{m\.role\} position=\{m\.position\}/);
   });
 
-  it("the badge names and explains the role the way this tier does", () => {
+  it("the badge names the position and explains the role", () => {
     const src = read("apps/web/src/features/teams/components/RoleBadge.tsx");
-    expect(src).toMatch(/roleLabelForTier\(/);
-    expect(src).toMatch(/roleDescriptionForTier\(/);
+    expect(src).toMatch(/positionLabel\(/);
+    expect(src).toMatch(/ROLE_DESCRIPTION\[/);
   });
 
   it("the Manage menu keeps the current role in the list and marks it", () => {
@@ -389,7 +376,7 @@ describe("family: the roster shows the role, and the picker explains it", () => 
 
   it("every role option renders its one-liner", () => {
     const src = read("apps/web/src/features/teams/pages/TeamsPage.tsx");
-    expect(src).toMatch(/\{roleTitle\(role, plan\)\}/);
+    expect(src).toMatch(/\{roleTitle\(role\)\}/);
   });
 
   it("the job-scoping row is gated on the tier that has scoping", () => {
@@ -471,7 +458,7 @@ describe("family: one role vocabulary, not one per screen", () => {
     const stripped = strip(src);
     // Still the one shared vocabulary, so the plain text cannot become a
     // private map: the matrix names the role, and this screen only places it.
-    expect(src).toMatch(/roleLabelForTier\(m\.role, tier\)/);
+    expect(src).toMatch(/positionLabel\(m\)/);
     // Deliberately not RoleBadge: assigning somebody to a job is not changing
     // their role, and the coloured badge read as permission editing.
     expect(src).not.toMatch(/<RoleBadge\b/);
@@ -497,7 +484,7 @@ describe("family: the invite page states the offer accurately", () => {
    */
   it("names the role through the shared matrix, not the raw column", () => {
     const src = read("apps/web/src/routes/invite.$token.tsx");
-    expect(src).toMatch(/roleLabelForTier\(invite\.role, tier\)/);
+    expect(src).toMatch(/positionLabel\(invite\)/);
     /*
      * The role explanation on this page is written in SECOND person from the
      * matrix rather than lifted from ROLE_DESCRIPTION, which addresses the
@@ -517,14 +504,9 @@ describe("family: the invite page states the offer accurately", () => {
     expect(can("restricted", "view_all_projects")).toBe(false);
   });
 
-  it("the lookup returns the tier, or the page cannot name the seat", () => {
-    // Team calls the base seat Standard and flatter plans call it Member, so
-    // without the tier this page had to guess - and guessed wrong for one of
-    // them whichever way it went.
+  it("the lookup names the custom position being offered", () => {
     const src = read("apps/api/src/domains/teams/service.ts");
-    expect(src).toMatch(
-      /const tier = await callerTierForTeam\(supabaseAdmin, \(invite as any\)\.team_id\)/,
-    );
-    expect(src).toMatch(/return \{ invite, team, tier \}/);
+    expect(src).toMatch(/const tier = await tierForTeam\(supabaseAdmin, row\.team_id\)/);
+    expect(src).toMatch(/description: describePosition\(position\.permissions\)/);
   });
 });

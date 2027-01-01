@@ -40,6 +40,7 @@ import {
   Download,
   MoreHorizontal,
 } from "lucide-react";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { formatBytes } from "@/hooks/use-storage-usage";
 import {
   photoObjectPaths,
@@ -253,6 +254,7 @@ export function ProjectDetailPage() {
     bumpAiAnalysesUsed,
   } = useSubscription();
   const { guard } = useSubscriptionGate();
+  const { canTrash } = useMyPermissions();
   const [walkthroughUpgradeOpen, setWalkthroughUpgradeOpen] = useState(false);
   const [workflowsUpgradeOpen, setWorkflowsUpgradeOpen] = useState(false);
   const { profile } = useProfile();
@@ -314,6 +316,7 @@ export function ProjectDetailPage() {
       id: string;
       title: string;
       created_at: string;
+      created_by?: string | null;
       duration_seconds: number;
       status: string;
       /** 'recorded' | 'summary' - see 20260814000000_walkthrough_source.sql. */
@@ -649,7 +652,7 @@ export function ProjectDetailPage() {
   const load = async (options?: { silent?: boolean }) => {
     if (!options?.silent) setLoading(true);
     const PHOTO_COLUMNS =
-      "id, storage_path, thumb_path, image_url, caption, phase, tags, created_at, taken_at, latitude, longitude, hidden, deleted_at";
+      "id, storage_path, thumb_path, image_url, caption, phase, tags, created_at, taken_at, latitude, longitude, hidden, deleted_at, uploaded_by";
     const day = siteDayRef.current;
     const dayFilter = day ? siteDayPhotoFilter(day) : null;
     const [{ data: p, error: pErr }, { data: ph }, { count }, { data: dayRows }] =
@@ -3369,13 +3372,15 @@ export function ProjectDetailPage() {
                               <Download className="mr-2 h-3.5 w-3.5" />
                               Download video
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() => void deleteWalkthroughVideo(w)}
-                              className="text-destructive focus:text-destructive"
-                            >
-                              <Trash2 className="mr-2 h-3.5 w-3.5" />
-                              Delete video
-                            </DropdownMenuItem>
+                            {(w.created_by === undefined || canTrash(w.created_by)) && (
+                              <DropdownMenuItem
+                                onSelect={() => void deleteWalkthroughVideo(w)}
+                                className="text-destructive focus:text-destructive"
+                              >
+                                <Trash2 className="mr-2 h-3.5 w-3.5" />
+                                Delete video
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       )}
@@ -3752,6 +3757,7 @@ export function ProjectDetailPage() {
                       created_at: p.created_at,
                       hidden: !!p.hidden,
                       tags: p.tags,
+                      uploaded_by: p.uploaded_by,
                     },
                   ]),
                 )

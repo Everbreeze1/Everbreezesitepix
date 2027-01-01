@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { AddressAutocomplete } from "@/components/AddressAutocomplete";
 import { supabase } from "@/integrations/everlumen/client";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useConfirm } from "@/hooks/use-confirm";
 import { softDeleteProject } from "@/lib/trash.functions";
 import { toast } from "sonner";
@@ -38,6 +39,8 @@ const NO_STAGE = "__none__";
 
 export interface EditableProject {
   id: string;
+  /** Who created it, which decides who may move it to Trash. */
+  created_by?: string | null;
   name: string;
   description: string | null;
   location?: string | null;
@@ -93,6 +96,7 @@ export function EditProjectDialog({ project, open, onOpenChange, onSaved }: Prop
   });
   const [saving, setSaving] = useState(false);
   const [trashing, setTrashing] = useState(false);
+  const { canTrash } = useMyPermissions();
   const { user } = useAuth();
 
   /*
@@ -437,16 +441,18 @@ export function EditProjectDialog({ project, open, onOpenChange, onSaved }: Prop
           </div>
         </div>
         <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border px-6 py-4 sm:flex-row sm:justify-between">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={moveToTrash}
-            disabled={trashing || saving}
-          >
-            <Trash2 className="mr-1.5 h-4 w-4" />
-            {trashing ? "Moving…" : "Move to Trash"}
-          </Button>
+          {canTrash(project.created_by) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={moveToTrash}
+              disabled={trashing || saving}
+            >
+              <Trash2 className="mr-1.5 h-4 w-4" />
+              {trashing ? "Moving…" : "Move to Trash"}
+            </Button>
+          )}
           <div className="flex gap-2 sm:ml-auto">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

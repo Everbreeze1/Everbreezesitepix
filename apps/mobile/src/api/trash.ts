@@ -8,18 +8,11 @@ import type { TrashedProject } from "./trash-view";
  * is the other level, and the phone had none of it: a job deleted on the web
  * could not be found, let alone recovered, from a device.
  *
- * Everything here is scoped to `owner_id = auth.uid()` on the server, which
- * makes the list self-consistent in a way worth relying on: whatever comes back
- * is yours, so restoring or purging it cannot silently match zero rows.
+ * The server answers for the whole team or for this person's own jobs, by their
+ * position, and refuses with a reason rather than matching zero rows.
  *
- * **Deleting is deliberately not here.** The project screen already trashes a
- * job through `applyProjectPatch`, a direct RLS update. Adding a second route
- * to the same act would leave two paths with different permission behaviour,
- * which is worse than the one wart the existing path has: that update does not
- * check how many rows it changed, so if RLS refuses a non-owner it matches
- * nothing, raises no error, and the screen reports success. Worth confirming on
- * hardware with two accounts before deciding whether to fix it here or in
- * `applyProjectPatch`, which is where it belongs.
+ * Deleting is not here: the project screen trashes a job through
+ * `applyProjectPatch`, and the database refuses a position that may not.
  */
 
 export type { TrashedProject } from "./trash-view";

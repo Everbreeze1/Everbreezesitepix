@@ -240,7 +240,7 @@ export function CollaboratorsPage() {
                         <span className="truncate text-sm font-medium">
                           {name ?? email ?? "Member"}
                         </span>
-                        <RoleBadge role={m.role} tier={tier} size="xs" />
+                        <RoleBadge role={m.role} position={m.position} size="xs" />
                       </div>
                       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                         {total > 0 ? (

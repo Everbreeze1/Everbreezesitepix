@@ -2,6 +2,7 @@ import { useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "@/lib/query-keys";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useAssignableTeammates } from "@/hooks/use-assignable-teammates";
 import { photoMatchesSearch, photoSearchOrFilter } from "@/lib/photo-search";
@@ -171,6 +172,7 @@ export function GalleryPage() {
     bumpAiAnalysesUsed,
   } = useSubscription();
   const { guard } = useSubscriptionGate();
+  const { can } = useMyPermissions();
   const { profile } = useProfile();
   const search = useSearch({ from: "/_app/gallery" as const });
   const watermarkOn =
@@ -1362,11 +1364,15 @@ export function GalleryPage() {
           <Camera className="h-10 w-10 text-muted-foreground" />
           <h2 className="mt-3 text-lg font-semibold">No project yet</h2>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            Create a project first - photos are organized by job site.
+            {can("create_projects")
+              ? "Create a project first - photos are organized by job site."
+              : "You are not on a job yet. Ask your manager to put you on one."}
           </p>
-          <Button asChild className="mt-4">
-            <Link to="/projects/new">Create project</Link>
-          </Button>
+          {can("create_projects") && (
+            <Button asChild className="mt-4">
+              <Link to="/projects/new">Create project</Link>
+            </Button>
+          )}
         </Card>
       )}
 
@@ -1799,6 +1805,7 @@ export function GalleryPage() {
                   created_at: p.created_at,
                   hidden: !!p.hidden,
                   tags: p.tags ?? undefined,
+                  uploaded_by: p.uploaded_by,
                 },
               ]),
             )

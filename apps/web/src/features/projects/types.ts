@@ -2,6 +2,7 @@
 
 export interface Project {
   id: string;
+  created_by?: string | null;
   name: string;
   description: string | null;
   location: string | null;
@@ -27,6 +28,8 @@ export interface Project {
 }
 export interface Photo {
   id: string;
+  /** Who took it, which decides who may move it to Trash. */
+  uploaded_by?: string | null;
   storage_path: string;
   /** Pre-generated thumbnail; null for photos uploaded before they existed. */
   thumb_path?: string | null;

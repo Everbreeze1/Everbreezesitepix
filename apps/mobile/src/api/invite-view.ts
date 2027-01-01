@@ -1,4 +1,4 @@
-import { can, roleLabelForTier, type BillingTier } from "@everlumen/shared/team-permissions";
+import { can, positionLabel } from "@everlumen/shared/team-permissions";
 
 /**
  * The invitation rules, free of React and the network so they can be tested.
@@ -123,17 +123,16 @@ export function sameEmail(a: string | null | undefined, b: string | null | undef
 /**
  * What the invitee is accepting, addressed to them.
  *
- * The role is named the way this team names it, from the shared matrix. It
- * says nothing about the plan: somebody who has not joined yet is told what
+ * It says nothing about the plan: somebody who has not joined yet is told what
  * they will be able to do, never what the workspace pays for.
  */
 export function teamInviteSummary(
-  role: string,
-  tier: BillingTier,
+  invite: { role: string; position?: { name: string; description?: string } | null },
   teamName: string,
 ): { roleLabel: string; access: string; manage: string } {
+  const { role } = invite;
   return {
-    roleLabel: roleLabelForTier(role, tier),
+    roleLabel: positionLabel(invite),
     access: can(role, "view_all_projects")
       ? `You'll get access to all of ${teamName}'s projects, photos, and reports.`
       : `You'll get access to the jobs ${teamName} puts you on, and nothing else in the workspace.`,

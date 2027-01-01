@@ -11,13 +11,29 @@ import { insertNotification } from "../notifications/service";
 import { sendTeamInviteEmail } from "../email/team-invite";
 import { sendSignupConfirmationEmail } from "../email/signup-confirmation";
 import {
+  accessOfRow,
+  loadMemberAccess,
+  requireCapability,
+  teamPositions,
+  tierForTeam,
+  type MemberAccess,
+  type TeamPosition,
+} from "../../lib/member-access";
+import {
+  ROLE_DESCRIPTION,
   ROLE_LABEL,
   assignableRoles,
   can,
   canManageMember,
+  describePosition,
   normaliseRole,
+  permissionsOf,
   portfolioAccessFor,
+  positionAccess,
   roleAllowedOnTier,
+  roleForPosition,
+  type PositionOption,
+  type TeamRole,
 } from "@everlumen/shared/team-permissions";
 import {
   COMPANY_DETAIL_COLUMNS,
@@ -351,12 +367,14 @@ export async function getMyTeamService(ctx: AuthedContext) {
       invites: [],
       companyDetails: null as CompanyDetails | null,
       myRole: null as string | null,
+      myPermissions: null as string[] | null,
     };
   }
 
   const teamId = (membership as any).team_id as string;
+  const supabaseAdmin = getSupabaseAdmin();
 
-  const [teamRes, membersRes, invitesRes] = await Promise.all([
+  const [teamRes, membersRes, invitesRes, heldRes, positions, tier] = await Promise.all([
     supabase
       .from("teams" as any)
       .select("*")
@@ -367,15 +385,23 @@ export async function getMyTeamService(ctx: AuthedContext) {
       .select("id, user_id, role, created_at")
       .eq("team_id", teamId)
       .order("created_at", { ascending: true }),
-    supabase
+    // With the service role, because the table's own rule lets only owners and
+    // admins read it. What the caller may not manage is dropped below.
+    supabaseAdmin
       .from("team_invites" as any)
-      .select("id, email, role, token, expires_at, accepted_at, created_at")
+      .select("*")
       .eq("team_id", teamId)
       .is("accepted_at", null)
       .order("created_at", { ascending: false }),
+    // `*` so this also works before `position_id` exists.
+    supabaseAdmin
+      .from("team_members" as any)
+      .select("*")
+      .eq("team_id", teamId),
+    teamPositions(supabaseAdmin, teamId),
+    tierForTeam(supabaseAdmin, teamId),
   ]);
 
-  const supabaseAdmin = getSupabaseAdmin();
   const userIds = (membersRes.data ?? []).map((m: any) => m.user_id);
 
   /*
@@ -388,7 +414,7 @@ export async function getMyTeamService(ctx: AuthedContext) {
     userIds.length
       ? supabaseAdmin
           .from("profiles" as any)
-          .select(`id, email, full_name, avatar_url, ${COMPANY_DETAIL_COLUMNS}`)
+          .select(`id, email, full_name, job_title, avatar_url, ${COMPANY_DETAIL_COLUMNS}`)
           .in("id", userIds)
       : Promise.resolve({ data: [] as any[] }),
     loadEmailConfirmed(supabaseAdmin, userIds),
@@ -396,13 +422,24 @@ export async function getMyTeamService(ctx: AuthedContext) {
 
   const profiles: Record<
     string,
-    { email: string | null; full_name: string | null; avatar_url: string | null }
+    {
+      email: string | null;
+      full_name: string | null;
+      job_title: string | null;
+      avatar_url: string | null;
+    }
   > = Object.fromEntries(
     // Named fields only: everybody's company details came back with the row, and
     // only the owner's may leave here.
     ((profilesResult.data as any[]) ?? []).map((p: any) => [
       p.id,
-      { id: p.id, email: p.email, full_name: p.full_name, avatar_url: p.avatar_url },
+      {
+        id: p.id,
+        email: p.email,
+        full_name: p.full_name,
+        job_title: p.job_title ?? null,
+        avatar_url: p.avatar_url,
+      },
     ]),
   );
 
@@ -417,8 +454,25 @@ export async function getMyTeamService(ctx: AuthedContext) {
     ? null
     : pickCompanyDetails(((profilesResult.data as any[]) ?? []).find((p) => p.id === ownerId));
 
+  const positionOf = new Map<string, string | null>(
+    ((heldRes.data as any[]) ?? []).map((m) => [m.user_id, m.position_id ?? null]),
+  );
+  /*
+   * A position is named only while it counts. Off the Team plan its holder is a
+   * technician again, and the screen should say what they can really do.
+   */
+  const withPosition = (row: { role: string; position_id?: string | null }) => {
+    const access = accessOfRow(row, positions, tier);
+    const held = access.permissions ? positions.find((p) => p.id === row.position_id) : undefined;
+    return {
+      position: held ? { id: held.id, name: held.name } : null,
+      permissions: permissionsOf(access) as string[],
+    };
+  };
+
   const members = (membersRes.data ?? []).map((m: any) => ({
     ...m,
+    ...withPosition({ role: m.role, position_id: positionOf.get(m.user_id) }),
     profile: profiles[m.user_id] ?? null,
     emailConfirmed: confirmed.has(m.user_id) ? confirmed.get(m.user_id)! : null,
   }));
@@ -433,17 +487,47 @@ export async function getMyTeamService(ctx: AuthedContext) {
    * learns that the Portfolio is theirs to open, and nothing about the plan.
    */
   const myRole = (membership as any).role as string;
+  const mine = withPosition({ role: myRole, position_id: positionOf.get(userId) });
+  const me = { role: myRole, permissions: mine.permissions };
   const portfolioAccess = portfolioAccessFor(
-    myRole,
-    can(myRole, "manage_portfolio") && (await getCallerTeamPlan(supabaseAdmin, userId)).isTeam,
+    me,
+    can(me, "manage_portfolio") && (await getCallerTeamPlan(supabaseAdmin, userId)).isTeam,
   );
+
+  const managesPeople = can(me, "manage_users") || can(me, "manage_own_crew");
+  const invites = managesPeople
+    ? ((invitesRes.data as any[]) ?? [])
+        .filter((i) => canManageMember(me, accessOfRow(i, positions, tier)))
+        .map((i) => ({
+          id: i.id,
+          email: i.email,
+          role: i.role,
+          token: i.token,
+          expires_at: i.expires_at,
+          accepted_at: i.accepted_at,
+          created_at: i.created_at,
+          position: withPosition(i).position,
+        }))
+    : [];
 
   return {
     team,
     members,
-    invites: invitesRes.data ?? [],
+    invites,
     companyDetails,
     myRole,
+    myPermissions: mine.permissions,
+    myPosition: mine.position,
+    /*
+     * What the caller may hand out, decided here: only the owner can read the
+     * plan, so a manager's own screen could not work it out.
+     */
+    positionOptions: managesPeople ? positionOptionsFor(me, positions, tier) : [],
+    positions: can(me, "manage_users") ? positions : [],
+    /** They may change templates and the plan includes that, without naming the plan. */
+    canEditTemplates: can(me, "manage_templates") && tier !== "starter",
+    /** Making and changing positions. On a smaller plan only the owner is told why not. */
+    canEditPositions: can(me, "manage_users") && tier === "team",
     portfolioAccess,
     plan,
     memberLimit,
@@ -459,6 +543,34 @@ export async function getMyTeamService(ctx: AuthedContext) {
     // in supabase/migrations/20260803040000_starter_project_sharing.sql.
     sharingEnabled: true,
   };
+}
+
+/** Every position this person may give somebody, built in and custom. */
+function positionOptionsFor(
+  me: { role: string; permissions: string[] },
+  positions: readonly TeamPosition[],
+  tier: TeamPlan,
+): PositionOption[] {
+  const builtIn: PositionOption[] = assignableRoles(tier, { assignmentsEnforced: true })
+    .filter((role) => canManageMember(me, role))
+    .map((role) => ({
+      role,
+      positionId: null,
+      label: ROLE_LABEL[role],
+      description: ROLE_DESCRIPTION[role],
+    }));
+  if (tier !== "team") return builtIn;
+  return [
+    ...builtIn,
+    ...positions
+      .filter((p) => canManageMember(me, positionAccess(p.permissions)))
+      .map((p) => ({
+        role: roleForPosition(p.permissions),
+        positionId: p.id,
+        label: p.name,
+        description: describePosition(p.permissions),
+      })),
+  ];
 }
 
 export async function createTeamService(ctx: AuthedContext, data: any) {
@@ -629,6 +741,121 @@ export async function dismissSetupPromptService(ctx: AuthedContext) {
   return { dismissed: true };
 }
 
+const forbid = (message: string) => Object.assign(new Error(message), { status: 403 });
+
+/**
+ * The position somebody is being given, checked for the plan and the giver.
+ *
+ * The pickers only offer what `positionOptionsFor` allows, but these operations
+ * can be called by hand. Without the `canManageMember` line a manager could
+ * make a technician an admin.
+ */
+async function resolvePosition(
+  supabaseAdmin: SupabaseAdmin,
+  caller: MemberAccess,
+  data: { role?: string | null; positionId?: string | null },
+): Promise<{ role: TeamRole; positionId: string | null; label: string }> {
+  const teamId = caller.teamId as string;
+  const tier = await tierForTeam(supabaseAdmin, teamId);
+
+  if (data.positionId) {
+    const position = (await teamPositions(supabaseAdmin, teamId)).find(
+      (p) => p.id === data.positionId,
+    );
+    if (!position) {
+      throw Object.assign(new Error("That position no longer exists. Reload and try again."), {
+        status: 404,
+      });
+    }
+    if (tier !== "team") throw forbid("Custom positions are not available on your current plan.");
+    if (!canManageMember(caller, positionAccess(position.permissions))) {
+      throw forbid("You can't give somebody a position with more access than your own.");
+    }
+    return {
+      role: roleForPosition(position.permissions),
+      positionId: position.id,
+      label: position.name,
+    };
+  }
+
+  const role = normaliseRole(data.role ?? "standard");
+  // Ownership moves by transfer, never by giving somebody the role.
+  if (role === "owner") {
+    throw Object.assign(new Error("Ownership is transferred, not assigned."), { status: 400 });
+  }
+  if (!canManageMember(caller, role)) {
+    throw forbid(
+      can(caller, "manage_own_crew")
+        ? "You can only add technicians. Ask an owner or admin for other positions."
+        : "Only owners, admins and managers can do that.",
+    );
+  }
+  if (!roleAllowedOnTier(role, tier)) {
+    throw forbid(`The ${ROLE_LABEL[role]} position is not available on your current plan.`);
+  }
+  if (!assignableRoles(tier, { assignmentsEnforced: true }).includes(role)) {
+    throw Object.assign(new Error("That position cannot be assigned."), { status: 400 });
+  }
+  return { role, positionId: null, label: ROLE_LABEL[role] };
+}
+
+/**
+ * A member or an invite's columns for a position.
+ *
+ * `position_id` is left out for a plain role nobody held a position before, so
+ * this keeps working until 20270104000000_team_positions.sql has been run.
+ */
+const positionColumns = (
+  next: { role: TeamRole; positionId: string | null },
+  current?: { position_id?: string | null } | null,
+) => ({
+  role: next.role,
+  ...(next.positionId || current?.position_id ? { position_id: next.positionId } : {}),
+});
+
+/** What a stored member or invite may do today. */
+async function rowAccess(
+  supabaseAdmin: SupabaseAdmin,
+  row: { team_id: string; role: string; position_id?: string | null },
+) {
+  if (!row.position_id) return { role: row.role };
+  const [positions, tier] = await Promise.all([
+    teamPositions(supabaseAdmin, row.team_id),
+    tierForTeam(supabaseAdmin, row.team_id),
+  ]);
+  return accessOfRow(row, positions, tier);
+}
+
+/**
+ * The caller and one teammate, for the operations that change the teammate.
+ *
+ * Somebody on a custom position may manage technicians and be one. They still
+ * may not change themselves, which would let them drop their own limits.
+ */
+async function loadManagedMember(
+  ctx: AuthedContext,
+  memberId: string,
+  refusal: string,
+): Promise<{ caller: MemberAccess; target: any; supabaseAdmin: SupabaseAdmin }> {
+  const supabaseAdmin = getSupabaseAdmin();
+  const [{ data: target }, caller] = await Promise.all([
+    supabaseAdmin
+      .from("team_members" as any)
+      .select("*")
+      .eq("id", memberId)
+      .maybeSingle(),
+    loadMemberAccess(supabaseAdmin, ctx.userId),
+  ]);
+  if (!target || !caller.teamId || caller.teamId !== (target as any).team_id) {
+    throw Object.assign(new Error("Member not found"), { status: 404 });
+  }
+  const self = (target as any).user_id === ctx.userId && !can(caller, "manage_users");
+  if (self || !canManageMember(caller, await rowAccess(supabaseAdmin, target as any))) {
+    throw forbid(refusal);
+  }
+  return { caller, target, supabaseAdmin };
+}
+
 export async function inviteMemberService(ctx: AuthedContext, data: any) {
   const { userId } = ctx;
   const supabaseAdmin = getSupabaseAdmin();
@@ -646,29 +873,12 @@ export async function inviteMemberService(ctx: AuthedContext, data: any) {
     .trim()
     .toLowerCase();
 
-  // Caller must be owner/admin
-  const { data: membership } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("team_id, role")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!membership) throw new Error("Create a team first.");
-  const role = (membership as any).role;
-  // Owners and Admins invite anyone; a Manager invites their own crew
-  // (Standard, Restricted) - the same reach `canManageMember` gives them for
-  // role changes, and what the Roles & Permissions table promises.
-  const invitedRole = normaliseRole(data.role ?? "standard");
-  if (!canManageMember(role, invitedRole)) {
-    throw Object.assign(
-      new Error(
-        role === "manager"
-          ? "Managers can invite Standard and Restricted crew. Ask an owner or admin for other roles."
-          : "Only owners, admins and managers can invite.",
-      ),
-      { status: 403 },
-    );
-  }
-  const teamId = (membership as any).team_id;
+  // Owners and admins invite anyone. A manager, or a custom position that
+  // manages technicians, invites only people with no more access than their own.
+  const caller = await loadMemberAccess(supabaseAdmin, userId);
+  if (!caller.teamId) throw new Error("Create a team first.");
+  const teamId = caller.teamId;
+  const invited = await resolvePosition(supabaseAdmin, caller, data);
 
   // Load team for plan + cap
   const { data: team } = await supabaseAdmin
@@ -700,6 +910,20 @@ export async function inviteMemberService(ctx: AuthedContext, data: any) {
   if (dupErr) console.error("[teams] invite duplicate probe failed", dupErr);
 
   if (dup) {
+    if (!canManageMember(caller, await rowAccess(supabaseAdmin, dup as any))) {
+      throw forbid("An owner or admin has already invited that person.");
+    }
+    // Inviting them again with another position means that position.
+    const columns = positionColumns(invited, dup as any);
+    const changed = Object.entries(columns).some(([k, v]) => (dup as any)[k] !== v);
+    if (changed) {
+      const { error: updErr } = await supabaseAdmin
+        .from("team_invites" as any)
+        .update(columns)
+        .eq("id", (dup as any).id);
+      if (updErr) throw new Error(updErr.message);
+      Object.assign(dup as any, columns);
+    }
     const inviter = await loadInviter(supabaseAdmin, userId);
     const origin = data.origin?.replace(/\/+$/, "") || "https://everlumen.co";
     const emailRes = await sendInviteEmail({
@@ -715,19 +939,6 @@ export async function inviteMemberService(ctx: AuthedContext, data: any) {
 
   const plan = ((team as any).plan as TeamPlan) ?? "starter";
   const cap = effectiveMemberLimit(team);
-
-  // The role must be one this plan can hold - the same check a later re-role
-  // gets in `updateMemberRoleService`, so an invite can't grant what a role
-  // change would refuse.
-  if (invitedRole === "owner") {
-    throw Object.assign(new Error("Ownership is transferred, not assigned."), { status: 400 });
-  }
-  if (!roleAllowedOnTier(invitedRole, plan)) {
-    throw Object.assign(
-      new Error(`The ${ROLE_LABEL[invitedRole]} role is not available on your current plan.`),
-      { status: 403 },
-    );
-  }
 
   // Count current members + pending invites against the cap
   const [{ count: memberCount }, { count: inviteCount }] = await Promise.all([
@@ -785,7 +996,7 @@ export async function inviteMemberService(ctx: AuthedContext, data: any) {
     .insert({
       team_id: teamId,
       email,
-      role: invitedRole,
+      ...positionColumns(invited),
       token,
       invited_by: userId,
     })
@@ -810,8 +1021,21 @@ export async function inviteMemberService(ctx: AuthedContext, data: any) {
 }
 
 export async function revokeInviteService(ctx: AuthedContext, data: any) {
-  const { supabase } = ctx;
-  const { error } = await supabase
+  const supabaseAdmin = getSupabaseAdmin();
+  const [{ data: invite }, caller] = await Promise.all([
+    supabaseAdmin
+      .from("team_invites" as any)
+      .select("*")
+      .eq("id", data.inviteId)
+      .maybeSingle(),
+    loadMemberAccess(supabaseAdmin, ctx.userId),
+  ]);
+  // Already gone is what they asked for.
+  if (!invite || (invite as any).team_id !== caller.teamId) return { ok: true };
+  if (!canManageMember(caller, await rowAccess(supabaseAdmin, invite as any))) {
+    throw forbid("Only an owner or admin can cancel that invite.");
+  }
+  const { error } = await supabaseAdmin
     .from("team_invites" as any)
     .delete()
     .eq("id", data.inviteId);
@@ -847,82 +1071,52 @@ export async function removeMemberService(ctx: AuthedContext, data: any) {
   return { ok: true };
 }
 
+/**
+ * Set a teammate's job title, the one printed on documents they make.
+ *
+ * The title lives on the member's own profile row, which RLS lets nobody else
+ * write, so this goes through the service role. The team and `canManageMember`
+ * checks below are therefore the whole gate.
+ */
+export async function updateMemberJobTitleService(
+  ctx: AuthedContext,
+  data: { memberId: string; jobTitle: string | null },
+) {
+  const { target, supabaseAdmin } = await loadManagedMember(
+    ctx,
+    data.memberId,
+    "Only an owner or manager can set that person's job title.",
+  );
+
+  const { data: updated, error } = await supabaseAdmin
+    .from("profiles" as any)
+    .update({ job_title: data.jobTitle?.trim() || null })
+    .eq("id", target.user_id)
+    .select("id");
+  if (error) throw new Error(error.message);
+  // An update that matches no row is not an error to PostgREST.
+  if (!updated || (updated as unknown[]).length === 0) {
+    throw Object.assign(new Error("That job title did not save. Reload the team and try again."), {
+      status: 409,
+    });
+  }
+  return { ok: true };
+}
+
+/**
+ * Give somebody another position, built in or custom.
+ *
+ * Both ends are checked: the caller must be able to manage who they are now and
+ * be allowed to hand out what they become. The owner row is immune to everyone,
+ * so a workspace can never end up with nobody who can pay the bill.
+ */
 export async function updateMemberRoleService(ctx: AuthedContext, data: any) {
-  const { userId } = ctx;
-  const supabaseAdmin = getSupabaseAdmin();
-  const { data: target } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("id, team_id, role")
-    .eq("id", data.memberId)
-    .maybeSingle();
-  if (!target) throw new Error("Member not found");
-  if ((target as any).role === "owner") throw new Error("Cannot change owner role.");
-
-  /*
-   * Who may re-role whom - the matrix, not "owner only".
-   *
-   * This used to be a flat `team.owner_id !== userId`, which contradicted
-   * section 4 in two directions at once: an Admin has `manage_users` and could
-   * not use it, and a Manager's whole reason to exist ("promote a Standard user
-   * over their own crew") was unreachable. `canManageMember` is the single
-   * definition of that question and was already tested; it just was not called.
-   *
-   * It also keeps the guarantee the old line accidentally provided: the owner
-   * row is immune to everyone, so a workspace can never end up with nobody who
-   * can pay the bill.
-   */
-  const { data: caller } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("role, team_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!caller || (caller as any).team_id !== (target as any).team_id) {
-    throw Object.assign(new Error("Member not found"), { status: 404 });
-  }
-  if (!canManageMember((caller as any).role, (target as any).role)) {
-    throw Object.assign(
-      new Error(
-        `A ${ROLE_LABEL[normaliseRole((caller as any).role)]} cannot change that member's role.`,
-      ),
-      { status: 403 },
-    );
-  }
-
-  /*
-   * The role must be one this tier can actually hold.
-   *
-   * `assignableRoles()` is what the picker renders from, but the RPC is
-   * reachable with a hand-made request, so a Starter account could otherwise
-   * post `manager` and hold a role it never paid for. Same list, same source
-   * (packages/shared/src/team-permissions.ts), checked on both sides.
-   */
-  const requested = normaliseRole(data.role);
-  // Ownership moves by transfer, never by re-roling somebody into it. The zod
-  // enum already omits `owner`, so this is unreachable through the RPC - it is
-  // here because `AssignableRole` below requires it to be, and a guarantee the
-  // compiler checks outlasts a schema somebody widens later.
-  if (requested === "owner") {
-    throw Object.assign(new Error("Ownership is transferred, not assigned."), { status: 400 });
-  }
-
-  const tier = await callerTierForTeam(supabaseAdmin, (target as any).team_id);
-  if (!roleAllowedOnTier(requested, tier)) {
-    throw Object.assign(
-      new Error(`The ${ROLE_LABEL[requested]} role is not available on your current plan.`),
-      { status: 403 },
-    );
-  }
-  /*
-   * Restricted is refused until the caller can actually scope them.
-   *
-   * `assignmentsEnforced` is true now that project_assignments and its RLS
-   * exist (20260911000000). Before that migration the role would have granted
-   * a full view rather than a narrow one - the failure mode this flag was
-   * added to make impossible.
-   */
-  if (!assignableRoles(tier, { assignmentsEnforced: true }).includes(requested)) {
-    throw Object.assign(new Error("That role cannot be assigned."), { status: 400 });
-  }
+  const { caller, target, supabaseAdmin } = await loadManagedMember(
+    ctx,
+    data.memberId,
+    "You can't change that person's position.",
+  );
+  const next = await resolvePosition(supabaseAdmin, caller, data);
 
   /*
    * `.select()` so the update has to prove it changed something.
@@ -943,7 +1137,7 @@ export async function updateMemberRoleService(ctx: AuthedContext, data: any) {
    */
   const { data: updated, error } = await supabaseAdmin
     .from("team_members" as any)
-    .update({ role: data.role })
+    .update(positionColumns(next, target))
     .eq("id", data.memberId)
     .select("id, role");
   if (error) throw new Error(error.message);
@@ -982,74 +1176,137 @@ export async function updateMemberRoleService(ctx: AuthedContext, data: any) {
    * not the inheritance itself.
    */
   let scopedProjectCount: number | null = null;
-  if (requested === "restricted") {
-    const { data: memberRow } = await supabaseAdmin
-      .from("team_members" as any)
-      .select("user_id")
-      .eq("id", data.memberId)
-      .maybeSingle();
-    if (memberRow) {
-      const { count } = await supabaseAdmin
-        .from("project_assignments" as any)
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", (memberRow as any).user_id);
-      scopedProjectCount = count ?? 0;
-    }
+  if (next.role === "restricted") {
+    const { count } = await supabaseAdmin
+      .from("project_assignments" as any)
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", target.user_id);
+    scopedProjectCount = count ?? 0;
   }
 
   return { ok: true, scopedProjectCount };
 }
 
-/** The billing tier a team is actually on, for role gating. */
-async function callerTierForTeam(
-  supabaseAdmin: SupabaseAdmin,
-  teamId: string,
-): Promise<"starter" | "pro" | "team"> {
-  const { data: team } = await supabaseAdmin
-    .from("teams" as any)
-    .select("plan, subscription_status, is_internal")
-    .eq("id", teamId)
-    .maybeSingle();
-  if ((team as any)?.is_internal) return "team";
-  const active = ACTIVE_SUBSCRIPTION_STATUSES.has((team as any)?.subscription_status);
-  const plan = (team as any)?.plan;
-  if (!active) return "starter";
-  return plan === "pro" || plan === "team" ? plan : "starter";
+// ============================================================
+// Positions a company makes up (Team plan)
+// ============================================================
+
+async function requirePositionEditor(ctx: AuthedContext): Promise<string> {
+  const access = await requireCapability(
+    ctx.userId,
+    "manage_users",
+    "Only an owner or admin can change positions.",
+  );
+  if (!access.teamId) throw new Error("Create a team first.");
+  return access.teamId;
 }
 
 /**
- * Which jobs a Restricted member may reach.
+ * Create a position, or change one. A change reaches everybody who holds it:
+ * the database re-derives each holder's role in `apply_position_change`.
+ */
+export async function savePositionService(
+  ctx: AuthedContext,
+  data: { id?: string; name: string; permissions: string[] },
+) {
+  const teamId = await requirePositionEditor(ctx);
+  const supabaseAdmin = getSupabaseAdmin();
+  if ((await tierForTeam(supabaseAdmin, teamId)) !== "team") {
+    throw forbid("Custom positions are not available on your current plan.");
+  }
+
+  const name = data.name.trim();
+  // Two things called Manager, with different access, is a trap.
+  const builtIn = Object.values(ROLE_LABEL).some((l) => l.toLowerCase() === name.toLowerCase());
+  if (builtIn) {
+    throw Object.assign(new Error(`${name} is already a built-in position. Pick another name.`), {
+      status: 409,
+    });
+  }
+
+  const row = { name, permissions: Array.from(new Set(data.permissions)) };
+  const table = supabaseAdmin.from("team_positions" as any);
+  const { data: saved, error } = data.id
+    ? await table
+        .update({ ...row, updated_at: new Date().toISOString() })
+        .eq("id", data.id)
+        .eq("team_id", teamId)
+        .select("id, name, permissions")
+        .maybeSingle()
+    : await table
+        .insert({ ...row, team_id: teamId, created_by: ctx.userId })
+        .select("id, name, permissions")
+        .maybeSingle();
+  if (error?.code === "23505") {
+    throw Object.assign(new Error(`You already have a position called ${name}.`), { status: 409 });
+  }
+  if (error) throw new Error(error.message);
+  if (!saved) {
+    throw Object.assign(new Error("That position no longer exists."), { status: 404 });
+  }
+  return { position: saved as unknown as TeamPosition };
+}
+
+/** Delete a position nobody holds and nobody is invited to. */
+export async function deletePositionService(ctx: AuthedContext, data: { id: string }) {
+  const teamId = await requirePositionEditor(ctx);
+  const supabaseAdmin = getSupabaseAdmin();
+  const held = (table: string) =>
+    supabaseAdmin
+      .from(table as any)
+      .select("id", { count: "exact", head: true })
+      .eq("team_id", teamId)
+      .eq("position_id", data.id);
+  const [members, invites] = await Promise.all([
+    held("team_members"),
+    held("team_invites").is("accepted_at", null),
+  ]);
+  const error = members.error ?? invites.error;
+  if (error) throw new Error(error.message);
+  if (members.count || invites.count) {
+    throw Object.assign(
+      new Error("Somebody still has this position. Give them another one first, then delete it."),
+      { status: 409 },
+    );
+  }
+  const { error: delErr } = await supabaseAdmin
+    .from("team_positions" as any)
+    .delete()
+    .eq("id", data.id)
+    .eq("team_id", teamId);
+  if (delErr) throw new Error(delErr.message);
+  return { ok: true };
+}
+
+/**
+ * Somebody who may choose another person's jobs: may put people on jobs, sees
+ * every job (the list replaces all of them), and manages that person.
+ */
+async function loadJobChooser(ctx: AuthedContext, memberId: string) {
+  const refusal = "You can't choose that person's jobs.";
+  const found = await loadManagedMember(ctx, memberId, refusal);
+  if (!can(found.caller, "assign_crew") || !can(found.caller, "view_all_projects")) {
+    throw forbid(refusal);
+  }
+  return found;
+}
+
+/**
+ * Which jobs somebody limited to assigned jobs may reach.
  *
- * Owner/admin only, and the projects must be the team's own - the assignment
- * table has no team column, so without this check an admin could scope one of
- * their people onto another company's job by pasting its id.
+ * The projects must be the team's own - the assignment table has no team
+ * column, so without this check an admin could scope one of their people onto
+ * another company's job by pasting its id.
  */
 export async function setMemberProjectsService(ctx: AuthedContext, data: any) {
   const { userId } = ctx;
-  const supabaseAdmin = getSupabaseAdmin();
-
-  const { data: caller } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("team_id, role")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!caller) throw Object.assign(new Error("Create a team first."), { status: 403 });
-  if (!can((caller as any).role, "manage_users")) {
-    throw Object.assign(new Error("Only owners and admins can assign jobs."), { status: 403 });
-  }
-  const teamId = (caller as any).team_id;
-
-  const { data: target } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("id, team_id, user_id, role")
-    .eq("id", data.memberId)
-    .maybeSingle();
-  if (!target || (target as any).team_id !== teamId) throw new Error("Member not found");
+  const { caller, target, supabaseAdmin } = await loadJobChooser(ctx, data.memberId);
+  const teamId = caller.teamId as string;
 
   // Assigning jobs to anyone else is a no-op with a misleading UI: every other
   // role already reaches every project through `are_teammates`.
   if (normaliseRole((target as any).role) !== "restricted") {
-    throw new Error("Only Restricted members are scoped to specific jobs.");
+    throw new Error("That person already sees every job.");
   }
 
   const projectIds: string[] = Array.from(new Set(data.projectIds ?? []));
@@ -1090,24 +1347,7 @@ export async function setMemberProjectsService(ctx: AuthedContext, data: any) {
 
 /** The jobs a Restricted member currently holds, for the assignment dialog. */
 export async function getMemberProjectsService(ctx: AuthedContext, data: any) {
-  const supabaseAdmin = getSupabaseAdmin();
-  const { data: caller } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("team_id, role")
-    .eq("user_id", ctx.userId)
-    .maybeSingle();
-  if (!caller || !can((caller as any).role, "manage_users")) {
-    throw Object.assign(new Error("Not allowed."), { status: 403 });
-  }
-
-  const { data: target } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("user_id, team_id")
-    .eq("id", data.memberId)
-    .maybeSingle();
-  if (!target || (target as any).team_id !== (caller as any).team_id) {
-    throw new Error("Member not found");
-  }
+  const { target, supabaseAdmin } = await loadJobChooser(ctx, data.memberId);
 
   const { data: rows } = await supabaseAdmin
     .from("project_assignments" as any)
@@ -1141,11 +1381,6 @@ export async function getMemberProjectsService(ctx: AuthedContext, data: any) {
  * So the control is the same everywhere and honest on both plans: on Pro it
  * staffs a job, on Team it staffs a job and, for one role, scopes a person.
  */
-
-/** Who may staff a job. Company-wide user management, or a Manager's own crew. */
-function mayAssignCrew(role: unknown): boolean {
-  return can(role as string, "manage_users") || can(role as string, "manage_own_crew");
-}
 
 /**
  * The team's own projects, as a set, for validating ids the browser sent.
@@ -1188,13 +1423,9 @@ async function teamProjectIds(
 export async function getProjectAssigneesService(ctx: AuthedContext, data: any) {
   const supabaseAdmin = getSupabaseAdmin();
 
-  const { data: caller } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("team_id, role")
-    .eq("user_id", ctx.userId)
-    .maybeSingle();
+  const caller = await loadMemberAccess(supabaseAdmin, ctx.userId);
   // A solo account has no team row. That is not an error, it is an empty crew.
-  if (!caller) return { byProject: {} as Record<string, string[]>, canAssign: false };
+  if (!caller.teamId) return { byProject: {} as Record<string, string[]>, canAssign: false };
 
   /*
    * Filtered through the CALLER's client, not the admin one.
@@ -1226,7 +1457,7 @@ export async function getProjectAssigneesService(ctx: AuthedContext, data: any) 
     }
   }
 
-  return { byProject, canAssign: mayAssignCrew((caller as any).role) };
+  return { byProject, canAssign: can(caller, "assign_crew") };
 }
 
 /**
@@ -1241,21 +1472,22 @@ export async function setProjectAssigneesService(ctx: AuthedContext, data: any) 
   const { userId } = ctx;
   const supabaseAdmin = getSupabaseAdmin();
 
-  const { data: caller } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("team_id, role")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!caller) throw Object.assign(new Error("Create a team first."), { status: 403 });
-  if (!mayAssignCrew((caller as any).role)) {
-    throw Object.assign(
-      new Error(
-        `A ${ROLE_LABEL[normaliseRole((caller as any).role)]} cannot change who is on a job.`,
-      ),
-      { status: 403 },
-    );
+  const caller = await loadMemberAccess(supabaseAdmin, userId);
+  if (!caller.teamId) throw forbid("Create a team first.");
+  if (!can(caller, "assign_crew")) {
+    throw forbid("Only an owner or manager can change who is on a job.");
   }
-  const teamId = (caller as any).team_id as string;
+  const teamId = caller.teamId;
+
+  // Somebody limited to their own jobs must not put themselves on another one.
+  if (!can(caller, "view_all_projects")) {
+    const { data: visible } = await ctx.supabase
+      .from("projects")
+      .select("id")
+      .eq("id", data.projectId)
+      .maybeSingle();
+    if (!visible) throw forbid("You are not on that job.");
+  }
 
   const ours = await teamProjectIds(supabaseAdmin, teamId, [data.projectId]);
   if (!ours.has(data.projectId)) {
@@ -1362,7 +1594,7 @@ export async function lookupInviteService(data: any) {
 
   const { data: invite } = await supabaseAdmin
     .from("team_invites" as any)
-    .select("id, team_id, email, role, expires_at, accepted_at")
+    .select("*")
     .eq("token", data.token)
     .maybeSingle();
   if (!invite) return { invite: null, team: null, tier: "starter" as const };
@@ -1372,20 +1604,38 @@ export async function lookupInviteService(data: any) {
     .eq("id", (invite as any).team_id)
     .single();
   /*
-   * The tier comes back so the invite page can name the seat the way this team
-   * names it: Team runs a hierarchy and calls the base seat Standard, flatter
-   * plans call it Member. Without it that page printed the raw `role` column
-   * under a CSS capitalize, so it said "Member" to somebody joining a Team
-   * workspace where every other screen will say Standard.
-   *
-   * Deliberately the only thing added. This endpoint is public - it is reached
-   * before the invitee has an account - so it stays limited to what the person
-   * holding a valid, unexpired, single-use token needs in order to decide
-   * whether to accept: the team's name, and what they are being offered.
+   * This endpoint is public - it is reached before the invitee has an account -
+   * so it says only what the person holding a valid token needs to decide:
+   * the team's name, and the position they are being offered.
    */
-  const tier = await callerTierForTeam(supabaseAdmin, (invite as any).team_id);
-  return { invite, team, tier };
+  const row = invite as any;
+  const tier = await tierForTeam(supabaseAdmin, row.team_id);
+  const position =
+    row.position_id && tier === "team"
+      ? (await teamPositions(supabaseAdmin, row.team_id)).find((p) => p.id === row.position_id)
+      : undefined;
+  return {
+    invite: {
+      id: row.id,
+      team_id: row.team_id,
+      email: row.email,
+      role: row.role,
+      expires_at: row.expires_at,
+      accepted_at: row.accepted_at,
+      position: position
+        ? { name: position.name, description: describePosition(position.permissions) }
+        : null,
+    },
+    team,
+    tier,
+  };
 }
+
+/** The role and position an invite carries, as columns for the new member. */
+const invitedPosition = (invite: any) => ({
+  role: invite.role,
+  ...(invite.position_id ? { position_id: invite.position_id } : {}),
+});
 
 export async function acceptInviteService(ctx: AuthedContext, data: any) {
   const { userId, claims } = ctx;
@@ -1440,7 +1690,7 @@ export async function acceptInviteService(ctx: AuthedContext, data: any) {
     .insert({
       team_id: teamId,
       user_id: userId,
-      role: (invite as any).role,
+      ...invitedPosition(invite),
     })
     .select("id")
     .single();
@@ -1643,7 +1893,7 @@ export async function acceptInviteSignupService(data: any) {
         .insert({
           team_id: teamId,
           user_id: userId,
-          role: (invite as any).role,
+          ...invitedPosition(invite),
         })
         .select("id")
         .single();
@@ -1721,20 +1971,19 @@ export async function resendInviteService(ctx: AuthedContext, data: any) {
 
   const { data: invite } = await supabaseAdmin
     .from("team_invites" as any)
-    .select("id, team_id, email, token, expires_at, accepted_at")
+    .select("*")
     .eq("id", data.inviteId)
     .maybeSingle();
   if (!invite) throw new Error("Invite not found");
   if ((invite as any).accepted_at) throw new Error("This invite has already been accepted.");
 
-  const { data: caller } = await supabaseAdmin
-    .from("team_members" as any)
-    .select("team_id, role")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!caller || (caller as any).team_id !== (invite as any).team_id) throw new Error("Forbidden");
-  if ((caller as any).role !== "owner" && (caller as any).role !== "admin")
-    throw new Error("Forbidden");
+  const caller = await loadMemberAccess(supabaseAdmin, userId);
+  if (
+    caller.teamId !== (invite as any).team_id ||
+    !canManageMember(caller, await rowAccess(supabaseAdmin, invite as any))
+  ) {
+    throw forbid("Only an owner or admin can send that invite again.");
+  }
 
   const { data: team } = await supabaseAdmin
     .from("teams" as any)

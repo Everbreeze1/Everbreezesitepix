@@ -1,6 +1,10 @@
 import { randomUUID } from "expo-crypto";
 import { api } from "@/lib/api";
-import type { BillingTier, PortfolioAccess } from "@everlumen/shared/team-permissions";
+import type {
+  BillingTier,
+  PortfolioAccess,
+  PositionOption,
+} from "@everlumen/shared/team-permissions";
 import type { CompanyDetails } from "@everlumen/shared";
 import type { TeamInvite, TeamMember } from "./team-roster";
 
@@ -35,6 +39,13 @@ export type MyTeam = {
   /** The owner's letterhead, for a member who carries it. Null for owner and admin. */
   companyDetails: CompanyDetails | null;
   myRole: string | null;
+  /** What they may do, from the server. Missing from one older than positions. */
+  myPermissions?: string[] | null;
+  myPosition?: { id: string; name: string } | null;
+  /** The positions they may give somebody. */
+  positionOptions?: PositionOption[];
+  /** May change templates, on a plan that has them. Says nothing about the plan. */
+  canEditTemplates?: boolean;
   /** Worked out by the server, which alone can read the plan for a manager. */
   portfolioAccess?: PortfolioAccess;
   plan: BillingTier;
@@ -60,6 +71,10 @@ export async function getMyTeam(): Promise<MyTeam> {
     invites: result?.invites ?? [],
     companyDetails: result?.companyDetails ?? null,
     myRole: result?.myRole ?? null,
+    myPermissions: result?.myPermissions,
+    myPosition: result?.myPosition,
+    positionOptions: result?.positionOptions,
+    canEditTemplates: result?.canEditTemplates,
     portfolioAccess: result?.portfolioAccess,
     // Defaulted the same way the server defaults them, so somebody with no
     // team sees an empty roster rather than a crash.
@@ -76,8 +91,9 @@ export async function getMyTeam(): Promise<MyTeam> {
  * the server normalises it and checks `canManageMember`, the same rule the
  * picker filters on, so a Manager inviting an Admin is refused there too.
  */
-export async function inviteMember(email: string, role: string): Promise<void> {
-  await api.rpc("inviteMember", { email, role }, { idempotencyKey: randomUUID() });
+export async function inviteMember(email: string, position: PositionOption): Promise<void> {
+  const { role, positionId } = position;
+  await api.rpc("inviteMember", { email, role, positionId }, { idempotencyKey: randomUUID() });
 }
 
 export async function revokeInvite(inviteId: string): Promise<void> {
@@ -96,16 +112,15 @@ export async function removeMember(memberId: string): Promise<void> {
   await api.rpc("removeMember", { memberId });
 }
 
-/**
- * `member` is still accepted by the server as the historical spelling of
- * `standard`, and the service normalises it. Mobile always sends the current
- * name.
- */
-export async function updateMemberRole(
-  memberId: string,
-  role: "admin" | "manager" | "standard" | "restricted",
-): Promise<void> {
-  await api.rpc("updateMemberRole", { memberId, role });
+/** Give somebody another position. `positionId` wins over `role` on the server. */
+export async function updateMemberRole(memberId: string, position: PositionOption): Promise<void> {
+  const { role, positionId } = position;
+  await api.rpc("updateMemberRole", { memberId, role, positionId });
+}
+
+/** The server allows it for whoever `canManageMember` lets manage them. */
+export async function updateMemberJobTitle(memberId: string, jobTitle: string): Promise<void> {
+  await api.rpc("updateMemberJobTitle", { memberId, jobTitle: jobTitle.trim() || null });
 }
 
 export async function leaveTeam(): Promise<void> {

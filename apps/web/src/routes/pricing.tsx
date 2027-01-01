@@ -303,7 +303,7 @@ const COMPARISON: { group: string; rows: { feature: string; cells: [Cell, Cell, 
     rows: [
       { feature: "Share links with clients", cells: [true, true, true] },
       { feature: "Portfolio site & website embeds", cells: [false, false, true] },
-      { feature: "Advanced roles & permissions", cells: [false, false, true] },
+      { feature: "Managers and your own positions", cells: [false, false, true] },
       { feature: "Subcontractor access", cells: [false, false, true] },
     ],
   },

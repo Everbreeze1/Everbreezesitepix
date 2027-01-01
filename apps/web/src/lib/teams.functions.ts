@@ -9,6 +9,9 @@ import type {
   revokeInviteService,
   removeMemberService,
   updateMemberRoleService,
+  updateMemberJobTitleService,
+  savePositionService,
+  deletePositionService,
   setMemberProjectsService,
   getMemberProjectsService,
   getProjectAssigneesService,
@@ -61,10 +64,14 @@ export const dismissSetupPrompt = rpcOp<undefined, Result<typeof dismissSetupPro
   "dismissSetupPrompt",
 );
 
+type AssignableRoleName = "admin" | "manager" | "standard" | "restricted" | "member";
+
 export const inviteMember = rpcOp<
   {
     email: string;
-    role?: "admin" | "member";
+    role?: AssignableRoleName;
+    /** A position the company made up. It wins over `role`. */
+    positionId?: string | null;
     origin?: string;
   },
   Result<typeof inviteMemberService>
@@ -82,9 +89,24 @@ export const updateMemberRole = rpcOp<
   // Mirrors the zod enum in the RPC registry. `owner` is absent on purpose:
   // ownership is transferred, not assigned, and the service rejects it.
   // `member` stays for older callers - the service folds it to `standard`.
-  { memberId: string; role: "admin" | "manager" | "standard" | "restricted" | "member" },
+  { memberId: string; role: AssignableRoleName; positionId?: string | null },
   Result<typeof updateMemberRoleService>
 >("updateMemberRole");
+
+/** Create a position the company makes up, or change one with `id`. */
+export const savePosition = rpcOp<
+  { id?: string; name: string; permissions: string[] },
+  Result<typeof savePositionService>
+>("savePosition");
+
+export const deletePosition = rpcOp<{ id: string }, Result<typeof deletePositionService>>(
+  "deletePosition",
+);
+
+export const updateMemberJobTitle = rpcOp<
+  { memberId: string; jobTitle: string | null },
+  Result<typeof updateMemberJobTitleService>
+>("updateMemberJobTitle");
 
 export const leaveTeam = rpcOp<undefined, Result<typeof leaveTeamService>>("leaveTeam");
 

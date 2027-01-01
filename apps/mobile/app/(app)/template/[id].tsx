@@ -3,7 +3,7 @@ import { Alert, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CHECKLIST_TYPE_LABELS, normalizeUnit, type ChecklistItemType } from "@everlumen/shared";
-import { can } from "@everlumen/shared/team-permissions";
+import { iCan } from "@everlumen/shared/team-permissions";
 import {
   addTemplateItem,
   deleteTemplateItem,
@@ -92,7 +92,7 @@ export default function TemplateEditorScreen() {
   const teamQuery = useQuery({ queryKey: ["my-team"], queryFn: getMyTeam });
 
   const template = (templatesQuery.data ?? []).find((t) => t.id === id) ?? null;
-  const canManage = can(teamQuery.data?.myRole, "manage_templates");
+  const canManage = iCan(teamQuery.data, "manage_templates");
   const items = useMemo(() => ordered(itemsQuery.data ?? []), [itemsQuery.data]);
   const requiredCount = items.filter((item) => item.required).length;
 

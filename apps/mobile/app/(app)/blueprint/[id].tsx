@@ -147,7 +147,7 @@ export default function BlueprintScreen() {
     queryFn: listApplyTargets,
     enabled: applyOpen,
   });
-  const canManage = canManageLibrary(teamQuery.data?.myRole, teamQuery.isSuccess);
+  const canManage = canManageLibrary(teamQuery.data, teamQuery.isSuccess);
   const teamId = teamQuery.data?.team?.id ?? null;
 
   const blueprint = libraryQuery.data?.blueprints.find((b) => b.id === id) ?? null;

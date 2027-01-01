@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useProfile } from "@/hooks/use-profile";
 import { useSubscriptionGate } from "@/hooks/use-subscription-gate";
@@ -48,6 +49,7 @@ export function AppHeader() {
   const displayName = profile?.full_name || user?.email || "";
   const initials = getInitials(profile?.full_name, user?.email);
 
+  const canCreateProject = useMyPermissions().can("create_projects");
   const openNewProject = () =>
     guard(() => navigate({ to: "/projects/new" }), "Subscribe to create new projects.");
 
@@ -72,15 +74,17 @@ export function AppHeader() {
       <div className="ml-auto flex items-center gap-1.5">
         {/* Same flow as the Projects page button: the subscription gate, then
             /projects/new. Icon-only "+" at phone width. */}
-        <button
-          type="button"
-          onClick={openNewProject}
-          aria-label="New project"
-          className="flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 text-[12.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:px-3"
-        >
-          <Plus className="h-4 w-4" />
-          <span className="max-sm:sr-only">New project</span>
-        </button>
+        {canCreateProject && (
+          <button
+            type="button"
+            onClick={openNewProject}
+            aria-label="New project"
+            className="flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 text-[12.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:px-3"
+          >
+            <Plus className="h-4 w-4" />
+            <span className="max-sm:sr-only">New project</span>
+          </button>
+        )}
 
         <button
           type="button"

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useConfirm } from "@/hooks/use-confirm";
 import { downloadBase64File } from "@/lib/download-file";
 import {
@@ -234,6 +235,7 @@ export function SigningStatus({
 }) {
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
+  const maySend = useMyPermissions().can("send_contracts");
   if (!signing || signing.status === "cancelled") return null;
   const turn = signing.status === "out" ? signing.signers.find((s) => s.status !== "signed") : null;
 
@@ -283,7 +285,7 @@ export function SigningStatus({
         <div className="flex flex-wrap items-center gap-2">
           <PenLine className="h-4 w-4 shrink-0 text-primary" />
           <p className="min-w-0 flex-1 text-sm font-bold">{heading}</p>
-          {signing.status === "out" && (
+          {signing.status === "out" && maySend && (
             <>
               {turn && (
                 <Button

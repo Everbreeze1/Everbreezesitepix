@@ -62,7 +62,11 @@ export default function ProjectTrashScreen() {
     enabled: Boolean(id),
   });
 
-  const photos = useMemo(() => trashQuery.data ?? [], [trashQuery.data]);
+  // Only what this person may put back: their own, or anybody's for a manager.
+  const photos = useMemo(
+    () => (trashQuery.data ?? []).filter((photo) => photo.can_restore !== false),
+    [trashQuery.data],
+  );
 
   const urlsQuery = useQuery({
     queryKey: ["project-trash-urls", id, photos.length],

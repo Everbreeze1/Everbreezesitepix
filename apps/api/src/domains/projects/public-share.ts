@@ -2,6 +2,7 @@ import { z } from "zod";
 import { thumbPathFor, uncoveredPhotoIds } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { withTeamCompanyDetails } from "../../lib/company-details";
+import { accessAllows, loadMemberAccess } from "../../lib/member-access";
 import type { AuthedContext } from "../../lib/user-context";
 
 /**
@@ -178,6 +179,10 @@ export async function ensureProjectShareService(
   ctx: AuthedContext,
   data: z.infer<typeof ensureProjectShareInputSchema>,
 ): Promise<ProjectShareState> {
+  // Somebody whose position does not share links can still look at the dialog.
+  if (!accessAllows(await loadMemberAccess(getSupabaseAdmin(), ctx.userId), "share_links")) {
+    return getProjectShareService(ctx, { projectId: data.projectId });
+  }
   const { data: rows, error } = await (ctx.supabase as any)
     .from("projects")
     .update({ share_revoked_at: null, share_decided_at: new Date().toISOString() })

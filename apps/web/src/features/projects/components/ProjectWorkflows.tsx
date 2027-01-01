@@ -55,6 +55,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useConfirm } from "@/hooks/use-confirm";
 import { useProfile } from "@/hooks/use-profile";
 import { useTeamMembers } from "@/hooks/use-team-members";
+import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useTemplateAuthoringAccess } from "@/hooks/use-template-authoring-access";
 import {
   AssigneeField,
@@ -1608,6 +1609,7 @@ function WorkflowRunner({
   onNotesChange: (html: string) => void;
   onShare: () => void;
 }) {
+  const mayShare = useMyPermissions().can("share_links");
   /**
    * Auto-advance: open the phase the crew is working, fold away the one it
    * finished - but never out from under their hands.
@@ -1732,15 +1734,19 @@ function WorkflowRunner({
                 <Printer className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline">Print</span>
               </Button>
-              <Button
-                size="sm"
-                variant={workflow.revoked_at ? "outline" : "secondary"}
-                onClick={onShare}
-                aria-label={isWalkthrough ? "Share this walkthrough" : "Share this workflow"}
-              >
-                <Share2 className="h-4 w-4 sm:mr-1.5" />
-                <span className="hidden sm:inline">{workflow.revoked_at ? "Share" : "Shared"}</span>
-              </Button>
+              {mayShare && (
+                <Button
+                  size="sm"
+                  variant={workflow.revoked_at ? "outline" : "secondary"}
+                  onClick={onShare}
+                  aria-label={isWalkthrough ? "Share this walkthrough" : "Share this workflow"}
+                >
+                  <Share2 className="h-4 w-4 sm:mr-1.5" />
+                  <span className="hidden sm:inline">
+                    {workflow.revoked_at ? "Share" : "Shared"}
+                  </span>
+                </Button>
+              )}
               {state.isComplete ? (
                 <Button
                   size="sm"
