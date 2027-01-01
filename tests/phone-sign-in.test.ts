@@ -31,6 +31,19 @@ describe("phone numbers", () => {
     }
   });
 
+  it("accepts an Australian mobile, written at home or from abroad", () => {
+    for (const typed of ["0412 345 678", "+61 412 345 678", "61412345678", "+61 (0)412 345 678"]) {
+      expect(normalizePhone(typed), typed).toBe("+61412345678");
+    }
+    expect(formatPhone("61412345678")).toBe("0412 345 678");
+  });
+
+  it("refuses an Australian landline or a short mobile", () => {
+    for (const typed of ["02 9374 4000", "+61 2 9374 4000", "0412 345 67", "+0412 345 678"]) {
+      expect(normalizePhone(typed), typed).toBeNull();
+    }
+  });
+
   it("refuses short, impossible and overseas numbers", () => {
     for (const typed of ["", "555-2671", "115 555 2671", "415 155 2671", "+44 20 7946 0958"]) {
       expect(normalizePhone(typed), typed).toBeNull();

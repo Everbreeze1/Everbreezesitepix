@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import {
   PHONE_CODE_LENGTH,
+  PHONE_FORMAT_HELP,
   PHONE_RESEND_SECONDS,
   cleanPhoneCode,
   formatPhone,
@@ -70,7 +71,7 @@ export function PhoneCodeForm({
     }
     const phone = normalizePhone(typed);
     if (!phone) {
-      setError("Enter a 10-digit US or Canadian number.");
+      setError(PHONE_FORMAT_HELP);
       return;
     }
     await send(phone);

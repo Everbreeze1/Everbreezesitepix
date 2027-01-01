@@ -259,6 +259,7 @@ export {
 } from "./signature";
 export {
   PHONE_CODE_LENGTH,
+  PHONE_FORMAT_HELP,
   PHONE_RESEND_SECONDS,
   cleanPhoneCode,
   confirmAddPhoneCode,

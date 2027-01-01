@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
   PHONE_CODE_LENGTH,
+  PHONE_FORMAT_HELP,
   PHONE_RESEND_SECONDS,
   cleanPhoneCode,
   formatPhone,
@@ -69,7 +70,7 @@ export function PhoneCodeForm({
       return;
     }
     const phone = normalizePhone(typed);
-    if (!phone) return setError("Enter a 10-digit US or Canadian number.");
+    if (!phone) return setError(PHONE_FORMAT_HELP);
     await send(phone);
   };
 

@@ -15,23 +15,44 @@ export const PHONE_CODE_LENGTH = 6;
 /** Supabase refuses a second code to the same person inside this window. */
 export const PHONE_RESEND_SECONDS = 60;
 
+/** Shown when `normalizePhone` cannot make a number of what was typed. */
+export const PHONE_FORMAT_HELP = "Enter a full US, Canadian or Australian mobile number.";
+
 /**
- * What somebody typed, as the `+1...` form Supabase wants, or null when it is
- * not a complete US or Canadian number. Only those are offered: texts abroad
- * cost many times more and are what toll-fraud scripts go looking for.
+ * What somebody typed, as the `+1...` or `+61...` form Supabase wants, or null
+ * when it is not a complete number from a country we text. The list is short on
+ * purpose: texts elsewhere cost more and are what toll-fraud scripts go looking
+ * for. Twilio's Verify geo permissions must allow the same countries.
+ *
+ * No country picker is needed. An Australian mobile written the local way
+ * starts 04 or 05, and no US or Canadian area code starts with 0.
  */
 export function normalizePhone(input: string): string | null {
   const trimmed = input.trim();
   const digits = trimmed.replace(/\D/g, "");
+
+  // "0412 345 678", "+61 412 345 678" and "+61 (0)412 345 678".
+  const australian = /^(?:61)?0([45]\d{8})$|^61([45]\d{8})$/.exec(digits);
+  if (australian && !(trimmed.startsWith("+") && digits.startsWith("0"))) {
+    return `+61${australian[1] ?? australian[2]}`;
+  }
+
   if (trimmed.startsWith("+") && !digits.startsWith("1")) return null;
   const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
   return /^[2-9]\d{2}[2-9]\d{6}$/.test(local) ? `+1${local}` : null;
 }
 
-/** "(555) 234-5678". Supabase stores the number without its plus sign. */
+/**
+ * "(555) 234-5678", or "0412 345 678" for an Australian number. Supabase
+ * stores the number without its plus sign.
+ */
 export function formatPhone(stored: string | null | undefined): string {
   const e164 = normalizePhone(stored ?? "");
   if (!e164) return stored ?? "";
+  if (e164.startsWith("+61")) {
+    const m = `0${e164.slice(3)}`;
+    return `${m.slice(0, 4)} ${m.slice(4, 7)} ${m.slice(7)}`;
+  }
   const d = e164.slice(2);
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 }
