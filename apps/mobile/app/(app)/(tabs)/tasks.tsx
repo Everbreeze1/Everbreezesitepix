@@ -2,8 +2,19 @@ import { useCallback, useMemo, useState } from "react";
 import { RefreshControl, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { projectDisplayName } from "@everlumen/shared";
-import { bucketOf, dueLabel, myTaskSections, type DashTask } from "@/api/dashboard-view";
+import { personName, projectDisplayName, relativeTime } from "@everlumen/shared";
+import { taskEditRights } from "@everlumen/shared/team-permissions";
+import { TASK_HISTORY_LIMIT } from "@/api/dashboard";
+import {
+  bucketOf,
+  dueLabel,
+  myTaskSections,
+  placeTask,
+  taskCounterpart,
+  type DashTask,
+  type TaskSide,
+} from "@/api/dashboard-view";
+import { listMentionable } from "@/api/photo-comments";
 import { listProjects } from "@/api/projects";
 import {
   normaliseStatus,
@@ -19,17 +30,19 @@ import { MenuButton } from "@/components/AppMenu";
 import { QueueBanner } from "@/components/QueueBanner";
 import { TASK_PHOTO_STATUS_ICONS } from "@/components/TaskPhotoStatusSheet";
 import { useAuth } from "@/lib/auth";
-import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
+import { MY_OPEN_TASKS, personTasksKey } from "@/lib/my-tasks-key";
 import { useTabBack } from "@/lib/navigation";
-import { useMyOpenTasks, useRefreshMyTasksOnFocus } from "@/lib/use-my-tasks";
+import { useTaskViewer } from "@/lib/use-access";
+import { usePersonTasks, useRefreshMyTasksOnFocus } from "@/lib/use-my-tasks";
 import { taskRowId, type TaskPatchPayload } from "@/offline/handlers";
 import { enqueue } from "@/offline/outbox";
 import { refreshQueue, requestSync } from "@/offline/sync";
 import { spacing, useTheme } from "@/theme";
-import { Clock, Flag, ListTodo } from "@/ui/icons";
+import { CircleCheck, Clock, Flag, ListTodo } from "@/ui/icons";
 import {
   ActionSheet,
   CardGrid,
+  ChipGroup,
   EmptyState,
   ErrorState,
   ItemCard,
@@ -40,11 +53,40 @@ import {
   useCardPage,
 } from "@/ui";
 
+type Progress = "open" | "done";
+
+/** What an empty list says, by whose tasks and whether they are finished. */
+const EMPTY: Record<TaskSide, Record<Progress, { title: string; body: string }>> = {
+  mine: {
+    open: {
+      title: "No open tasks",
+      body: "When somebody assigns you a task on any job, it shows up here. Finished ones are under Completed.",
+    },
+    done: {
+      title: "Nothing completed yet",
+      body: "Tasks assigned to you move here once they are done.",
+    },
+  },
+  given: {
+    open: {
+      title: "No open tasks",
+      body: "Tasks you assign to other people, on any job, show up here until they are done.",
+    },
+    done: {
+      title: "Nothing completed yet",
+      body: "Tasks you assigned to other people move here once they are done.",
+    },
+  },
+};
+
 /**
- * The signed-in person's own tasks, across every job, overdue first.
+ * The signed-in person's tasks across every job: the ones assigned to them and
+ * the ones they assigned to others, each open or completed (Aj, 2027-01-01:
+ * "there should be a history").
  *
- * Only theirs, and only the open ones (Aj, 2027-01-01). Everybody's tasks on a
- * job, and the button that adds one, stay on that project's Tasks tab.
+ * Opens on their own open tasks, the list the number on the tab counts.
+ * Everybody's tasks on a job, and the button that adds one, stay on that
+ * project's Tasks tab.
  */
 export default function MyTasksScreen() {
   const theme = useTheme();
@@ -55,8 +97,37 @@ export default function MyTasksScreen() {
   const [pulling, setPulling] = useState(false);
   const [choosing, setChoosing] = useState<DashTask | null>(null);
 
-  const { data, isLoading, error, refetch } = useMyOpenTasks();
+  const [chosenSide, setSide] = useState<TaskSide>("mine");
+  const [progress, setProgress] = useState<Progress>("open");
+
+  const mineOpen = usePersonTasks("mine", false);
+  const givenOpen = usePersonTasks("given", false);
+
+  /*
+   * Crew cannot assign tasks, so a list of ones they gave out would always be
+   * empty. Offered to whoever can, and to anybody with some still out.
+   */
+  const canAssign = taskEditRights(useTaskViewer(), null).canAssign;
+  const showSides = canAssign || (givenOpen.data?.length ?? 0) > 0;
+  const side: TaskSide = showSides ? chosenSide : "mine";
+
+  const history = usePersonTasks(side, true, progress === "done");
+  const openQuery = side === "mine" ? mineOpen : givenOpen;
+  const { data, isLoading, error, refetch } = progress === "done" ? history : openQuery;
   useRefreshMyTasksOnFocus();
+
+  const peopleQuery = useQuery({
+    queryKey: ["mentionable"],
+    queryFn: listMentionable,
+    staleTime: 5 * 60 * 1000,
+  });
+  const counterpart = (task: DashTask): string | null => {
+    const other = taskCounterpart(task, side, user?.id);
+    if (!other) return null;
+    const person = peopleQuery.data?.find((row) => row.userId === other.userId);
+    const name = personName(person?.fullName, person?.email ?? other.email, "a teammate");
+    return side === "given" ? `To ${name}` : `From ${name}`;
+  };
 
   // The list Home and Projects already loaded, for each job's name.
   const projectsQuery = useQuery({ queryKey: ["projects"], queryFn: listProjects });
@@ -68,8 +139,11 @@ export default function MyTasksScreen() {
     [projectsQuery.data],
   );
 
-  const sections = useMemo(() => myTaskSections(data ?? []), [data]);
-  const open = sections.reduce((sum, section) => sum + section.tasks.length, 0);
+  const sections = useMemo(() => myTaskSections(openQuery.data ?? []), [openQuery.data]);
+  const openCount = (rows: DashTask[] | undefined) =>
+    rows?.filter((task) => normaliseStatus(task.status) !== "done").length;
+  const open = openCount(openQuery.data) ?? 0;
+  const completed = progress === "done" ? (history.data ?? []) : [];
   const overdue = sections.find((section) => section.key === "overdue")?.tasks.length ?? 0;
 
   /**
@@ -79,11 +153,14 @@ export default function MyTasksScreen() {
   const setStatus = useCallback(
     async (task: DashTask, status: TaskStatus) => {
       const patch = statusPatch(status);
-      const mine = [MY_OPEN_TASKS, user?.id];
+      const lists = [MY_OPEN_TASKS, user?.id];
       const project = ["project-tasks", task.project_id];
-      queryClient.setQueryData<DashTask[]>(mine, (rows) =>
-        rows?.map((row) => (row.id === task.id ? { ...row, status } : row)),
-      );
+      const moved = { ...task, ...patch };
+      for (const done of [false, true]) {
+        queryClient.setQueryData<DashTask[]>(personTasksKey(user?.id, side, done), (rows) =>
+          rows ? placeTask(rows, moved, done === (status === "done")) : rows,
+        );
+      }
       queryClient.setQueryData<TaskRow[]>(project, (rows) =>
         rows?.map((row) => (row.id === task.id ? { ...row, ...patch } : row)),
       );
@@ -91,8 +168,8 @@ export default function MyTasksScreen() {
       const payload: TaskPatchPayload & { invalidate: unknown[][] } = {
         taskId: task.id,
         patch,
-        // A refusal puts the real status back on both.
-        invalidate: [mine, project],
+        // A refusal puts the real status back on all of them.
+        invalidate: [lists, project],
       };
       await enqueue({
         id: taskRowId(task.id),
@@ -103,21 +180,45 @@ export default function MyTasksScreen() {
       await refreshQueue();
       requestSync();
     },
-    [queryClient, user?.id],
+    [queryClient, side, user?.id],
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <PageHeader
         title="Tasks"
-        subtitle={
-          open === 0
-            ? "Assigned to you"
-            : `${open} assigned to you${overdue > 0 ? ` · ${overdue} overdue` : ""}`
-        }
+        subtitle={[
+          `${open > 0 ? `${open} open, assigned` : "Assigned"} ${side === "mine" ? "to" : "by"} you`,
+          overdue > 0 ? `${overdue} overdue` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         menu={<MenuButton />}
         onBack={tabBack}
-      />
+      >
+        <View style={{ gap: spacing.sm }}>
+          {showSides ? (
+            <ChipGroup<TaskSide>
+              label="Whose tasks"
+              value={side}
+              onChange={setSide}
+              options={[
+                { id: "mine", label: "Assigned to me", count: openCount(mineOpen.data) },
+                { id: "given", label: "Assigned by me", count: openCount(givenOpen.data) },
+              ]}
+            />
+          ) : null}
+          <ChipGroup<Progress>
+            label="Open or completed"
+            value={progress}
+            onChange={setProgress}
+            options={[
+              { id: "open", label: "Open" },
+              { id: "done", label: "Completed" },
+            ]}
+          />
+        </View>
+      </PageHeader>
       <QueueBanner />
 
       {isLoading ? (
@@ -148,12 +249,31 @@ export default function MyTasksScreen() {
             />
           }
         >
-          {sections.length === 0 ? (
+          {(progress === "done" ? completed : sections).length === 0 ? (
             <EmptyState
-              icon={ListTodo}
-              title="No open tasks"
-              body="When somebody assigns you a task on any job, it shows up here until it is done."
+              icon={progress === "done" ? CircleCheck : ListTodo}
+              title={EMPTY[side][progress].title}
+              body={EMPTY[side][progress].body}
             />
+          ) : progress === "done" ? (
+            <View style={{ gap: spacing.lg }}>
+              <CardGrid>
+                {completed.map((task) => (
+                  <MyTaskCard
+                    key={task.id}
+                    task={task}
+                    project={projectName.get(task.project_id) ?? null}
+                    person={counterpart(task)}
+                    onStatus={() => setChoosing(task)}
+                  />
+                ))}
+              </CardGrid>
+              {completed.length >= TASK_HISTORY_LIMIT ? (
+                <Text variant="caption" tone="muted">
+                  {`The latest ${TASK_HISTORY_LIMIT} are shown. Older ones are on each project's Tasks tab.`}
+                </Text>
+              ) : null}
+            </View>
           ) : (
             sections.map((section) => (
               <View key={section.key} style={{ gap: spacing.sm }}>
@@ -170,6 +290,7 @@ export default function MyTasksScreen() {
                       key={task.id}
                       task={task}
                       project={projectName.get(task.project_id) ?? null}
+                      person={counterpart(task)}
                       onStatus={() => setChoosing(task)}
                     />
                   ))}
@@ -180,7 +301,7 @@ export default function MyTasksScreen() {
         </ScrollView>
       )}
 
-      {/* A choice rather than a tap that advances it: Done takes the task off this page. */}
+      {/* A choice rather than a tap that advances it: Done moves the task to Completed. */}
       <ActionSheet
         visible={choosing !== null}
         onClose={() => setChoosing(null)}
@@ -203,23 +324,31 @@ export default function MyTasksScreen() {
 function MyTaskCard({
   task,
   project,
+  person,
   onStatus,
 }: {
   task: DashTask;
   project: string | null;
+  /** "From Sam" or "To Sam". */
+  person: string | null;
   onStatus: () => void;
 }) {
   const status = normaliseStatus(task.status);
-  const urgent = task.priority === "high" || task.priority === "urgent";
-  const due = dueLabel(task.due_date);
+  const done = status === "done";
+  // Once it is finished, when that was is the only date left that matters.
+  const urgent = !done && (task.priority === "high" || task.priority === "urgent");
+  const due = done ? null : dueLabel(task.due_date);
+  const finished = done && task.completed_at ? `Done ${relativeTime(task.completed_at)}` : null;
   const bucket = bucketOf(task);
 
   return (
     <ItemCard
-      icon={ListTodo}
+      icon={done ? CircleCheck : ListTodo}
+      iconTone={done ? "success" : "primary"}
       title={task.title}
-      meta={project}
-      accessibilityLabel={[task.title, project, due].filter(Boolean).join(", ")}
+      titleDone={done}
+      meta={[project, person].filter(Boolean).join(" · ")}
+      accessibilityLabel={[task.title, project, person, due, finished].filter(Boolean).join(", ")}
       onPress={() =>
         router.push({
           pathname: "/task/[id]",
@@ -236,12 +365,12 @@ function MyTaskCard({
         >
           <StatusChip
             label={TASK_STATUS_LABELS[status]}
-            tone={status === "in_progress" ? "warning" : "neutral"}
+            tone={done ? "success" : status === "in_progress" ? "warning" : "neutral"}
           />
         </Pressable>
       }
     >
-      {due || urgent ? (
+      {due || urgent || finished ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
           {due ? (
             <StatusChip
@@ -250,6 +379,7 @@ function MyTaskCard({
               tone={bucket === "overdue" ? "danger" : bucket === "today" ? "warning" : "neutral"}
             />
           ) : null}
+          {finished ? <StatusChip icon={Clock} label={finished} /> : null}
           {urgent ? (
             <StatusChip
               icon={Flag}

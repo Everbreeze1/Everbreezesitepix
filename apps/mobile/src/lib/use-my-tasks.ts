@@ -1,10 +1,10 @@
 import { useCallback, useMemo } from "react";
 import { useFocusEffect } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { listMyOpenTasks } from "@/api/dashboard";
-import { bucketOf } from "@/api/dashboard-view";
+import { listMyOpenTasks, listPersonTasks } from "@/api/dashboard";
+import { bucketOf, type TaskSide } from "@/api/dashboard-view";
 import { useAuth } from "@/lib/auth";
-import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
+import { MY_OPEN_TASKS, personTasksKey } from "@/lib/my-tasks-key";
 
 /**
  * Open tasks assigned to the signed-in person, across every job.
@@ -15,9 +15,20 @@ import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
 export function useMyOpenTasks() {
   const { user } = useAuth();
   return useQuery({
-    queryKey: [MY_OPEN_TASKS, user?.id],
+    queryKey: personTasksKey(user?.id, "mine", false),
     queryFn: () => listMyOpenTasks(user!.id),
     enabled: Boolean(user?.id),
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** One of the Tasks tab's lists: to this person or by them, open or completed. */
+export function usePersonTasks(side: TaskSide, done: boolean, enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: personTasksKey(user?.id, side, done),
+    queryFn: () => listPersonTasks(user!.id, side, done),
+    enabled: enabled && Boolean(user?.id),
     refetchOnWindowFocus: true,
   });
 }

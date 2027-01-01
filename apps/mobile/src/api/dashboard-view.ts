@@ -20,6 +20,12 @@ export type DashTask = {
   status: string;
   priority: string;
   due_date: string | null;
+  /** Absent on a list the phone saved before these were read. */
+  created_by?: string | null;
+  assigned_by?: string | null;
+  assignee_user_id?: string | null;
+  assignee_email?: string | null;
+  completed_at?: string | null;
 };
 
 /**
@@ -125,6 +131,40 @@ export function myTaskSections(tasks: DashTask[], now: Date = new Date()): TaskS
     );
   }
   return sections.filter((section) => section.tasks.length > 0);
+}
+
+/** Whose tasks the Tasks tab is listing: handed to this person, or handed out by them. */
+export type TaskSide = "mine" | "given";
+
+/**
+ * The other person on a task, for its card: who it came from, or who has it.
+ *
+ * Null when that is the reader, on a task they took for themselves. A row with
+ * no `assigned_by` came from its creator, the rule the completion alert uses.
+ */
+export function taskCounterpart(
+  task: DashTask,
+  side: TaskSide,
+  me: string | null | undefined,
+): { userId: string | null; email: string | null } | null {
+  if (side === "given") {
+    if (!task.assignee_user_id && !task.assignee_email) return null;
+    return { userId: task.assignee_user_id ?? null, email: task.assignee_email ?? null };
+  }
+  const from = task.assigned_by ?? task.created_by ?? null;
+  return from && from !== me ? { userId: from, email: null } : null;
+}
+
+/**
+ * A saved list after one task's status changed: in it if it belongs there now,
+ * out of it if not, so a finished task moves to Completed before the server
+ * has answered.
+ */
+export function placeTask(rows: DashTask[], task: DashTask, belongs: boolean): DashTask[] {
+  if (!belongs) return rows.filter((row) => row.id !== task.id);
+  return rows.some((row) => row.id === task.id)
+    ? rows.map((row) => (row.id === task.id ? task : row))
+    : [task, ...rows];
 }
 
 /** What a screen reader says for the Tasks tab, whose count is drawn on the icon. */

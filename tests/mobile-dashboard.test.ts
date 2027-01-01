@@ -9,6 +9,8 @@ import {
   headline,
   myTaskSections,
   needsYou,
+  placeTask,
+  taskCounterpart,
   tasksTabLabel,
   todayIso,
   type DashTask,
@@ -258,6 +260,37 @@ describe("the Tasks tab", () => {
     expect(sections).toHaveLength(1);
     expect(sections[0].tasks.map((t) => t.id)).toEqual(["urgent", "low"]);
     expect(myTaskSections([], now)).toEqual([]);
+  });
+
+  it("names who a task came from, or who has it", () => {
+    expect(taskCounterpart(task({ assigned_by: "boss", created_by: "x" }), "mine", "me")).toEqual({
+      userId: "boss",
+      email: null,
+    });
+    // No assigner on the row: it came from whoever created it.
+    expect(taskCounterpart(task({ created_by: "boss" }), "mine", "me")?.userId).toBe("boss");
+    // Taken for themselves, or a saved list without these columns.
+    expect(taskCounterpart(task({ assigned_by: "me" }), "mine", "me")).toBeNull();
+    expect(taskCounterpart(task(), "mine", "me")).toBeNull();
+    // Somebody invited who has not joined is only an email.
+    expect(taskCounterpart(task({ assignee_email: "sam@x.co" }), "given", "me")).toEqual({
+      userId: null,
+      email: "sam@x.co",
+    });
+  });
+
+  it("moves a finished task from Open to Completed, and back", () => {
+    const rows = [task({ id: "a" }), task({ id: "b" })];
+    const done = task({ id: "a", status: "done" });
+    expect(placeTask(rows, done, false).map((t) => t.id)).toEqual(["b"]);
+    expect(placeTask([task({ id: "z", status: "done" })], done, true).map((t) => t.id)).toEqual([
+      "a",
+      "z",
+    ]);
+    // In progress stays where it is in the list.
+    expect(
+      placeTask(rows, task({ id: "b", status: "in_progress" }), true).map((t) => t.status),
+    ).toEqual(["open", "in_progress"]);
   });
 
   it("says the count aloud", () => {
