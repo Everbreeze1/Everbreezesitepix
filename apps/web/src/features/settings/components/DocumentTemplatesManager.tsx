@@ -1174,7 +1174,7 @@ export function DocumentTemplatesManager({ teamId, canManage, initialTab = "docu
                 under that project&rsquo;s <strong>Documents</strong>, where you can rewrite as much
                 of it as the job needs: the template itself never changes, and no copy of it is
                 created. The same templates are in a project under{" "}
-                <strong>Documents → Create → More Templates</strong>.
+                <strong>Documents → New document → Use a template</strong>.
               </p>
               <p>
                 To change a template for good, hit <strong>Edit</strong>. On an example that gives

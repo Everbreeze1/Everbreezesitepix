@@ -257,7 +257,7 @@ export default function ProjectDocumentsScreen() {
       router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
     },
     onError: (error: unknown) =>
-      setFailure(error instanceof Error ? error.message : "Could not create that page."),
+      setFailure(error instanceof Error ? error.message : "Could not create that document."),
   });
 
   /**
@@ -275,7 +275,7 @@ export default function ProjectDocumentsScreen() {
       router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
     },
     onError: (error: unknown) =>
-      setFailure(error instanceof Error ? error.message : "Could not copy that page."),
+      setFailure(error instanceof Error ? error.message : "Could not copy that document."),
   });
 
   const confirmDuplicate = useCallback(
@@ -298,7 +298,7 @@ export default function ProjectDocumentsScreen() {
     mutationFn: (pageId: string) => deletePage(pageId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
     onError: (error: unknown) =>
-      setFailure(error instanceof Error ? error.message : "Could not delete that page."),
+      setFailure(error instanceof Error ? error.message : "Could not delete that document."),
   });
 
   const confirmDelete = useCallback(
@@ -315,7 +315,7 @@ export default function ProjectDocumentsScreen() {
     pages.length + files.length === 0
       ? null
       : [
-          `${pages.length} page${pages.length === 1 ? "" : "s"}`,
+          `${pages.length} document${pages.length === 1 ? "" : "s"}`,
           files.length > 0 ? `${files.length} file${files.length === 1 ? "" : "s"}` : null,
           folders.length > 0 ? `${folders.length} folder${folders.length === 1 ? "" : "s"}` : null,
         ]
@@ -336,7 +336,7 @@ export default function ProjectDocumentsScreen() {
           },
           { label: "Make a copy", icon: Copy, onPress: () => confirmDuplicate(menu.page) },
           {
-            label: "Delete this page",
+            label: "Delete this document",
             icon: Trash2,
             destructive: true,
             onPress: () => confirmDelete(menu.page),
@@ -366,11 +366,6 @@ export default function ProjectDocumentsScreen() {
               },
             ]
           : [
-              {
-                label: "Start from a template",
-                icon: LayoutTemplate,
-                onPress: () => setTemplatePicker(true),
-              },
               { label: "New folder", icon: FolderPlus, onPress: startNewFolder },
               { label: "Refresh", icon: RefreshCw, onPress: () => void query.refetch() },
             ];
@@ -398,8 +393,8 @@ export default function ProjectDocumentsScreen() {
           contentContainerStyle={{
             paddingHorizontal: inset,
             paddingTop: spacing.lg,
-            // Room for the floating New page button.
-            paddingBottom: 120,
+            // Room for the two floating buttons.
+            paddingBottom: 180,
             gap: spacing.md,
             flexGrow: 1,
           }}
@@ -462,10 +457,16 @@ export default function ProjectDocumentsScreen() {
             <EmptyState
               icon={FileText}
               title="No documents yet"
-              body="A page is the write-up that stays with the job: a method statement, a handover note, a running site diary you add to as you go."
-              action={{ label: "New page", onPress: () => create.mutate(), icon: Plus }}
+              body="Write one here and it stays with the job: a method statement, a handover note, a running site diary you add to as you go."
+              action={{
+                label: "New document",
+                onPress: () => {
+                  if (!create.isPending) create.mutate();
+                },
+                icon: Plus,
+              }}
               secondaryAction={{
-                label: "Start from a template",
+                label: "Use a template",
                 onPress: () => setTemplatePicker(true),
               }}
             />
@@ -571,14 +572,27 @@ export default function ProjectDocumentsScreen() {
         </ScrollView>
       </View>
 
-      {/* Hidden while the empty state offers New page. */}
+      {/*
+        Labelled, and "document" rather than "page": a bare plus on this screen
+        was not recognised as the way to write one (Aj, 2027-01-01). New
+        document goes straight to the editor. Hidden while the empty state
+        offers the same two.
+      */}
       {query.isLoading || pages.length + files.length === 0 ? null : (
         <ActionRail
+          labelled
           actions={[
             {
-              key: "new-page",
+              key: "use-template",
+              icon: LayoutTemplate,
+              label: "Use a template",
+              onPress: () => setTemplatePicker(true),
+            },
+            {
+              key: "new-document",
               icon: Plus,
-              label: "New page",
+              label: "New document",
+              hint: "Opens a blank document to write in",
               disabled: create.isPending,
               onPress: () => create.mutate(),
             },

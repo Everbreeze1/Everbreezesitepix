@@ -65,7 +65,7 @@ describe("the create action is in the header", () => {
  */
 const ON_THE_RAIL: [string, string][] = [
   ["project/[id]/site-logs.tsx", "Start a log"],
-  ["project/[id]/documents.tsx", "New page"],
+  ["project/[id]/documents.tsx", "New document"],
   ["project/[id]/checklists.tsx", "New checklist"],
   ["project/[id]/workflows.tsx", "New workflow"],
   ["project/[id]/tasks.tsx", "New task"],

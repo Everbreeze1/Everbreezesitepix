@@ -551,14 +551,14 @@ export function ProjectDocuments({
   }
 
   async function handleRenamePage(pageId: string, currentTitle: string) {
-    const title = await prompt({ title: "Rename page", defaultValue: currentTitle });
+    const title = await prompt({ title: "Rename document", defaultValue: currentTitle });
     if (!title?.trim() || title.trim() === currentTitle) return;
     try {
       await updateProjectPage({ data: { pageId, title: title.trim() } });
-      toast.success("Page renamed");
+      toast.success("Document renamed");
       await load();
     } catch (e: any) {
-      toast.error(e?.message ?? "Could not rename page");
+      toast.error(e?.message ?? "Could not rename document");
     }
   }
 
@@ -568,7 +568,7 @@ export function ProjectDocuments({
       toast.success(`Duplicated as "${res.page.title}"`);
       await load();
     } catch (e: any) {
-      toast.error(e?.message ?? "Could not duplicate page");
+      toast.error(e?.message ?? "Could not duplicate document");
     }
   }
 
@@ -630,10 +630,10 @@ export function ProjectDocuments({
       return;
     try {
       await deleteProjectPage({ data: { pageId } });
-      toast.success("Page deleted");
+      toast.success("Document deleted");
       await load();
     } catch (e: any) {
-      toast.error(e?.message ?? "Could not delete page");
+      toast.error(e?.message ?? "Could not delete document");
     }
   }
 
@@ -739,7 +739,7 @@ export function ProjectDocuments({
       }
       toast.success(`Exported ${ids.length} PDF${ids.length > 1 ? "s" : ""}`);
     } catch (e: any) {
-      toast.error(e?.message ?? "Could not export the selected pages");
+      toast.error(e?.message ?? "Could not export the selected documents");
     } finally {
       setBulkExporting(false);
     }
@@ -913,7 +913,7 @@ export function ProjectDocuments({
                 ) : (
                   <FilePlus2 className="h-4 w-4" />
                 )}
-                Create
+                New document
               </Button>
             }
           />
@@ -932,7 +932,7 @@ export function ProjectDocuments({
               ? uploadStatus.total > 1
                 ? `Uploading ${uploadStatus.index}/${uploadStatus.total} - ${uploadStatus.percent}%`
                 : `Uploading ${uploadStatus.percent}%`
-              : "Add document"}
+              : "Upload file"}
           </Button>
         </div>
       </div>
@@ -1006,7 +1006,7 @@ export function ProjectDocuments({
                   : "bg-muted text-muted-foreground hover:bg-accent"
               }`}
             >
-              {f}
+              {f === "pages" ? "documents" : f}
             </button>
           ))}
         </div>
@@ -1028,8 +1028,8 @@ export function ProjectDocuments({
               {q
                 ? "No documents match your search."
                 : currentFolderId
-                  ? "This folder is empty. Create a page or add a document to file it here."
-                  : "Create a page, add a folder, or upload plans, permits, and reports."}
+                  ? "This folder is empty. Write a new document or upload a file to keep it here."
+                  : "Write a new document, or upload plans, permits and other files."}
             </p>
           </div>
         ) : (
@@ -1233,7 +1233,7 @@ export function ProjectDocuments({
                         )}
                       </p>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground sm:hidden">
-                        Page · Updated {relativeTime(p.updatedAt)}
+                        Document · Updated {relativeTime(p.updatedAt)}
                       </p>
                       {q && p.folderId && (
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -1244,7 +1244,7 @@ export function ProjectDocuments({
                   </button>
                 </div>
                 <span className="hidden w-28 shrink-0 text-xs text-muted-foreground transition-colors group-hover:text-foreground sm:inline">
-                  {p.bucket === "invoice" ? "Invoice" : "Page"}
+                  {p.bucket === "invoice" ? "Invoice" : "Document"}
                 </span>
                 <span className="hidden w-36 shrink-0 text-xs text-muted-foreground sm:inline">
                   {relativeTime(p.updatedAt)}

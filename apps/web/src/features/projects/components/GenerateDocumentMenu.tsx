@@ -128,7 +128,7 @@ export function GenerateDocumentMenu({
       sessionStorage.setItem(`everlumen:freshPage:${res.page.id}`, "1");
       openPage(res.page.id);
     } catch (e: any) {
-      toast.error(e?.message ?? "Could not create page");
+      toast.error(e?.message ?? "Could not create document");
     }
   }
 
@@ -285,6 +285,15 @@ export function GenerateDocumentMenu({
               <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
                 Saved under Documents
               </DropdownMenuLabel>
+              <DropdownMenuItem onClick={handleCreateBlank}>
+                <FileText className="mr-2 h-4 w-4" />
+                <span>
+                  <span className="block font-bold">Blank document</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Opens the editor so you can start writing
+                  </span>
+                </span>
+              </DropdownMenuItem>
               {/*
             Badged rather than removed: the padlock is what tells a Starter
             account the library exists. Selecting it opens the upgrade prompt
@@ -304,7 +313,7 @@ export function GenerateDocumentMenu({
                 )}
                 <span>
                   <span className="flex items-center gap-1.5 font-bold">
-                    More Templates
+                    Use a template
                     {templatesLocked && (
                       <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
                         Pro
@@ -314,13 +323,6 @@ export function GenerateDocumentMenu({
                   <span className="block text-xs text-muted-foreground">
                     Saved by your team or examples
                   </span>
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleCreateBlank}>
-                <FileText className="mr-2 h-4 w-4" />
-                <span>
-                  <span className="block font-bold">Blank page</span>
-                  <span className="block text-xs text-muted-foreground">Start from scratch</span>
                 </span>
               </DropdownMenuItem>
             </>
