@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -79,6 +79,8 @@ import { HIT_TARGET, radius, spacing, typography, useLayout, useTheme } from "@/
 import {
   Calendar,
   ChevronDown,
+  Eye,
+  Images,
   MessageSquare,
   PenLine,
   Plus,
@@ -91,15 +93,14 @@ import {
   Badge,
   Button,
   Card,
-  EmptyState,
   ErrorState,
   Icon,
   IconButton,
   ProgressBar,
-  SectionHeader,
   SkeletonList,
   Text,
   type BadgeTone,
+  type LucideIcon,
 } from "@/ui";
 
 const STATUS_TONE: Record<TaskStatus, BadgeTone> = {
@@ -121,6 +122,7 @@ export default function TaskDetailScreen() {
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState(false);
+  const [composing, setComposing] = useState(false);
   const composer = useRef<TextInput>(null);
 
   const queryKey = useMemo(() => ["task-collaboration", id], [id]);
@@ -483,10 +485,7 @@ export default function TaskDetailScreen() {
           ) : null}
 
           {photoState && photoState.photos.length > 0 ? (
-            <View style={{ gap: spacing.sm }}>
-              <Text variant="overline" tone="muted">
-                PHOTOS ON THIS TASK
-              </Text>
+            <TaskSection icon={Images} title="Photos" count={photoState.photos.length}>
               {progress && !photoState.unavailable ? (
                 <ProgressBar
                   value={progress.done}
@@ -512,7 +511,7 @@ export default function TaskDetailScreen() {
                   ))}
                 </View>
               </ScrollView>
-            </View>
+            </TaskSection>
           ) : null}
 
           {/*
@@ -520,15 +519,13 @@ export default function TaskDetailScreen() {
             Adding somebody emails them, so the section says that out loud
             rather than leaving it to be discovered by the person interrupted.
           */}
-          <SectionHeader title="Watching" count={watchers.length || undefined} />
-
-          <View style={{ gap: spacing.sm }}>
+          <TaskSection icon={Eye} title="Watching" count={watchers.length}>
             <Text variant="caption" tone="muted">
               {watcherSummary(watchers)}
             </Text>
 
             {sortedWatchers(watchers).map((watcher) => (
-              <Card
+              <View
                 key={watcher.userId}
                 style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}
               >
@@ -543,7 +540,7 @@ export default function TaskDetailScreen() {
                   disabled={changeWatcher.isPending}
                   onPress={() => changeWatcher.mutate({ kind: "remove", userId: watcher.userId })}
                 />
-              </Card>
+              </View>
             ))}
 
             {addable.length > 0 ? (
@@ -563,13 +560,14 @@ export default function TaskDetailScreen() {
                         paddingVertical: spacing.xs,
                         paddingHorizontal: spacing.sm,
                         borderRadius: radius.md,
-                        borderWidth: 1,
-                        borderColor: theme.colors.border,
+                        backgroundColor: theme.colors.accent,
                         opacity: pressed ? 0.6 : 1,
                       })}
                     >
                       <Icon icon={Plus} size="sm" tone="primary" />
-                      <Text variant="caption">{memberLabel(member)}</Text>
+                      <Text variant="caption" style={{ color: theme.colors.accentForeground }}>
+                        {memberLabel(member)}
+                      </Text>
                     </Pressable>
                   ))}
                 </View>
@@ -583,59 +581,65 @@ export default function TaskDetailScreen() {
                   : "Could not change who is watching"}
               </Text>
             ) : null}
-          </View>
+          </TaskSection>
 
-          <SectionHeader title="Comments" count={comments.length || undefined} />
-
-          {comments.length === 0 ? (
-            <EmptyState
-              icon={MessageSquare}
-              title="No comments yet"
-              body="Leave a note like waiting on part, without editing the task itself."
-            />
-          ) : (
-            comments.map((comment) => (
-              <Card key={comment.id} style={{ gap: spacing.xs }}>
-                {/*
-                  The author comes from the comment itself, not from a roster
-                  lookup. The service already joins `profiles` and sends the
-                  name and avatar, and a lookup fails outright for anybody who
-                  has since left the team - which is exactly whose old comments
-                  you are most likely to be reading.
-                */}
-                <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-                  <Avatar name={commentAuthor(comment)} uri={comment.authorAvatarUrl} size="sm" />
-                  <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
-                    {commentAuthor(comment)}
-                  </Text>
-                  <Text variant="caption" tone="muted">
-                    {relativeTime(comment.createdAt)}
-                  </Text>
+          <TaskSection icon={MessageSquare} title="Comments" count={comments.length}>
+            {comments.length === 0 ? (
+              <Text variant="body" tone="muted">
+                No comments yet. Write the first one in the box below.
+              </Text>
+            ) : (
+              comments.map((comment) => (
+                <View
+                  key={comment.id}
+                  style={{
+                    gap: spacing.xs,
+                    padding: spacing.md,
+                    borderRadius: radius.md,
+                    backgroundColor: theme.colors.secondary,
+                  }}
+                >
                   {/*
-                    Author only, matching the RLS policy. Offered to nobody else
-                    because a delete matching no row is a no-op, so the button
-                    would appear to work and change nothing.
+                    The author comes from the comment itself, not from a roster
+                    lookup. The service already joins `profiles` and sends the
+                    name and avatar, and a lookup fails outright for anybody who
+                    has since left the team - which is exactly whose old comments
+                    you are most likely to be reading.
                   */}
-                  {canDeleteTaskComment(comment, user?.id ?? null) ? (
-                    <IconButton
-                      icon={Trash2}
-                      accessibilityLabel="Delete your comment"
-                      tone="destructive"
-                      surface={false}
-                      size="sm"
-                      onPress={() => confirmDeleteComment(comment)}
-                    />
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+                    <Avatar name={commentAuthor(comment)} uri={comment.authorAvatarUrl} size="sm" />
+                    <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
+                      {commentAuthor(comment)}
+                    </Text>
+                    <Text variant="caption" tone="muted">
+                      {relativeTime(comment.createdAt)}
+                    </Text>
+                    {/*
+                      Author only, matching the RLS policy. Offered to nobody else
+                      because a delete matching no row is a no-op, so the button
+                      would appear to work and change nothing.
+                    */}
+                    {canDeleteTaskComment(comment, user?.id ?? null) ? (
+                      <IconButton
+                        icon={Trash2}
+                        accessibilityLabel="Delete your comment"
+                        tone="destructive"
+                        surface={false}
+                        size="sm"
+                        onPress={() => confirmDeleteComment(comment)}
+                      />
+                    ) : null}
+                  </View>
+                  <Text variant="body">{comment.body}</Text>
+                  {comment.mentions.length > 0 ? (
+                    <Text variant="caption" tone="muted">
+                      {`Notified ${comment.mentions.map((m) => memberLabel(byId.get(m))).join(", ")}`}
+                    </Text>
                   ) : null}
                 </View>
-                <Text variant="body">{comment.body}</Text>
-                {comment.mentions.length > 0 ? (
-                  <Text variant="caption" tone="primary">
-                    {`Notified ${comment.mentions.map((m) => memberLabel(byId.get(m))).join(", ")}`}
-                  </Text>
-                ) : null}
-              </Card>
-            ))
-          )}
+              ))
+            )}
+          </TaskSection>
         </ScrollView>
       )}
 
@@ -677,6 +681,7 @@ export default function TaskDetailScreen() {
         </ScrollView>
       ) : null}
 
+      {/* Tinted bar, solid field: the one place to type has to stand out from the page. */}
       <View
         style={{
           flexDirection: "row",
@@ -684,8 +689,8 @@ export default function TaskDetailScreen() {
           gap: spacing.sm,
           padding: spacing.lg,
           borderTopWidth: 1,
-          borderTopColor: theme.colors.border,
-          backgroundColor: theme.colors.card,
+          borderTopColor: theme.colors.primary,
+          backgroundColor: theme.colors.accent,
         }}
       >
         <TextInput
@@ -693,6 +698,8 @@ export default function TaskDetailScreen() {
           value={draft}
           onChangeText={setDraft}
           onSelectionChange={onSelectionChange}
+          onFocus={() => setComposing(true)}
+          onBlur={() => setComposing(false)}
           multiline
           placeholder="Add a comment, @ to mention"
           placeholderTextColor={theme.colors.mutedForeground}
@@ -701,10 +708,10 @@ export default function TaskDetailScreen() {
             typography.body,
             {
               flex: 1,
-              borderWidth: 1,
+              borderWidth: 2,
               borderRadius: radius.md,
-              borderColor: theme.colors.input,
-              backgroundColor: theme.colors.background,
+              borderColor: composing ? theme.colors.primary : theme.colors.mutedForeground,
+              backgroundColor: theme.colors.card,
               color: theme.colors.foreground,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm,
@@ -713,13 +720,24 @@ export default function TaskDetailScreen() {
             },
           ]}
         />
-        <IconButton
-          icon={Send}
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Send comment"
-          tone="primary"
+          accessibilityState={{ disabled: !draft.trim() || post.isPending }}
           disabled={!draft.trim() || post.isPending}
           onPress={() => post.mutate()}
-        />
+          style={({ pressed }) => ({
+            width: HIT_TARGET,
+            height: HIT_TARGET,
+            borderRadius: radius.pill,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: theme.colors.primary,
+            opacity: !draft.trim() || post.isPending ? 0.45 : pressed ? 0.7 : 1,
+          })}
+        >
+          <Icon icon={Send} size="md" tone="inverse" />
+        </Pressable>
       </View>
 
       {post.error ? (
@@ -766,6 +784,51 @@ export default function TaskDetailScreen() {
         fromTaskId={id}
       />
     </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * One titled panel on this screen. The heading sits on its own darker strip so
+ * photos, watchers and comments read as separate blocks, not one cream page.
+ */
+function TaskSection({
+  icon,
+  title,
+  count,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  count: number;
+  children: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <Card padded={false} style={{ borderColor: theme.colors.input }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: spacing.sm,
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.md,
+          backgroundColor: theme.colors.secondary,
+          borderBottomWidth: 1,
+          borderBottomColor: theme.colors.input,
+        }}
+      >
+        <Icon icon={icon} size="sm" tone="primary" />
+        <Text variant="bodyStrong" style={{ flex: 1 }}>
+          {title}
+        </Text>
+        {count > 0 ? (
+          <Text variant="caption" tone="muted">
+            {count}
+          </Text>
+        ) : null}
+      </View>
+      <View style={{ padding: spacing.lg, gap: spacing.md }}>{children}</View>
+    </Card>
   );
 }
 
