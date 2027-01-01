@@ -93,6 +93,46 @@ export function needsYou(tasks: DashTask[], now: Date = new Date()): DashTask[] 
     });
 }
 
+export type TaskSection = {
+  key: "overdue" | "today" | "upcoming" | "none";
+  title: string;
+  tasks: DashTask[];
+};
+
+/**
+ * Everything still open for one person, for the Tasks tab: overdue first, then
+ * today, then what is coming, then the tasks nobody put a date on. Empty
+ * sections are left out, and inside one the order is by date, then priority.
+ */
+export function myTaskSections(tasks: DashTask[], now: Date = new Date()): TaskSection[] {
+  const sections: TaskSection[] = [
+    { key: "overdue", title: "Overdue", tasks: [] },
+    { key: "today", title: "Due today", tasks: [] },
+    { key: "upcoming", title: "Coming up", tasks: [] },
+    { key: "none", title: "No due date", tasks: [] },
+  ];
+  for (const task of tasks) {
+    if (task.status === "done") continue;
+    const bucket = bucketOf(task, now);
+    const key = bucket === "soon" || bucket === "later" ? "upcoming" : bucket;
+    sections.find((section) => section.key === key)?.tasks.push(task);
+  }
+  for (const section of sections) {
+    section.tasks.sort(
+      (a, b) =>
+        (daysUntil(a.due_date, now) ?? 0) - (daysUntil(b.due_date, now) ?? 0) ||
+        (PRIORITY_RANK[a.priority] ?? 2) - (PRIORITY_RANK[b.priority] ?? 2),
+    );
+  }
+  return sections.filter((section) => section.tasks.length > 0);
+}
+
+/** What a screen reader says for the Tasks tab, whose count is drawn on the icon. */
+export function tasksTabLabel(open: number, overdue: number): string {
+  if (open === 0) return "Tasks";
+  return overdue > 0 ? `Tasks, ${open} open, ${overdue} overdue` : `Tasks, ${open} open`;
+}
+
 /**
  * How a due date reads on a card.
  *

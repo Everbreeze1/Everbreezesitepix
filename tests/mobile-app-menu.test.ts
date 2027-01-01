@@ -36,14 +36,15 @@ describe("the menu's destinations", () => {
     // Aj, 2026-12-27: "not to confuse or make things crowded for users".
     const front = APP_MENU.filter((group) => !group.folded).flatMap((group) => group.items);
     const folded = APP_MENU.filter((group) => group.folded).flatMap((group) => group.items);
-    expect(front.map((item) => item.label).slice(0, 3)).toEqual([
+    expect(front.map((item) => item.label).slice(0, 4)).toEqual([
       "Overview",
       "Projects",
+      "Tasks",
       "Photo Library",
     ]);
     expect(folded.map((item) => item.label).slice(0, 3)).toEqual(["Schedule", "Maps", "Pipelines"]);
     // These stay on their project.
-    for (const label of ["Tasks", "Walkthroughs", "Reports"]) {
+    for (const label of ["Walkthroughs", "Reports"]) {
       expect(labels, label).not.toContain(label);
     }
   });
@@ -103,9 +104,9 @@ describe("the menu's destinations", () => {
     }
   });
 
-  it("marks the four bottom-bar screens as tabs, and only those", () => {
+  it("marks the five bottom-bar screens as tabs, and only those", () => {
     const tabs = items.filter((item) => item.tab).map((item) => item.href);
-    expect(tabs.sort()).toEqual(["/", "/account", "/gallery", "/projects"]);
+    expect(tabs.sort()).toEqual(["/", "/account", "/gallery", "/projects", "/tasks"]);
   });
 
   it("lists each destination once", () => {
@@ -215,7 +216,7 @@ describe("how the menu is reached", () => {
     // page", and not "sticking out there in the middle of the page".
     const layout = read(`${APP}/_layout.tsx`);
     expect(layout).toContain("headerRight: withMenu(),");
-    for (const tab of ["index", "projects", "gallery"]) {
+    for (const tab of ["index", "projects", "tasks", "gallery"]) {
       expect(read(`${APP}/(tabs)/${tab}.tsx`), tab).toContain("<MenuButton />");
     }
     expect(read("apps/mobile/src/components/ProjectSubPageHeader.tsx")).toContain("<MenuButton />");
@@ -236,11 +237,10 @@ describe("how the menu is reached", () => {
     expect(bare.sort()).toEqual([...EDITORS].sort());
   });
 
-  it("keeps the phone's bottom bar of four tabs", () => {
+  it("keeps the phone's bottom bar of five tabs, Tasks right after Projects", () => {
     const layout = read(`${APP}/(tabs)/_layout.tsx`);
-    for (const name of ["index", "projects", "gallery", "account"]) {
-      expect(layout).toContain(`name="${name}"`);
-    }
+    const names = [...layout.matchAll(/<Tabs\.Screen\s+name="([^"]+)"/g)].map((m) => m[1]);
+    expect(names).toEqual(["index", "projects", "tasks", "gallery", "account"]);
   });
 
   it("mounts the menu once, around the signed-in stack", () => {

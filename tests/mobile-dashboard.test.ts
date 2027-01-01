@@ -7,7 +7,9 @@ import {
   dueLabel,
   greeting,
   headline,
+  myTaskSections,
   needsYou,
+  tasksTabLabel,
   todayIso,
   type DashTask,
 } from "../apps/mobile/src/api/dashboard-view";
@@ -220,6 +222,48 @@ describe("headline", () => {
     expect(headline({ queued: 0, overdue: 0, dueToday: 0, unread: 0 })).toBe(
       "Nothing needs you right now",
     );
+  });
+});
+
+describe("the Tasks tab", () => {
+  // Aj, 2027-01-01: your own open tasks across every job, overdue first.
+  const now = new Date(2026, 7, 29, 14, 0);
+
+  it("puts overdue first, then today, then coming up, then undated", () => {
+    const sections = myTaskSections(
+      [
+        task({ id: "undated" }),
+        task({ id: "later", due_date: "2026-10-01" }),
+        task({ id: "today", due_date: "2026-08-29" }),
+        task({ id: "late", due_date: "2026-08-28" }),
+        task({ id: "soon", due_date: "2026-09-01" }),
+        task({ id: "later-still", due_date: "2026-08-20" }),
+        task({ id: "finished", due_date: "2026-08-20", status: "done" }),
+      ],
+      now,
+    );
+    expect(sections.map((s) => [s.key, s.tasks.map((t) => t.id)])).toEqual([
+      ["overdue", ["later-still", "late"]],
+      ["today", ["today"]],
+      ["upcoming", ["soon", "later"]],
+      ["none", ["undated"]],
+    ]);
+  });
+
+  it("leaves out empty sections, and puts urgent first on the same day", () => {
+    const sections = myTaskSections(
+      [task({ id: "low", priority: "low" }), task({ id: "urgent", priority: "urgent" })],
+      now,
+    );
+    expect(sections).toHaveLength(1);
+    expect(sections[0].tasks.map((t) => t.id)).toEqual(["urgent", "low"]);
+    expect(myTaskSections([], now)).toEqual([]);
+  });
+
+  it("says the count aloud", () => {
+    expect(tasksTabLabel(0, 0)).toBe("Tasks");
+    expect(tasksTabLabel(3, 0)).toBe("Tasks, 3 open");
+    expect(tasksTabLabel(3, 1)).toBe("Tasks, 3 open, 1 overdue");
   });
 });
 

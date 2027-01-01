@@ -36,12 +36,25 @@ export async function listMyOpenTasks(userId: string): Promise<DashTask[]> {
     // sorts nulls first on ascending by default, which would put every undated
     // task at the top of a list whose whole purpose is dates.
     .order("due_date", { ascending: true, nullsFirst: false })
-    // A hard cap. Anyone with more than fifty overdue tasks has a problem this
-    // screen cannot solve, and loading four hundred to say "50+" is waste.
-    .limit(50);
+    // A hard cap, past what the "99+" on the Tasks tab can tell apart.
+    .limit(200);
 
   if (error) throw new Error(error.message);
-  return (data as DashTask[]) ?? [];
+  const tasks = (data as DashTask[]) ?? [];
+  if (tasks.length === 0) return tasks;
+
+  /*
+   * A job in the trash keeps its tasks, and the Tasks tab would count them with
+   * no job left to open. Asked as a second query, not an embed, for the reason
+   * given in `listGalleryPhotoPage`. If it fails the tasks still show.
+   */
+  const trashed = await supabase
+    .from("projects")
+    .select("id")
+    .in("id", Array.from(new Set(tasks.map((task) => task.project_id))))
+    .not("deleted_at", "is", null);
+  const gone = new Set(((trashed.data as { id: string }[] | null) ?? []).map((row) => row.id));
+  return tasks.filter((task) => !gone.has(task.project_id));
 }
 
 /**

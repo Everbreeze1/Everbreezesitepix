@@ -11,7 +11,6 @@ import {
 } from "@everlumen/shared";
 import {
   countPhotosNeedingReview,
-  listMyOpenTasks,
   listProjectPhotoStats,
   listRecentCaptureTimes,
   listRecentlyPhotographedProjects,
@@ -41,6 +40,7 @@ import { useRefreshProjectsOnFocus } from "@/lib/use-refresh-projects";
 import { queueTitle } from "@/offline/queue-words";
 import { useAuth } from "@/lib/auth";
 import { FIELD_APP } from "@/lib/field-app";
+import { useMyOpenTasks } from "@/lib/use-my-tasks";
 import { useQuickCapture } from "@/lib/use-quick-capture";
 import { useQueue } from "@/offline/use-queue";
 import { radius, spacing, useLayout, useRightRail, useTheme } from "@/theme";
@@ -143,11 +143,7 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const queue = useQueue();
 
-  const tasksQuery = useQuery({
-    queryKey: ["my-open-tasks", user?.id],
-    queryFn: () => listMyOpenTasks(user!.id),
-    enabled: Boolean(user?.id),
-  });
+  const tasksQuery = useMyOpenTasks();
 
   const projectsQuery = useQuery({ queryKey: ["projects"], queryFn: listProjects });
 
@@ -286,8 +282,8 @@ export default function HomeScreen() {
   const fullName = fullNameOf(user?.user_metadata);
   const firstName = fullName?.split(/\s+/)[0] ?? null;
 
+  // Not the tasks: they are re-read on their own, and must not pull the page down.
   const refreshing =
-    tasksQuery.isRefetching ||
     capturesQuery.isRefetching ||
     recentPhotosQuery.isRefetching ||
     healthQuery.isRefetching ||
