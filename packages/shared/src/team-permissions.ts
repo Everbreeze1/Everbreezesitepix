@@ -57,7 +57,9 @@ export type Capability =
   /** Editing the shared template and blueprint libraries. */
   | "manage_templates"
   /** Handing a task to somebody else, and editing tasks other people created. */
-  | "assign_tasks";
+  | "assign_tasks"
+  /** Opening and editing the Portfolio, the company's public website. */
+  | "manage_portfolio";
 
 /**
  * Read this as the spec's table, transposed.
@@ -76,6 +78,7 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
     "destructive_actions",
     "manage_templates",
     "assign_tasks",
+    "manage_portfolio",
   ]),
   admin: new Set<Capability>([
     "billing",
@@ -85,6 +88,7 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
     "destructive_actions",
     "manage_templates",
     "assign_tasks",
+    "manage_portfolio",
   ]),
   // "Manager can promote a Standard user to lead/sub-manager over their own
   // crew only (no billing or company-wide user management)." So: crew, not
@@ -97,6 +101,7 @@ const MATRIX: Record<TeamRole, ReadonlySet<Capability>> = {
     "view_all_projects",
     "manage_templates",
     "assign_tasks",
+    "manage_portfolio",
   ]),
   standard: new Set<Capability>(["view_all_projects"]),
   restricted: new Set<Capability>(["assigned_projects_only"]),
@@ -284,6 +289,55 @@ export function roleDescriptionForTier(
  */
 export function tierHasJobScoping(tier: BillingTier): boolean {
   return roleAllowedOnTier("restricted", tier);
+}
+
+/**
+ * What the Portfolio is to somebody.
+ *
+ *   open   - they may see it and edit it
+ *   locked - their role allows it but the plan does not include it. Said only to
+ *            whoever pays: an invited person is never told about the plan
+ *   none   - not theirs, so it is not shown at all
+ */
+export type PortfolioAccess = "open" | "locked" | "none";
+
+/**
+ * Owner, admin and manager, on a plan that includes it (Aj, 2027-01-01). A null
+ * role is a solo account, which owns itself.
+ */
+export function portfolioAccessFor(
+  role: StoredTeamRole | string | null,
+  planIncludesIt: boolean,
+): PortfolioAccess {
+  if (role !== null && !can(role, "manage_portfolio")) return "none";
+  if (planIncludesIt) return "open";
+  return role === null || role === "owner" ? "locked" : "none";
+}
+
+/**
+ * The answer out of `getMyTeam`, or null while it has not arrived.
+ *
+ * `portfolioAccess` is worked out by the server because only the owner can read
+ * the plan. An API without the field yet can still answer for the owner.
+ */
+export function readPortfolioAccess(
+  team:
+    | {
+        myRole?: string | null;
+        portfolioAccess?: PortfolioAccess;
+        plan?: string;
+        isActive?: boolean;
+        isInternal?: boolean;
+      }
+    | null
+    | undefined,
+): PortfolioAccess | null {
+  if (!team) return null;
+  if (team.portfolioAccess) return team.portfolioAccess;
+  return portfolioAccessFor(
+    team.myRole ?? null,
+    !!team.isInternal || (!!team.isActive && team.plan === "team"),
+  );
 }
 
 /** The columns of a task that decide who may change it. */

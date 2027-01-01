@@ -1,4 +1,4 @@
-import { Link, useBlocker, useParams } from "@tanstack/react-router";
+import { Link, Navigate, useBlocker, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Loader2,
@@ -39,6 +39,7 @@ import {
   type ShowcaseDetail,
 } from "@/lib/showcases.functions";
 import { getMyPortfolio, type MyPortfolio } from "@/lib/portfolio.functions";
+import { usePortfolioAccess } from "@/features/showcases/use-portfolio-access";
 import { ShowcaseShareDialog } from "@/features/showcases/components/ShowcaseShareDialog";
 import {
   AddressPrivacyNotice,
@@ -105,7 +106,22 @@ function makeSnapshot(v: {
   });
 }
 
+/** The Portfolio's own gate: this page is reachable by a saved link too. */
 export function ShowcaseBuilderPage() {
+  const { access, loading } = usePortfolioAccess();
+  if (loading) {
+    return (
+      <div className="flex min-h-full items-center justify-center p-10">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  if (access === "locked") return <Navigate to="/showcases" replace />;
+  if (access !== "open") return <Navigate to="/dashboard" replace />;
+  return <ShowcaseBuilder />;
+}
+
+function ShowcaseBuilder() {
   const { showcaseId } = useParams({ from: "/_app/showcases_/$showcaseId" });
   const { profile } = useProfile();
   const confirm = useConfirm();

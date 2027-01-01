@@ -1,6 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { api } from "@/lib/api";
-import type { BillingTier } from "@everlumen/shared/team-permissions";
+import type { BillingTier, PortfolioAccess } from "@everlumen/shared/team-permissions";
 import type { CompanyDetails } from "@everlumen/shared";
 import type { TeamInvite, TeamMember } from "./team-roster";
 
@@ -35,6 +35,8 @@ export type MyTeam = {
   /** The owner's letterhead, for a member who carries it. Null for owner and admin. */
   companyDetails: CompanyDetails | null;
   myRole: string | null;
+  /** Worked out by the server, which alone can read the plan for a manager. */
+  portfolioAccess?: PortfolioAccess;
   plan: BillingTier;
   memberLimit: number;
   subscriptionStatus: string;
@@ -58,6 +60,7 @@ export async function getMyTeam(): Promise<MyTeam> {
     invites: result?.invites ?? [],
     companyDetails: result?.companyDetails ?? null,
     myRole: result?.myRole ?? null,
+    portfolioAccess: result?.portfolioAccess,
     // Defaulted the same way the server defaults them, so somebody with no
     // team sees an empty roster rather than a crash.
     plan: (result?.plan as BillingTier) ?? "starter",

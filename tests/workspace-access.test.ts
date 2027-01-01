@@ -111,7 +111,7 @@ describe("who may change the workspace", () => {
         .filter((item) =>
           canSeeGatedItem(item, {
             isPlatformAdmin: false,
-            isAccountOwner: false,
+            canOpenPortfolio: false,
             canManageTemplates,
           }),
         )

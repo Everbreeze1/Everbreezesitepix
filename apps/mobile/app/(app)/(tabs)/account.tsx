@@ -39,7 +39,12 @@ import { usePush } from "@/push/use-push";
 import { api, webAppLink } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { FIELD_APP } from "@/lib/field-app";
-import { useAccountOwner, usePlatformAdmin, useWorkspaceAccess } from "@/lib/use-access";
+import {
+  useAccountOwner,
+  usePlatformAdmin,
+  usePortfolioAccess,
+  useWorkspaceAccess,
+} from "@/lib/use-access";
 import { useQueue } from "@/offline/use-queue";
 import { useTabBack } from "@/lib/navigation";
 import { spacing, useLayout, useTheme } from "@/theme";
@@ -147,6 +152,7 @@ export default function AccountScreen() {
   const { isAdmin } = usePlatformAdmin();
   // The Portfolio row is the owner's, as it is in the menu. See `lib/access.ts`.
   const { isOwner, isMember, isKnown: teamKnown, isLoading: teamLoading } = useAccountOwner();
+  const { canOpen: canOpenPortfolio } = usePortfolioAccess();
 
   // Asked for the staff row only, so nobody else's phone makes the call.
   useEffect(() => {
@@ -439,7 +445,7 @@ export default function AccountScreen() {
                       />
                     </>
                   ) : null}
-                  {isOwner ? (
+                  {canOpenPortfolio ? (
                     <>
                       <RowDivider />
                       <ListRow

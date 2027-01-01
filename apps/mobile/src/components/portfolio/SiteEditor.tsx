@@ -43,6 +43,7 @@ import {
 } from "@/api/portfolio-view";
 import type { PickedPhoto } from "@/api/portfolio-showcase";
 import { useAuth } from "@/lib/auth";
+import { useWorkspaceAccess } from "@/lib/use-access";
 import { radius, spacing, useLayout, useRightRail, useTheme } from "@/theme";
 import {
   Building2,
@@ -136,6 +137,8 @@ export function SiteEditor({
   const theme = useTheme();
   const rail = useRightRail();
   const { user } = useAuth();
+  // Connecting Google also writes the review links, which are owner and admin only.
+  const { canRunCompany } = useWorkspaceAccess();
   const original = useMemo(() => toSiteDraft(site), [site]);
   const [draft, setDraft] = useState<SiteDraft>(original);
   const [saving, setSaving] = useState(false);
@@ -522,7 +525,7 @@ export function SiteEditor({
               value={draft.showReviews}
               onChange={(next) => set("showReviews", next)}
             />
-            <GoogleBusiness site={site} onChanged={onSaved} />
+            {canRunCompany ? <GoogleBusiness site={site} onChanged={onSaved} /> : null}
             <ReviewLinks />
           </>
         );

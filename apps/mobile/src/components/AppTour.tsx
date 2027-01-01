@@ -534,7 +534,7 @@ function MenuArt() {
   const rows: { icon: LucideIcon; label: string }[] = [
     { icon: LayoutTemplate, label: "Templates" },
     { icon: ClipboardCheck, label: "Checklists" },
-    { icon: Users, label: "Teams" },
+    { icon: Users, label: "Team" },
   ];
   return (
     <View style={{ gap: spacing.md }}>

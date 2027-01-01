@@ -42,7 +42,7 @@ const primaryNav: DemoNavItem[] = [
  * dimmed rather than clickable so nobody mistakes a dead link for a bug.
  */
 const auxiliaryNav: Array<{ label: string; icon: LucideIcon }> = [
-  { label: "Teams", icon: Users },
+  { label: "Team", icon: Users },
   { label: "Portfolio", icon: Layers },
   { label: "Knowledge Base", icon: HelpCircle },
   { label: "Feedback", icon: LifeBuoy },

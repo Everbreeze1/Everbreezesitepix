@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, Navigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Code2, ExternalLink, Globe, Layers, Loader2, Copy, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/PageHeader";
-import { useSubscription } from "@/hooks/use-subscription";
+import { usePortfolioAccess } from "@/features/showcases/use-portfolio-access";
 import { cn } from "@/lib/utils";
 import {
   getMyPortfolio,
@@ -36,7 +36,8 @@ import { toDraft } from "@/features/showcases/site-draft";
  *   Embeds    - putting it on the website they already have
  */
 export function PortfolioPage() {
-  const { isTeam, loading: subLoading } = useSubscription();
+  const { access, loading: accessLoading } = usePortfolioAccess();
+  const isOpen = access === "open";
   const [data, setData] = useState<MyPortfolio | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,8 +59,8 @@ export function PortfolioPage() {
   }, []);
 
   useEffect(() => {
-    if (isTeam) void load();
-  }, [isTeam, load]);
+    if (isOpen) void load();
+  }, [isOpen, load]);
 
   // Decide once per load whether this person is *building* a site or editing
   // one. A blank portfolio dropped straight into the section editor is the
@@ -99,7 +100,7 @@ export function PortfolioPage() {
   // `guided === null` means the effect above hasn't judged this portfolio yet.
   // Holding the spinner for that one frame avoids flashing the tabbed editor at
   // someone who is about to be shown the wizard instead.
-  if (subLoading || (isTeam && loading) || (isTeam && data?.portfolio && guided === null)) {
+  if (accessLoading || (isOpen && loading) || (isOpen && data?.portfolio && guided === null)) {
     return (
       <div className="flex min-h-full items-center justify-center p-10">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -107,7 +108,10 @@ export function PortfolioPage() {
     );
   }
 
-  if (!isTeam) {
+  // Crew who arrive by a saved link go home, with no word about the plan.
+  if (!isOpen && access !== "locked") return <Navigate to="/dashboard" replace />;
+
+  if (!isOpen) {
     return (
       <div className="p-6 sm:p-10">
         <PageHeader
@@ -404,10 +408,12 @@ function ReadOnlyNotice({ what }: { what: string }) {
   return (
     <div className="rounded-2xl border border-dashed border-border p-10 text-center">
       <Lock className="mx-auto h-7 w-7 text-muted-foreground/60" />
-      <p className="mt-3 text-sm font-bold text-foreground">Only owners and admins can edit this</p>
+      <p className="mt-3 text-sm font-bold text-foreground">
+        Only owners and managers can edit this
+      </p>
       <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
         Your team&rsquo;s portfolio is its public face, so changes to {what} are limited to owners
-        and admins. You can still add and edit your own projects.
+        and managers.
       </p>
     </div>
   );

@@ -2,8 +2,9 @@ import { z } from "zod";
 import { humanizeServiceType, normalizeExternalUrl } from "@everlumen/shared";
 import type { AuthedContext } from "../../lib/user-context";
 import { getSupabaseAdmin } from "../../lib/supabase";
-import { requireTeamPlan } from "../../lib/team-plan";
-import { myTeamId, resolvePhotoUrls, SHOWCASE_PHOTO_WIDTH } from "../showcases/service";
+import { withTeamCompanyDetails } from "../../lib/company-details";
+import { requirePortfolioAccess, requirePortfolioRole } from "../../lib/portfolio-access";
+import { resolvePhotoUrls, SHOWCASE_PHOTO_WIDTH } from "../showcases/service";
 import {
   SHOWCASE_CARD_COLUMNS,
   compareCardRows,
@@ -51,14 +52,8 @@ export interface PortfolioDetail {
 }
 
 export interface MyPortfolio {
-  /**
-   * Null only when the team has no portfolio yet AND this user may not create
-   * one. Writes are owner/admin-only, so a plain member who opens the page
-   * before anyone has set it up gets an explanatory empty state rather than an
-   * error page.
-   */
   portfolio: PortfolioDetail | null;
-  /** Whether this user may edit the site. Mirrors the RLS write policy. */
+  /** Always true now: whoever may not edit the site is refused it. Older app builds read it. */
   canEdit: boolean;
   /** Every showcase on the team, on-site or not, in site order. */
   showcases: Array<PortfolioShowcaseCard & { on_site: boolean; is_draft: boolean }>;
@@ -110,29 +105,9 @@ async function pickPortfolioSlug(seed: string, teamId: string): Promise<string> 
  */
 export async function getMyPortfolioService(ctx: AuthedContext): Promise<MyPortfolio> {
   const db = ctx.supabase as any;
-  const { data: membership } = await db
-    .from("team_members")
-    .select("team_id, role")
-    .eq("user_id", ctx.userId)
-    .maybeSingle();
-  const teamId = (membership as any)?.team_id as string | undefined;
-  if (!teamId) badRequest("You need a team before you can publish a portfolio.");
-  const canEdit = ["owner", "admin"].includes((membership as any)?.role ?? "");
+  const { teamId } = await requirePortfolioRole(ctx);
 
   let { data: row } = await db.from("portfolios").select("*").eq("team_id", teamId).maybeSingle();
-
-  // Create-on-read is an owner/admin privilege. Returning null here - rather
-  // than letting the insert fail on RLS - is what keeps a plain member's first
-  // visit an empty state instead of a red error box.
-  if (!row && !canEdit) {
-    const cards = await loadTeamShowcaseCards(db, teamId);
-    return {
-      portfolio: null,
-      canEdit,
-      showcases: cards,
-      serviceTypes: distinctServiceTypes(cards),
-    };
-  }
 
   if (!row) {
     const { data: profile } = await db
@@ -140,7 +115,8 @@ export async function getMyPortfolioService(ctx: AuthedContext): Promise<MyPortf
       .select("company, company_logo_url, company_phone, company_address, email")
       .eq("id", ctx.userId)
       .maybeSingle();
-    const p = (profile as any) ?? {};
+    // A manager's own profile may name another company, or none.
+    const p = ((await withTeamCompanyDetails(profile, ctx.userId)) as any) ?? {};
     const name: string = p.company?.trim() || "My company";
 
     const insert = {
@@ -174,7 +150,7 @@ export async function getMyPortfolioService(ctx: AuthedContext): Promise<MyPortf
         if (!existing) badRequest(error.message);
         row = existing;
       } else if ((error as any).code === "42501") {
-        badRequest("Only the team owner or an admin can set up the portfolio site.");
+        badRequest("Only an owner or manager can set up the portfolio site.");
       } else {
         badRequest(error.message);
       }
@@ -190,7 +166,7 @@ export async function getMyPortfolioService(ctx: AuthedContext): Promise<MyPortf
 
   return {
     portfolio: toDetail(row, heroMap),
-    canEdit,
+    canEdit: true,
     showcases: cards,
     serviceTypes: distinctServiceTypes(cards),
   };
@@ -334,12 +310,7 @@ export async function updatePortfolioService(
   ctx: AuthedContext,
   data: z.infer<typeof updatePortfolioInputSchema>,
 ): Promise<{ ok: true; slug: string }> {
-  // The Portfolio site is sold as a Team-tier feature, but the only gate used
-  // to be the client-side `if (!isTeam)` on PortfolioPage. A hidden screen is
-  // not enforcement - this RPC was reachable on any plan.
-  await requireTeamPlan(ctx, "The Portfolio site");
-  const teamId = await myTeamId(ctx);
-  if (!teamId) badRequest("You need a team before you can publish a portfolio.");
+  const { teamId } = await requirePortfolioAccess(ctx);
   const db = ctx.supabase as any;
 
   const patch: Record<string, unknown> = {};
@@ -410,7 +381,7 @@ export async function updatePortfolioService(
   // RLS silently filters rather than erroring, so "no row came back" is how a
   // non-admin's write actually fails. Say so, rather than reporting success.
   if (!updated) {
-    badRequest("Only the team owner or an admin can edit the portfolio site.");
+    badRequest("Only an owner or manager can edit the portfolio site.");
   }
   return { ok: true, slug: (updated as any).slug };
 }
@@ -423,7 +394,7 @@ export async function checkPortfolioSlugService(
   ctx: AuthedContext,
   data: z.infer<typeof checkPortfolioSlugInputSchema>,
 ): Promise<{ available: boolean; reason: string | null }> {
-  const teamId = await myTeamId(ctx);
+  const { teamId } = await requirePortfolioRole(ctx);
   if (!isValidPortfolioSlug(data.slug)) {
     return {
       available: false,
@@ -448,9 +419,7 @@ export async function checkPortfolioSlugService(
 export async function rotatePortfolioEmbedKeyService(
   ctx: AuthedContext,
 ): Promise<{ embedKey: string }> {
-  await requireTeamPlan(ctx, "The Portfolio site");
-  const teamId = await myTeamId(ctx);
-  if (!teamId) badRequest("You need a team before you can publish a portfolio.");
+  const { teamId } = await requirePortfolioAccess(ctx);
   const { data, error } = await (ctx.supabase as any)
     .from("portfolios")
     .update({ embed_key: crypto.randomUUID() })
@@ -458,7 +427,7 @@ export async function rotatePortfolioEmbedKeyService(
     .select("embed_key")
     .maybeSingle();
   if (error) badRequest(error.message);
-  if (!data) badRequest("Only the team owner or an admin can rotate the embed key.");
+  if (!data) badRequest("Only an owner or manager can rotate the embed key.");
   return { embedKey: (data as any).embed_key };
 }
 
@@ -493,9 +462,7 @@ export async function updateShowcaseSiteService(
   ctx: AuthedContext,
   data: z.infer<typeof updateShowcaseSiteInputSchema>,
 ): Promise<{ ok: true; slug: string | null }> {
-  await requireTeamPlan(ctx, "The Portfolio site");
-  const teamId = await myTeamId(ctx);
-  if (!teamId) badRequest("You need a team before you can publish a portfolio.");
+  const { teamId } = await requirePortfolioAccess(ctx);
   const db = ctx.supabase as any;
 
   const patch: Record<string, unknown> = {};
@@ -564,7 +531,7 @@ export async function reorderPortfolioShowcasesService(
   ctx: AuthedContext,
   data: z.infer<typeof reorderPortfolioShowcasesInputSchema>,
 ): Promise<{ ok: true }> {
-  await requireTeamPlan(ctx, "The Portfolio site");
+  await requirePortfolioAccess(ctx);
   const db = ctx.supabase as any;
   for (const [index, id] of data.ids.entries()) {
     const { error } = await db.from("showcases").update({ position: index }).eq("id", id);

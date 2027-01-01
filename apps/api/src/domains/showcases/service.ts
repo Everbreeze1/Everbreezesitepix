@@ -2,6 +2,8 @@ import { z } from "zod";
 import { humanizeServiceType, sanitizeCaption } from "@everlumen/shared";
 import type { AuthedContext } from "../../lib/user-context";
 import { getSupabaseAdmin } from "../../lib/supabase";
+import { withTeamCompanyDetails } from "../../lib/company-details";
+import { requirePortfolioRole } from "../../lib/portfolio-access";
 import { signPhotoUrls } from "../../lib/photo-urls";
 import { slugify, uniqueSlug } from "../portfolio/slug";
 
@@ -89,15 +91,6 @@ export interface ShowcaseCompany {
 export const SHOWCASE_PHOTO_WIDTH = 1400;
 /** List-page cover thumbnails are ~400px on screen; 800 covers retina. */
 export const CARD_THUMB_WIDTH = 800;
-
-export async function myTeamId(ctx: AuthedContext): Promise<string | null> {
-  const { data } = await ctx.supabase
-    .from("team_members" as any)
-    .select("team_id")
-    .eq("user_id", ctx.userId)
-    .maybeSingle();
-  return (data as any)?.team_id ?? null;
-}
 
 export async function resolvePhotoUrls(
   photoIds: string[],
@@ -227,8 +220,7 @@ export async function loadSections(db: any, showcaseId: string): Promise<Showcas
 export async function listShowcasesService(
   ctx: AuthedContext,
 ): Promise<{ showcases: ShowcaseSummary[] }> {
-  const teamId = await myTeamId(ctx);
-  if (!teamId) return { showcases: [] };
+  const { teamId } = await requirePortfolioRole(ctx);
   const { data } = await (ctx.supabase as any)
     .from("showcases")
     .select(
@@ -306,6 +298,7 @@ export async function getShowcaseService(
   ctx: AuthedContext,
   data: z.infer<typeof getShowcaseInputSchema>,
 ): Promise<ShowcaseDetail | null> {
+  await requirePortfolioRole(ctx);
   const { data: row } = await (ctx.supabase as any)
     .from("showcases")
     .select(
@@ -383,8 +376,7 @@ export async function createShowcaseService(
   ctx: AuthedContext,
   data: z.infer<typeof createShowcaseInputSchema>,
 ): Promise<{ id: string }> {
-  const teamId = await myTeamId(ctx);
-  if (!teamId) throw Object.assign(new Error("No team"), { status: 400 });
+  const { teamId } = await requirePortfolioRole(ctx);
   const { data: row, error } = await (ctx.supabase as any)
     .from("showcases")
     .insert({
@@ -426,8 +418,7 @@ export async function createShowcaseFromProjectService(
   ctx: AuthedContext,
   data: z.infer<typeof createShowcaseFromProjectInputSchema>,
 ): Promise<{ id: string; photoCount: number }> {
-  const teamId = await myTeamId(ctx);
-  if (!teamId) throw Object.assign(new Error("No team"), { status: 400 });
+  const { teamId } = await requirePortfolioRole(ctx);
 
   const { data: project } = await (ctx.supabase as any)
     .from("projects")
@@ -583,6 +574,7 @@ export async function updateShowcaseService(
   ctx: AuthedContext,
   data: z.infer<typeof updateShowcaseInputSchema>,
 ): Promise<{ ok: true }> {
+  await requirePortfolioRole(ctx);
   const patch: Record<string, unknown> = {};
   if (data.title !== undefined) patch.title = data.title;
   if (data.tagline !== undefined) patch.tagline = data.tagline;
@@ -633,6 +625,7 @@ export async function setShowcaseSectionsService(
   ctx: AuthedContext,
   data: z.infer<typeof setShowcaseSectionsInputSchema>,
 ): Promise<{ ok: true }> {
+  await requirePortfolioRole(ctx);
   const db = ctx.supabase as any;
   await db.from("showcase_sections").delete().eq("showcase_id", data.showcaseId);
   await db.from("showcase_items").delete().eq("showcase_id", data.showcaseId);
@@ -672,6 +665,7 @@ export async function deleteShowcaseService(
   ctx: AuthedContext,
   data: z.infer<typeof deleteShowcaseInputSchema>,
 ): Promise<{ ok: true }> {
+  await requirePortfolioRole(ctx);
   const { error } = await (ctx.supabase as any).from("showcases").delete().eq("id", data.id);
   if (error) throw Object.assign(new Error(error.message), { status: 400 });
   return { ok: true };
@@ -693,6 +687,7 @@ export async function setShowcaseItemsService(
   ctx: AuthedContext,
   data: z.infer<typeof setShowcaseItemsInputSchema>,
 ): Promise<{ ok: true }> {
+  await requirePortfolioRole(ctx);
   /*
    * SECURITY - validate photo ownership BEFORE touching anything.
    *
@@ -749,6 +744,7 @@ export async function setShowcaseShareService(
   ctx: AuthedContext,
   data: z.infer<typeof setShowcaseShareInputSchema>,
 ): Promise<{ ok: true }> {
+  await requirePortfolioRole(ctx);
   const { error } = await (ctx.supabase as any)
     .from("showcases")
     .update({ revoked_at: data.enable ? null : new Date().toISOString() })
@@ -818,7 +814,7 @@ export async function getPublicShowcaseService(
     ? coverMap.get(row.cover_photo_id)?.image_url || firstPhoto
     : firstPhoto;
 
-  const p = profile as any;
+  const p = (await withTeamCompanyDetails(profile, row.created_by)) as any;
   const showContact = row.show_contact ?? true;
   return {
     status: "ok",

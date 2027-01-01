@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { AuthedContext } from "../../lib/user-context";
-import { requireTeamPlan } from "../../lib/team-plan";
-import { myTeamId } from "../showcases/service";
+import { requirePortfolioAccess } from "../../lib/portfolio-access";
 
 /**
  * "Connect your Google Business Profile" - the shortcut past the guided build.
@@ -391,7 +390,7 @@ export async function lookupGoogleBusinessService(
   ctx: AuthedContext,
   data: z.infer<typeof lookupGoogleBusinessInputSchema>,
 ): Promise<{ found: boolean; profile: GoogleBusinessProfile | null }> {
-  await requireTeamPlan(ctx, "The Portfolio site");
+  await requirePortfolioAccess(ctx, { google: true });
   const placeId = await resolvePlaceId(data.query);
   if (!placeId) return { found: false, profile: null };
   const profile = await fetchProfile(placeId);
@@ -451,9 +450,7 @@ export async function connectGoogleBusinessService(
   ctx: AuthedContext,
   data: z.infer<typeof connectGoogleBusinessInputSchema>,
 ): Promise<ConnectGoogleBusinessResult> {
-  await requireTeamPlan(ctx, "The Portfolio site");
-  const teamId = await myTeamId(ctx);
-  if (!teamId) badRequest("You need a team before you can connect a Google listing.");
+  const { teamId } = await requirePortfolioAccess(ctx, { google: true });
 
   const profile = await fetchProfile(data.placeId);
   if (!profile) badRequest("That Google listing no longer exists. Try searching for it again.");
@@ -589,9 +586,7 @@ async function upsertGoogleReviewLink(
 export async function refreshGoogleBusinessService(
   ctx: AuthedContext,
 ): Promise<{ ok: true; profile: GoogleBusinessProfile | null }> {
-  await requireTeamPlan(ctx, "The Portfolio site");
-  const teamId = await myTeamId(ctx);
-  if (!teamId) badRequest("You need a team before you can refresh a Google listing.");
+  const { teamId } = await requirePortfolioAccess(ctx, { google: true });
 
   const db = ctx.supabase as any;
   const { data: row } = await db
@@ -629,9 +624,7 @@ export async function refreshGoogleBusinessService(
  * job report is not something an "unlink" button should be able to do.
  */
 export async function disconnectGoogleBusinessService(ctx: AuthedContext): Promise<{ ok: true }> {
-  await requireTeamPlan(ctx, "The Portfolio site");
-  const teamId = await myTeamId(ctx);
-  if (!teamId) badRequest("You need a team before you can disconnect a Google listing.");
+  const { teamId } = await requirePortfolioAccess(ctx, { google: true });
 
   const { error } = await (ctx.supabase as any)
     .from("portfolios")

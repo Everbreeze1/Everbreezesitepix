@@ -52,7 +52,7 @@ describe("what the tour says", () => {
       expect(project).toContain(`label: "${tab}"`);
     }
     const menu = APP_MENU.flatMap((g) => g.items.map((i) => i.label));
-    expect(menu).toEqual(expect.arrayContaining(["Projects", "Templates", "Teams"]));
+    expect(menu).toEqual(expect.arrayContaining(["Projects", "Templates", "Team"]));
   });
 });
 

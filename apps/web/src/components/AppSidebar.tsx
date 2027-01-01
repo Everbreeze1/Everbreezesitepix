@@ -36,14 +36,14 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useProfile } from "@/hooks/use-profile";
 import { useQuery } from "@tanstack/react-query";
-import { can } from "@everlumen/shared/team-permissions";
+import { can, readPortfolioAccess } from "@everlumen/shared/team-permissions";
 import { getMyTeam } from "@/lib/teams.functions";
 import { checkIsPlatformAdmin } from "@/lib/admin.functions";
 
 /*
  * Sidebar nav, grouped exactly like the Main-html reference: a "Workspace"
  * group (Overview, Projects, Photo Library), a "Set up" group (Templates,
- * Teams) and a "Client-facing" group (Portfolio). Checklist, document and
+ * Team) and a "Client-facing" group (Portfolio). Checklist, document and
  * report templates are tabs inside Templates, not rows here (Aj, 2026-12-31):
  * a "Documents" row read as the place project files are kept, and those live
  * on each project's own Documents tab.
@@ -77,7 +77,7 @@ const toolItems: NavItem[] = [
 ];
 
 const blueprintsItem: NavItem = { title: "Templates", url: "/templates", icon: LayoutTemplate };
-const teamItem: NavItem = { title: "Teams", url: "/teams", icon: Users };
+const teamItem: NavItem = { title: "Team", url: "/teams", icon: Users };
 // The page behind /showcases is the whole portfolio mini-site (site + project
 // pages + website embeds), so "Portfolio" is what it actually is.
 const portfolioItem: NavItem = { title: "Portfolio", url: "/showcases", icon: Layers };
@@ -147,24 +147,17 @@ export function AppSidebar() {
     (plan === "pro" || plan === "team") &&
     (!teamData?.myRole || can(teamData.myRole, "manage_templates"));
   /*
-   * Full Team access, named once because two rows read it: the Portfolio gate
-   * below, and whether "Upgrade" is worth showing at all. Internal /
-   * complimentary teams count as Team here, the same way useSubscription()
-   * treats them.
+   * Team is the top self-serve plan, so "Upgrade" has nothing to offer past it.
+   * Internal / complimentary teams count as Team, as in useSubscription().
    */
   const hasTeamAccess = !!teamData?.isInternal || (!!teamData?.isActive && plan === "team");
   /*
-   * Portfolio is a Team-tier feature, but it is *badged*, never removed.
-   *
-   * Dropping the row from the array is what produced "the Portfolio is still
-   * not showing": a team on the Team plan whose `subscription_status` is
-   * anything other than "active" (trialing, past_due, or simply never written)
-   * got no nav row, no page, and no explanation - while Templates, which
-   * checks `plan` alone, stayed visible right above it. PortfolioPage already
-   * renders the upsell for a locked account; showing the row leaks nothing
-   * because the API and RLS gate on team membership.
+   * The Portfolio is for the owner, admins and managers; crew never get the row
+   * (Aj, 2027-01-01). An owner whose plan lacks it gets the row with a padlock
+   * rather than nothing: dropping it once read as "the Portfolio is still not
+   * showing". The server refuses everybody else whatever is drawn here.
    */
-  const portfolioLocked = !hasTeamAccess;
+  const portfolio = readPortfolioAccess(teamData);
 
   /*
    * Gated on the same server check the admin layout uses, so the row and the
@@ -180,8 +173,11 @@ export function AppSidebar() {
   });
 
   const setupItems: NavItem[] = [...(showTemplates ? [blueprintsItem] : [])];
-  const clientFacingItems: NavItem[] = [{ ...portfolioItem, locked: portfolioLocked }];
-  /* The Teams page is the same reference design for owners and invited members
+  const clientFacingItems: NavItem[] =
+    portfolio === "open" || portfolio === "locked"
+      ? [{ ...portfolioItem, locked: portfolio === "locked" }]
+      : [];
+  /* The Team page is the same reference design for owners and invited members
      alike, so there is no separate Collaborators row any more. */
   const teamsRow: NavItem = teamItem;
 
@@ -288,16 +284,18 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <SidebarGroup className="mt-5">
-          {!collapsed && (
-            <SidebarGroupLabel className={groupLabelClass}>Client-facing</SidebarGroupLabel>
-          )}
-          <SidebarGroupContent>
-            <SidebarMenu className={isMobile ? "gap-1.5" : "gap-(--rail-gap)"}>
-              {clientFacingItems.map(renderNavRow)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {clientFacingItems.length > 0 && (
+          <SidebarGroup className="mt-5">
+            {!collapsed && (
+              <SidebarGroupLabel className={groupLabelClass}>Client-facing</SidebarGroupLabel>
+            )}
+            <SidebarGroupContent>
+              <SidebarMenu className={isMobile ? "gap-1.5" : "gap-(--rail-gap)"}>
+                {clientFacingItems.map(renderNavRow)}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
         <SidebarGroup className="mt-5">
           <SidebarGroupContent>

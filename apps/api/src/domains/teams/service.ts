@@ -2,7 +2,11 @@ import { getSupabaseAdmin } from "../../lib/supabase";
 import type { AuthedContext } from "../../lib/user-context";
 import { isMissingFunction } from "../../lib/postgrest";
 import { rateLimit } from "../../lib/rate-limit";
-import { ACTIVE_SUBSCRIPTION_STATUSES, PLAN_MEMBER_CAP } from "../../lib/team-plan";
+import {
+  ACTIVE_SUBSCRIPTION_STATUSES,
+  PLAN_MEMBER_CAP,
+  getCallerTeamPlan,
+} from "../../lib/team-plan";
 import { insertNotification } from "../notifications/service";
 import { sendTeamInviteEmail } from "../email/team-invite";
 import { sendSignupConfirmationEmail } from "../email/signup-confirmation";
@@ -12,6 +16,7 @@ import {
   can,
   canManageMember,
   normaliseRole,
+  portfolioAccessFor,
   roleAllowedOnTier,
 } from "@everlumen/shared/team-permissions";
 import {
@@ -423,12 +428,23 @@ export async function getMyTeamService(ctx: AuthedContext) {
   const isInternal = !!team?.is_internal;
   const memberLimit = effectiveMemberLimit(team);
 
+  /*
+   * Worked out here because only the owner can read the team row. A manager
+   * learns that the Portfolio is theirs to open, and nothing about the plan.
+   */
+  const myRole = (membership as any).role as string;
+  const portfolioAccess = portfolioAccessFor(
+    myRole,
+    can(myRole, "manage_portfolio") && (await getCallerTeamPlan(supabaseAdmin, userId)).isTeam,
+  );
+
   return {
     team,
     members,
     invites: invitesRes.data ?? [],
     companyDetails,
-    myRole: (membership as any).role as string,
+    myRole,
+    portfolioAccess,
     plan,
     memberLimit,
     subscriptionStatus: (team?.subscription_status as string) ?? "inactive",
