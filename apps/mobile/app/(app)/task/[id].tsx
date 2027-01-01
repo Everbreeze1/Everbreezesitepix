@@ -29,7 +29,12 @@ import {
   type TaskDraft,
   type TaskRow,
 } from "@/api/tasks";
-import { canDeleteTask } from "@/api/record-edit-rules";
+import {
+  canDeleteTask,
+  completionRights,
+  isManagerRole,
+  taskDoneConfirm,
+} from "@/api/record-edit-rules";
 import { getTaskPhotoState, type TaskPhoto } from "@/api/task-photos";
 import {
   createTaskComment,
@@ -62,6 +67,7 @@ import {
   TASK_PHOTO_STATUS_LABELS,
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
+  TASK_STATUSES,
   type TaskPriority,
   type TaskStatus,
 } from "@/api/task-status";
@@ -74,6 +80,7 @@ import { revealOffset } from "@/lib/reveal-offset";
 import { useTaskViewer } from "@/lib/use-access";
 import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
 import { useSetTaskPhotoStatus } from "@/lib/use-task-photo-status";
+import { useSetTaskStatus } from "@/lib/use-task-status";
 import { taskEditRowId, type TaskEditPayload } from "@/offline/handlers";
 import { enqueue } from "@/offline/outbox";
 import { refreshQueue, requestSync } from "@/offline/sync";
@@ -217,6 +224,44 @@ export default function TaskDetailScreen() {
 
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
   const byId = useMemo(() => new Map(members.map((member) => [member.user_id, member])), [members]);
+
+  const setTaskStatus = useSetTaskStatus();
+  const assignee = task?.assignee_user_id ? byId.get(task.assignee_user_id) : undefined;
+  const assigneeName = assignee ? memberLabel(assignee) : (task?.assignee_email ?? "the assignee");
+  const completion = completionRights(
+    { assignedTo: task?.assignee_user_id ?? null, assignedBy: task?.assigned_by ?? null },
+    {
+      userId: user?.id ?? null,
+      // Role not read yet, which is every cold start with no signal: offer it
+      // with the confirm, and leave the refusal to the database.
+      isManager: viewer.role === undefined || isManagerRole(viewer.role),
+    },
+    assigneeName,
+  );
+
+  /** Move the whole task. Done asks first when it closes more than it seems to. */
+  const chooseStatus = (next: TaskStatus) => {
+    if (!task) return;
+    const copy =
+      next === "done"
+        ? taskDoneConfirm({
+            title: task.title,
+            who: assigneeName,
+            isOverride: completion.isOverride,
+            photos: photoState?.unavailable
+              ? { total: 0, remaining: 0 }
+              : taskPhotoProgress(task.photo_ids, photoState?.items),
+          })
+        : null;
+    if (!copy) {
+      void setTaskStatus(task, next);
+      return;
+    }
+    Alert.alert(copy.title, copy.description, [
+      { text: "Cancel", style: "cancel" },
+      { text: copy.confirmText, onPress: () => void setTaskStatus(task, next) },
+    ]);
+  };
 
   const query = mentionQueryAt(draft, cursor);
   const matches = mentionMatches(members, query, user?.id ?? null);
@@ -509,6 +554,16 @@ export default function TaskDetailScreen() {
             on and when it is due were only visible on the screen behind.
           */}
           {task ? <TaskSummary task={task} /> : null}
+
+          {/* Here on every task: with no photos there was no way to finish one from this page. */}
+          {task ? (
+            <TaskStatusPicker
+              status={normaliseStatus(task.status)}
+              blocked={completion.canComplete ? null : completion.reason}
+              disabled={photosQuery.isLoading}
+              onChoose={chooseStatus}
+            />
+          ) : null}
 
           {/* Team members cannot open the editor on somebody else's task. */}
           {task && viewer.role !== undefined && !rights.canEdit && rights.canTake ? (
@@ -991,6 +1046,78 @@ function TaskPhotoTile({
             Marked up
           </Text>
         </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The whole task's status, as three buttons with the current one filled in. */
+function TaskStatusPicker({
+  status,
+  blocked,
+  disabled,
+  onChoose,
+}: {
+  status: TaskStatus;
+  /** Why this person cannot mark it done, or null when they can. */
+  blocked: string | null;
+  disabled: boolean;
+  onChoose: (status: TaskStatus) => void;
+}) {
+  const theme = useTheme();
+  const fill: Record<TaskStatus, string> = {
+    open: theme.colors.secondary,
+    in_progress: theme.colors.primary,
+    done: theme.colors.success,
+  };
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: "row", gap: spacing.sm }}>
+        {TASK_STATUSES.map((option) => {
+          const selected = option === status;
+          const refused = option === "done" && !selected && blocked !== null;
+          const tone = selected && option !== "open" ? "inverse" : "default";
+          return (
+            <Pressable
+              key={option}
+              accessibilityRole="button"
+              accessibilityLabel={
+                selected
+                  ? `Task is ${TASK_STATUS_LABELS[option]}`
+                  : `Mark task ${TASK_STATUS_LABELS[option]}`
+              }
+              accessibilityState={{ selected, disabled: disabled || refused }}
+              disabled={disabled || refused || selected}
+              onPress={() => onChoose(option)}
+              style={({ pressed }) => ({
+                flex: 1,
+                minHeight: 64,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: spacing.xs,
+                borderRadius: radius.md,
+                borderWidth: 2,
+                borderColor: selected
+                  ? option === "open"
+                    ? theme.colors.mutedForeground
+                    : fill[option]
+                  : theme.colors.input,
+                backgroundColor: selected ? fill[option] : theme.colors.card,
+                opacity: refused ? 0.45 : pressed ? 0.7 : 1,
+              })}
+            >
+              <Icon icon={TASK_PHOTO_STATUS_ICONS[option]} size="md" tone={tone} />
+              <Text variant="caption" tone={tone} numberOfLines={1}>
+                {TASK_STATUS_LABELS[option]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {blocked && status !== "done" ? (
+        <Text variant="caption" tone="muted">
+          {blocked}
+        </Text>
       ) : null}
     </View>
   );

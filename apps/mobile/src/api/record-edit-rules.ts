@@ -241,6 +241,36 @@ export function overrideConfirm(input: {
   };
 }
 
+/**
+ * What to ask before a whole task is marked done, or null when there is nothing
+ * to ask: it is the person's own task (or nobody's) and no photo is left on it.
+ */
+export function taskDoneConfirm(input: {
+  title: string;
+  who: string;
+  isOverride: boolean;
+  photos: { total: number; remaining: number };
+}): { title: string; description: string; confirmText: string } | null {
+  const { total, remaining } = input.photos;
+  const photos =
+    remaining === 0
+      ? null
+      : total === 1
+        ? "Its photo will be marked done too."
+        : `${remaining} of its ${total} photos are not done yet. They will be marked done too.`;
+  if (input.isOverride) {
+    return overrideConfirm({
+      what: input.title,
+      who: input.who,
+      detail: photos,
+      confirmText: "Mark done",
+    });
+  }
+  // One photo is the task, so there is nothing else to be surprised by.
+  if (!photos || total === 1) return null;
+  return { title: "Mark the whole task done?", description: photos, confirmText: "Mark all done" };
+}
+
 /** The web's extra sentence when a checklist is closed for someone else. */
 export const CHECKLIST_OVERRIDE_DETAIL =
   "The sealed record is signed in your name and they are not asked to confirm.";
