@@ -102,6 +102,7 @@ const OPTIONS: sanitizeHtml.IOptions = {
      * anything because of its data attribute (apps/web/src/lib/tiptap-fill-field.ts):
      *
      *   data-fill-field / data-label - a click-to-type blank, e.g. `[Client Name]`
+     *   data-kind / data-for         - what sort of blank, and who fills it in
      *   data-token / data-empty      - a merge field pill, e.g. `{{project_name}}`
      *
      * Stripping them cost a document its blanks at exactly the moment it was
@@ -113,7 +114,7 @@ const OPTIONS: sanitizeHtml.IOptions = {
      * Inert data attributes with fixed names on a fixed tag, same reasoning as
      * the task-list and panel names above: no URL, nothing the renderer executes.
      */
-    span: ["data-fill-field", "data-label", "data-token", "data-empty"],
+    span: ["data-fill-field", "data-label", "data-kind", "data-for", "data-token", "data-empty"],
     // `class` carries the editor's own formatting (the `tiptap prose` styles);
     // `style` is separately restricted by `allowedStyles` below. No other
     // attribute survives, which is what removes every `on*` handler.

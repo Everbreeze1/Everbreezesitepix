@@ -1,5 +1,6 @@
 import { Node, mergeAttributes, type Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
+import { CHECKED_TEXT } from "@everlumen/shared";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 /**
@@ -88,6 +89,67 @@ function moveToAdjacentFillField(editor: Editor, direction: 1 | -1): boolean {
   return true;
 }
 
+/** What sort of field it is and who fills it in. See document-fields.ts in shared. */
+const ownerAttributes = () => ({
+  kind: {
+    default: null,
+    parseHTML: (el: HTMLElement) => el.getAttribute("data-kind"),
+    renderHTML: (attrs: Record<string, unknown>) => (attrs.kind ? { "data-kind": attrs.kind } : {}),
+  },
+  who: {
+    default: null,
+    parseHTML: (el: HTMLElement) => el.getAttribute("data-for"),
+    renderHTML: (attrs: Record<string, unknown>) => (attrs.who ? { "data-for": attrs.who } : {}),
+  },
+});
+
+const labelAttribute = () => ({
+  default: "",
+  parseHTML: (el: HTMLElement) => el.getAttribute("data-label") ?? "",
+  renderHTML: (attrs: Record<string, unknown>) =>
+    attrs.label ? { "data-label": attrs.label } : {},
+});
+
+export const CHECK_FIELD_NAME = "checkField";
+
+/**
+ * A check box in a line of text. Stored as a blank that holds "X" when ticked,
+ * but its own node here: nothing is ever typed in it, a click ticks it.
+ */
+export const CheckField = Node.create({
+  name: CHECK_FIELD_NAME,
+  inline: true,
+  group: "inline",
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      label: labelAttribute(),
+      ...ownerAttributes(),
+      kind: { ...ownerAttributes().kind, default: "check" },
+      checked: {
+        default: false,
+        parseHTML: (el: HTMLElement) => !!el.textContent?.trim(),
+        renderHTML: () => ({}),
+      },
+    };
+  },
+
+  parseHTML() {
+    // Ahead of FillField, whose rule matches this markup as well.
+    return [{ tag: `span[${FILL_FIELD_ATTR}][data-kind="check"]`, priority: 60 }];
+  },
+
+  renderHTML({ HTMLAttributes, node }) {
+    return [
+      "span",
+      mergeAttributes(HTMLAttributes, { [FILL_FIELD_ATTR]: "" }),
+      node.attrs.checked ? CHECKED_TEXT : "",
+    ];
+  },
+});
+
 export const FillField = Node.create({
   name: FILL_FIELD_NAME,
   /*
@@ -130,12 +192,8 @@ export const FillField = Node.create({
 
   addAttributes() {
     return {
-      label: {
-        default: "",
-        parseHTML: (el: HTMLElement) => el.getAttribute("data-label") ?? "",
-        renderHTML: (attrs: Record<string, unknown>) =>
-          attrs.label ? { "data-label": attrs.label } : {},
-      },
+      label: labelAttribute(),
+      ...ownerAttributes(),
     };
   },
 

@@ -103,7 +103,8 @@ import {
   deleteTextSnippet,
   type TextSnippet,
 } from "@/lib/text-snippets.functions";
-import { isSignatureSlot, SIGNATURE_SLOT_SRC } from "@everlumen/shared";
+import { emptySlotFor, isSignatureSlot } from "@everlumen/shared";
+import { FormFieldMenu } from "@/features/projects/components/FormFieldMenu";
 import { SignatureDialog } from "@/features/projects/components/SignatureDialog";
 import { ProjectImage, isPhotoSlot, isSignature } from "@/lib/tiptap-project-image";
 import { findImagePos, emptySlotNearSelection } from "@/lib/tiptap-photo-fill";
@@ -112,7 +113,7 @@ import { FillFieldEditor } from "@/features/projects/components/FillFieldEditor"
 import { Spacer } from "@/lib/tiptap-spacer";
 import { PageBreak } from "@/lib/tiptap-page-break";
 import { InfoPanel } from "@/lib/tiptap-info-panel";
-import { FillField, MergeToken } from "@/lib/tiptap-fill-field";
+import { CHECK_FIELD_NAME, CheckField, FillField, MergeToken } from "@/lib/tiptap-fill-field";
 import { downloadBase64File } from "@/lib/download-file";
 
 interface ProjectPhoto {
@@ -312,6 +313,7 @@ export function ProjectPageEditorPage() {
       Spacer,
       PageBreak,
       InfoPanel,
+      CheckField,
       FillField,
       MergeToken,
       Table.configure({ resizable: false }),
@@ -375,6 +377,12 @@ export function ProjectPageEditorPage() {
           const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
           if (!at || at.inside < 0) return false;
           const node = view.state.doc.nodeAt(at.inside);
+          if (node?.type.name === CHECK_FIELD_NAME) {
+            view.dispatch(
+              view.state.tr.setNodeAttribute(at.inside, "checked", !node.attrs.checked),
+            );
+            return true;
+          }
           if (!node || node.type.name !== "image") return false;
           if (isSignature(node.attrs)) {
             setSigning({ pos: at.inside, node });
@@ -1207,7 +1215,9 @@ export function ProjectPageEditorPage() {
             markDirty();
             setShowFooter(true);
           }}
-        />
+        >
+          <FormFieldMenu editor={editor} />
+        </DocumentToolbar>
       </div>
 
       {/*
@@ -1285,7 +1295,7 @@ export function ProjectPageEditorPage() {
         who={(signing?.node.attrs.alt as string) || "Signature"}
         signed={!!signing && !isSignatureSlot(signing.node.attrs)}
         onSign={sign}
-        onClear={() => sign(SIGNATURE_SLOT_SRC)}
+        onClear={() => sign(emptySlotFor(signing?.node.attrs.alt))}
         onClose={() => setSigning(null)}
         onCloseAutoFocus={runAfterDialogClose}
       />

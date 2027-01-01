@@ -223,7 +223,21 @@ export {
   type CompanyDetails,
 } from "./company-details";
 export {
+  changeOrderSectionHtml,
+  CHECKED_TEXT,
+  completionSectionHtml,
+  DEFAULT_SIGNERS,
+  documentFieldHtml,
+  documentSigners,
+  isFormFieldKind,
+  MAX_SIGNER_NAME,
+  type DocumentFieldKind,
+  type FormFieldKind,
+} from "./document-fields";
+export {
   clearSignatures,
+  emptySlotFor,
+  INITIALS_SLOT_SRC,
   isSignatureSlot,
   isSigned,
   signatureLines,

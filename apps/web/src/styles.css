@@ -638,11 +638,13 @@
   object-fit: cover;
 }
 /* A signature is shown whole, never cropped to its box. */
-.tiptap img[width][height][alt$="signature" i] {
+.tiptap img[width][height][alt$="signature" i],
+.tiptap img[width][height][alt$="initials" i] {
   object-fit: contain;
 }
 /* Dark ink on a clear background, so it needs paper under it in dark mode. */
-.tiptap img[src^="data:image/png"][alt$="signature" i] {
+.tiptap img[src^="data:image/png"][alt$="signature" i],
+.tiptap img[src^="data:image/png"][alt$="initials" i] {
   background: white;
 }
 .tiptap img.ProseMirror-selectednode,
@@ -858,6 +860,51 @@
   background: transparent;
   padding-left: 0;
   padding-right: 0;
+}
+/* A field marked for somebody names them in its hint. */
+.tiptap[contenteditable="true"] .tiptap-field[data-for]:empty::before {
+  content: attr(data-for) ": " attr(data-label);
+}
+.doc-preview span[data-fill-field]:not([data-kind="check"]) {
+  display: inline-block;
+  min-width: 7rem;
+  border: 0;
+  border-bottom: 1px solid #9ca3af;
+  border-radius: 0;
+  background: transparent;
+}
+/* A check box. Its "X" is for readers of the text, and is drawn as a tick. */
+span[data-fill-field][data-kind="check"] {
+  display: inline-block;
+  position: relative;
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 1.5px solid #6b7280;
+  border-radius: 0.2rem;
+  background: #fff;
+  font-size: 0;
+  /* Not the baseline, which moves once there is text inside. */
+  vertical-align: middle;
+  margin-top: -0.15rem;
+}
+span[data-fill-field][data-kind="check"]:not(:empty) {
+  border-color: #1d66c7;
+  background: #1d66c7;
+}
+span[data-fill-field][data-kind="check"]:not(:empty)::after {
+  content: "";
+  position: absolute;
+  top: 0.06rem;
+  left: 0.27rem;
+  width: 0.34rem;
+  height: 0.62rem;
+  box-sizing: border-box;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.tiptap[contenteditable="true"] span[data-fill-field][data-kind="check"] {
+  cursor: pointer;
 }
 /* ---- Template preview -----------------------------------------------------
    The "Use in a project" step renders the template with this project's values
