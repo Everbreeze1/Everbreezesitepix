@@ -78,11 +78,15 @@ describe("a generated report opens with its photos", () => {
 });
 
 describe("a report from selected photos", () => {
-  it("is on the fixed row, not in the part that scrolls sideways", () => {
+  it("is on the bar itself, and nothing on the bar scrolls sideways", () => {
     const bar = read("apps/mobile/src/components/PhotoBulkBar.tsx");
-    const report = bar.indexOf('start("report")');
-    expect(report).toBeGreaterThan(-1);
-    expect(report).toBeLessThan(bar.indexOf("<ScrollView"));
+    expect(bar).toMatch(/start\("report"\)/);
+    expect(bar).not.toMatch(/ScrollView/);
+  });
+
+  it("asks before the selected photos go to Trash", () => {
+    const bar = read("apps/mobile/src/components/PhotoBulkBar.tsx");
+    expect(bar).toMatch(/onPress=\{confirmTrash\}/);
   });
 });
 

@@ -1360,6 +1360,7 @@ export default function ProjectDetailScreen() {
 
         {selected.size > 0 ? (
           <PhotoBulkBar
+            atScreenEdge
             count={selected.size}
             busy={busy}
             currentProjectId={id}
