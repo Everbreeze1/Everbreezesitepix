@@ -257,3 +257,13 @@ export {
   SIGNATURE_SIZE,
   SIGNATURE_SLOT_SRC,
 } from "./signature";
+export {
+  MAX_ANSWER_CHARS,
+  MAX_SIGNATURE_CHARS,
+  SIGNING_CONSENT,
+  fillSigningFields,
+  markSigningFields,
+  missingSignatures,
+  signingFields,
+  type SigningField,
+} from "./document-signing";

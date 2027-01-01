@@ -70,6 +70,7 @@ import { Route as SharePhotosTokenRouteImport } from './routes/share.photos.$tok
 import { Route as ShareProjectsTokenRouteImport } from './routes/share.projects.$token'
 import { Route as ShareReportsTokenRouteImport } from './routes/share.reports.$token'
 import { Route as ShareShowcasesTokenRouteImport } from './routes/share.showcases.$token'
+import { Route as ShareSignTokenRouteImport } from './routes/share.sign.$token'
 import { Route as ShareSummariesTokenRouteImport } from './routes/share.summaries.$token'
 import { Route as ShareWalkthroughsTokenRouteImport } from './routes/share.walkthroughs.$token'
 import { Route as ShareWorkflowsTokenRouteImport } from './routes/share.workflows.$token'
@@ -386,6 +387,11 @@ const ShareShowcasesTokenRoute = ShareShowcasesTokenRouteImport.update({
   path: '/share/showcases/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShareSignTokenRoute = ShareSignTokenRouteImport.update({
+  id: '/share/sign/$token',
+  path: '/share/sign/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShareSummariesTokenRoute = ShareSummariesTokenRouteImport.update({
   id: '/share/summaries/$token',
   path: '/share/summaries/$token',
@@ -494,6 +500,7 @@ export interface FileRoutesByFullPath {
   '/share/projects/$token': typeof ShareProjectsTokenRoute
   '/share/reports/$token': typeof ShareReportsTokenRoute
   '/share/showcases/$token': typeof ShareShowcasesTokenRoute
+  '/share/sign/$token': typeof ShareSignTokenRoute
   '/share/summaries/$token': typeof ShareSummariesTokenRoute
   '/share/walkthroughs/$token': typeof ShareWalkthroughsTokenRoute
   '/share/workflows/$token': typeof ShareWorkflowsTokenRoute
@@ -564,6 +571,7 @@ export interface FileRoutesByTo {
   '/share/projects/$token': typeof ShareProjectsTokenRoute
   '/share/reports/$token': typeof ShareReportsTokenRoute
   '/share/showcases/$token': typeof ShareShowcasesTokenRoute
+  '/share/sign/$token': typeof ShareSignTokenRoute
   '/share/summaries/$token': typeof ShareSummariesTokenRoute
   '/share/walkthroughs/$token': typeof ShareWalkthroughsTokenRoute
   '/share/workflows/$token': typeof ShareWorkflowsTokenRoute
@@ -637,6 +645,7 @@ export interface FileRoutesById {
   '/share/projects/$token': typeof ShareProjectsTokenRoute
   '/share/reports/$token': typeof ShareReportsTokenRoute
   '/share/showcases/$token': typeof ShareShowcasesTokenRoute
+  '/share/sign/$token': typeof ShareSignTokenRoute
   '/share/summaries/$token': typeof ShareSummariesTokenRoute
   '/share/walkthroughs/$token': typeof ShareWalkthroughsTokenRoute
   '/share/workflows/$token': typeof ShareWorkflowsTokenRoute
@@ -710,6 +719,7 @@ export interface FileRouteTypes {
     | '/share/projects/$token'
     | '/share/reports/$token'
     | '/share/showcases/$token'
+    | '/share/sign/$token'
     | '/share/summaries/$token'
     | '/share/walkthroughs/$token'
     | '/share/workflows/$token'
@@ -780,6 +790,7 @@ export interface FileRouteTypes {
     | '/share/projects/$token'
     | '/share/reports/$token'
     | '/share/showcases/$token'
+    | '/share/sign/$token'
     | '/share/summaries/$token'
     | '/share/walkthroughs/$token'
     | '/share/workflows/$token'
@@ -852,6 +863,7 @@ export interface FileRouteTypes {
     | '/share/projects/$token'
     | '/share/reports/$token'
     | '/share/showcases/$token'
+    | '/share/sign/$token'
     | '/share/summaries/$token'
     | '/share/walkthroughs/$token'
     | '/share/workflows/$token'
@@ -895,6 +907,7 @@ export interface RootRouteChildren {
   ShareProjectsTokenRoute: typeof ShareProjectsTokenRoute
   ShareReportsTokenRoute: typeof ShareReportsTokenRoute
   ShareShowcasesTokenRoute: typeof ShareShowcasesTokenRoute
+  ShareSignTokenRoute: typeof ShareSignTokenRoute
   ShareSummariesTokenRoute: typeof ShareSummariesTokenRoute
   ShareWalkthroughsTokenRoute: typeof ShareWalkthroughsTokenRoute
   ShareWorkflowsTokenRoute: typeof ShareWorkflowsTokenRoute
@@ -1329,6 +1342,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShareShowcasesTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/share/sign/$token': {
+      id: '/share/sign/$token'
+      path: '/share/sign/$token'
+      fullPath: '/share/sign/$token'
+      preLoaderRoute: typeof ShareSignTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/share/summaries/$token': {
       id: '/share/summaries/$token'
       path: '/share/summaries/$token'
@@ -1523,6 +1543,7 @@ const rootRouteChildren: RootRouteChildren = {
   ShareProjectsTokenRoute: ShareProjectsTokenRoute,
   ShareReportsTokenRoute: ShareReportsTokenRoute,
   ShareShowcasesTokenRoute: ShareShowcasesTokenRoute,
+  ShareSignTokenRoute: ShareSignTokenRoute,
   ShareSummariesTokenRoute: ShareSummariesTokenRoute,
   ShareWalkthroughsTokenRoute: ShareWalkthroughsTokenRoute,
   ShareWorkflowsTokenRoute: ShareWorkflowsTokenRoute,

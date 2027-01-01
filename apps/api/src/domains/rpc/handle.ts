@@ -134,7 +134,7 @@ export async function handleRpc(request: Request): Promise<Response> {
   }
 
   try {
-    const result = await entry.handle(ctx, body.data ?? {});
+    const result = await entry.handle(ctx, body.data ?? {}, request);
     if (idemRecordId) {
       await completeIdempotency(idemRecordId, 200, result);
     }
