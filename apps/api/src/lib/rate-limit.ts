@@ -98,12 +98,17 @@ export function rateLimit(options: {
 /** Best-effort client key: user id, else IP-ish header, else "anon". */
 export function clientRateKey(request: Request, userId?: string | null): string {
   if (userId) return `user:${userId}`;
-  const forwarded =
+  const ip = clientIp(request);
+  return ip ? `ip:${ip}` : "anon";
+}
+
+/** The address a request says it came from. A header can be forged, so never a proof. */
+export function clientIp(request: Request): string | null {
+  return (
     request.headers.get("cf-connecting-ip") ??
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    request.headers.get("x-real-ip");
-  if (forwarded) return `ip:${forwarded}`;
-  return "anon";
+    request.headers.get("x-real-ip")
+  );
 }
 
 export function rateLimitHeaders(result: RateLimitResult, limit: number): HeadersInit {

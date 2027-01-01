@@ -6,6 +6,7 @@ import {
   PROJECT_VOLUME_IDS,
   TEAM_SIZE_IDS,
 } from "@everlumen/shared";
+import { clientIp } from "../../lib/rate-limit";
 import { AuthError, type ServiceContext } from "../../lib/user-context";
 import { geocodeAddressInputSchema, geocodeAddressService } from "../maps/geocode";
 import { synthesizeBreezeSpeechService, synthesizeSpeechInputSchema } from "../tts/synthesize";
@@ -14,6 +15,24 @@ import {
   editTemplateWithAiService,
   getTemplateAiStatusService,
 } from "../ai/template-edit";
+import {
+  cancelSigningService,
+  declineSigningInputSchema,
+  declineSigningService,
+  getPageSigningInputSchema,
+  getPageSigningService,
+  getSignedPdfService,
+  getSigningInputSchema,
+  getSigningPdfService,
+  getSigningService,
+  remindSignerInputSchema,
+  remindSignerService,
+  sendForSignatureInputSchema,
+  sendForSignatureService,
+  signDocumentInputSchema,
+  signDocumentService,
+  signingIdInputSchema,
+} from "../projects/signing";
 import { draftTasksFromNoteInputSchema, draftTasksFromNoteService } from "../ai/draft-tasks";
 import { editChecklistWithAiInputSchema, editChecklistWithAiService } from "../ai/checklist-edit";
 import { transcribeVoiceNoteInputSchema, transcribeVoiceNoteService } from "../ai/voice-note";
@@ -430,7 +449,7 @@ export type RpcEntry = {
   public?: boolean;
   /** Expensive / side-effecting ops - clients SHOULD send Idempotency-Key. */
   idempotent?: boolean;
-  handle: (ctx: ServiceContext | null, data: unknown) => Promise<unknown>;
+  handle: (ctx: ServiceContext | null, data: unknown, request?: Request) => Promise<unknown>;
 };
 
 function authed(
@@ -457,7 +476,54 @@ function pub(
   };
 }
 
+/** A public op that records where the request came from, as a signature does. */
+function pubFrom(
+  parse: (data: unknown) => unknown,
+  service: (data: never, from: { ip: string | null; userAgent: string | null }) => Promise<unknown>,
+): RpcEntry {
+  return {
+    public: true,
+    handle: async (_ctx, data, request) =>
+      service(parse(data) as never, {
+        ip: request ? clientIp(request) : null,
+        userAgent: request?.headers.get("user-agent")?.slice(0, 400) ?? null,
+      }),
+  };
+}
+
 export const rpcRegistry: Record<string, RpcEntry> = {
+  // Send for signature; see domains/projects/signing.ts.
+  getPageSigning: authed(
+    (d) => getPageSigningInputSchema.parse(d),
+    getPageSigningService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  sendForSignature: authed(
+    (d) => sendForSignatureInputSchema.parse(d),
+    sendForSignatureService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+    { idempotent: true },
+  ),
+  remindSigner: authed(
+    (d) => remindSignerInputSchema.parse(d),
+    remindSignerService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  cancelSigning: authed(
+    (d) => signingIdInputSchema.parse(d),
+    cancelSigningService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  getSignedPdf: authed(
+    (d) => signingIdInputSchema.parse(d),
+    getSignedPdfService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  getSigning: pubFrom((d) => getSigningInputSchema.parse(d), getSigningService as never),
+  signDocument: pubFrom((d) => signDocumentInputSchema.parse(d), signDocumentService as never),
+  declineSigning: pubFrom(
+    (d) => declineSigningInputSchema.parse(d),
+    declineSigningService as never,
+  ),
+  getSigningPdf: pub(
+    (d) => getSigningInputSchema.parse(d),
+    getSigningPdfService as (data: never) => Promise<unknown>,
+  ),
   geocodeAddress: authed(
     (d) => geocodeAddressInputSchema.parse(d),
     geocodeAddressService as (ctx: ServiceContext, data: never) => Promise<unknown>,
