@@ -15,6 +15,7 @@ import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { UpgradeBanner } from "@/components/UpgradeBanner";
 import { UpgradeGateDialog } from "@/components/UpgradeGateDialog";
 import { PageLoader } from "@/components/PageLoader";
+import { ConfirmEmailStep } from "@/components/ConfirmEmailStep";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_app")({
@@ -81,6 +82,9 @@ function AppLayout() {
   if (loading || !user) {
     return <PageLoader fullScreen />;
   }
+
+  // Signed up by phone and not finished: everything past here needs an email.
+  if (!user.email) return <ConfirmEmailStep />;
 
   if (subErrored) {
     return (

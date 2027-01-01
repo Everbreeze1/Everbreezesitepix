@@ -4,6 +4,7 @@ import { AppMenuProvider, withMenu } from "@/components/AppMenu";
 import { HeaderBackButton, useFirstScreenHardwareBack } from "@/components/HeaderBack";
 import { parentHref } from "@/lib/back-fallback";
 import { goBack } from "@/lib/navigation";
+import { ConfirmEmailStep } from "@/components/ConfirmEmailStep";
 import { useAuth } from "@/lib/auth";
 import { TourProvider } from "@/lib/tour-context";
 import { usePush, usePushTaps } from "@/push/use-push";
@@ -78,6 +79,9 @@ export default function AppLayout() {
   }
 
   if (!user) return <Redirect href="/login" />;
+
+  // Signed up by phone and not finished: everything past here needs an email.
+  if (!user.email) return <ConfirmEmailStep />;
 
   return (
     <AppMenuProvider>
