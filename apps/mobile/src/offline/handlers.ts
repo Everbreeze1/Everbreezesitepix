@@ -92,6 +92,8 @@ export type PhotoUploadPayload = {
    * original can show the drawing too.
    */
   annotatedFrom?: string | null;
+  /** That copy hides part of it with a filled shape. */
+  coversOriginal?: boolean;
   width?: number | null;
   height?: number | null;
   exif?: Record<string, unknown> | null;
@@ -454,8 +456,13 @@ const handlers: Record<OutboxKind, Handler> = {
     }
 
     if (payload.annotatedFrom) {
-      // The copy is already in the project; losing the link must not re-send it.
-      await linkAnnotatedPhoto(uploaded.id, payload.annotatedFrom).catch(() => {});
+      const covers = !!payload.coversOriginal;
+      await linkAnnotatedPhoto(uploaded.id, payload.annotatedFrom, covers).catch((e: unknown) => {
+        // The copy is already in the project, so a lost link is not worth a
+        // re-send. Unless it hides something: until it is linked, customers
+        // still see the original. Sending again finds the same row.
+        if (covers) throw e;
+      });
       void queryClient.invalidateQueries({ queryKey: ["task-photos"] });
     }
   },

@@ -1,4 +1,5 @@
 export { relativeTime } from "./relative-time";
+export { uncoveredPhotoIds, type PhotoCopy } from "./photo-versions";
 export { emailHandle, personName } from "./person-name";
 export {
   parseCalendarDate,

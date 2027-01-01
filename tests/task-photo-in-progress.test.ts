@@ -90,7 +90,7 @@ describe("a marked-up copy finds its way back to the task", () => {
   it("records the photo it was drawn on once it has uploaded", () => {
     expect(read("apps/mobile/app/(app)/photo/[id]/annotate.tsx")).toContain("annotatedFrom: id");
     expect(read("apps/mobile/src/offline/handlers.ts")).toContain(
-      "linkAnnotatedPhoto(uploaded.id, payload.annotatedFrom)",
+      "linkAnnotatedPhoto(uploaded.id, payload.annotatedFrom, covers)",
     );
   });
 
