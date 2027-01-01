@@ -387,7 +387,7 @@ export function TeamsLibraryContent() {
       {/* Header */}
       <div className="mb-[22px] flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="text-2xl font-bold tracking-[-0.01em] text-foreground">Teams</div>
+          <div className="text-2xl font-bold tracking-[-0.01em] text-foreground">Team</div>
           <div className="mt-1 text-[13.5px] text-muted-foreground">{subtitleByTab[tab]}</div>
         </div>
         {canOpenAction && (

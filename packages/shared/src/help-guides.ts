@@ -481,7 +481,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         title: "Invite a teammate",
         summary: "Add a crew member to your workspace.",
         steps: [
-          "Open Teams in the sidebar and click Invite teammate.",
+          "Open Team in the sidebar and click Invite teammate.",
           "Enter their email and send. There is no role to choose here: everyone joins at the base level.",
           "Once they appear on the roster, open the menu on their row to change their role.",
         ],
@@ -510,7 +510,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         title: "Scope somebody to named jobs",
         summary: "The Restricted role, and how to pick their jobs.",
         steps: [
-          "On the Teams page, open the menu on that person's row and set their role to Restricted.",
+          "On the Team page, open the menu on that person's row and set their role to Restricted.",
           "Open the menu again and choose “Choose their jobs”.",
           "Tick the jobs they may open. Those are the only ones they can see. With nothing ticked they keep their seat and see no jobs at all.",
         ],
@@ -523,7 +523,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         title: "Give a subcontractor access",
         summary: "An outside crew, on named jobs, without a seat.",
         steps: [
-          "Open Teams in the sidebar and scroll to the Subcontractors panel.",
+          "Open Team in the sidebar and scroll to the Subcontractors panel.",
           "Click Invite subcontractor and enter their email, plus their company name if you want it shown next to their uploads.",
           "Tick the jobs they can reach, then send. They get their own login.",
           "On those jobs they can view and add photos, and nothing else. They cannot see billing, your team, or any other project.",
@@ -551,7 +551,8 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
           "The band above the tabs is the publish switch. It tells you whether the site is live, and gives you its address.",
         ],
         tips: [
-          "Portfolio is a Team plan feature. On other plans the row stays in the sidebar with a padlock, so you can still see what it does.",
+          "Only the Owner, Admins and Managers see the Portfolio. Everybody else on the team does not get the row or the page.",
+          "Portfolio is a Team plan feature. On other plans the Owner still sees the row in the sidebar, with a padlock.",
         ],
       },
       {

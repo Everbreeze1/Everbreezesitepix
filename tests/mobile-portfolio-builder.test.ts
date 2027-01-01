@@ -271,8 +271,8 @@ describe("the builder screen", () => {
   const route = read("apps/mobile/app/(app)/showcase/[id].tsx");
   const list = read("apps/mobile/app/(app)/portfolio.tsx");
 
-  it("keeps the Portfolio's owner-only gate", () => {
-    expect(route).toContain("useAccountOwner()");
+  it("keeps the Portfolio's own gate", () => {
+    expect(route).toContain("usePortfolioAccess()");
     expect(route).toContain('<Redirect href="/" />');
   });
 

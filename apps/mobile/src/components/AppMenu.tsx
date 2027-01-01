@@ -7,7 +7,7 @@ import { canSeeGatedItem } from "@/lib/access";
 import { webAppLink } from "@/lib/api";
 import { APP_MENU, isMenuItemActive, type AppMenuIcon, type AppMenuItem } from "@/lib/app-menu";
 import { fieldMenu } from "@/lib/field-app";
-import { useAccountOwner, usePlatformAdmin, useWorkspaceAccess } from "@/lib/use-access";
+import { usePlatformAdmin, usePortfolioAccess, useWorkspaceAccess } from "@/lib/use-access";
 import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { tasksTabLabel } from "@/api/dashboard-view";
 import { useMyTaskCount } from "@/lib/use-my-tasks";
@@ -137,9 +137,9 @@ function AppMenuPanel({
   const { width } = useWindowDimensions();
   const pathname = usePathname();
 
-  // The same server answers the web sidebar reads: staff for Admin, owner for Portfolio.
+  // The same server answers the web sidebar reads: staff for Admin, role and plan for Portfolio.
   const { isAdmin } = usePlatformAdmin(visible);
-  const { isOwner } = useAccountOwner(visible);
+  const { canOpen: canOpenPortfolio } = usePortfolioAccess(visible);
   const { canManageTemplates } = useWorkspaceAccess(visible);
   // Said here too: a tablet, or a phone on its side, has no bottom bar to show it.
   const tasks = useMyTaskCount();
@@ -172,7 +172,7 @@ function AppMenuPanel({
         (item) =>
           canSeeGatedItem(item, {
             isPlatformAdmin: isAdmin,
-            isAccountOwner: isOwner,
+            canOpenPortfolio,
             canManageTemplates,
           }) &&
           (!item.web || canOpenWeb),

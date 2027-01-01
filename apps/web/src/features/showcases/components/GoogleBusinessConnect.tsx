@@ -22,6 +22,7 @@ import {
   type GoogleBusinessProfile,
   type PortfolioDetail,
 } from "@/lib/portfolio.functions";
+import { usePortfolioAccess } from "@/features/showcases/use-portfolio-access";
 import type { Draft } from "@/features/showcases/site-draft";
 
 /**
@@ -56,6 +57,7 @@ export function GoogleBusinessConnect({
   /** Editor rail layout: tighter, no explanatory paragraph. */
   compact?: boolean;
 }) {
+  const { canConnectGoogle } = usePortfolioAccess();
   const connected = !!portfolio.google_place_id;
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<null | "lookup" | "connect" | "refresh" | "disconnect">(null);
@@ -165,6 +167,8 @@ export function GoogleBusinessConnect({
   };
 
   /* ---- Connected ---- */
+  if (!canConnectGoogle) return null;
+
   if (connected) {
     return (
       <div className="rounded-xl border border-border bg-muted/30 p-4">

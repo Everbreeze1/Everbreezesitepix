@@ -72,7 +72,7 @@ describe("the menu's destinations", () => {
       "Photo Library",
       "Maps",
       "Templates",
-      "Teams",
+      "Team",
       "Portfolio",
       "Knowledge Base",
       "Feedback",

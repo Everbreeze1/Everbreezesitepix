@@ -73,10 +73,10 @@ export type AppMenuItem = {
   /** Staff only, gated on the same server check as the Account row. */
   adminOnly?: boolean;
   /**
-   * The account owner only (team role `owner`). The Portfolio is the company's
-   * public face, so invited members of any role do not get the row.
+   * Owner, admin and manager, on a plan that includes it. The Portfolio is the
+   * company's public face, so crew do not get the row.
    */
-  ownerOnly?: boolean;
+  portfolioOnly?: boolean;
   /**
    * Whoever may change the shared templates (owner, admin, manager). Crew use
    * a template from inside a job, where the pickers are, and have nothing to
@@ -113,12 +113,12 @@ export const APP_MENU: AppMenuGroup[] = [
         templatesOnly: true,
         also: ["/checklists", "/document-templates", "/report-templates"],
       },
-      { label: "Teams", href: "/team", icon: "team" },
+      { label: "Team", href: "/team", icon: "team" },
     ],
   },
   {
     title: "Client-facing",
-    items: [{ label: "Portfolio", href: "/portfolio", icon: "portfolio", ownerOnly: true }],
+    items: [{ label: "Portfolio", href: "/portfolio", icon: "portfolio", portfolioOnly: true }],
   },
   {
     title: "All tools",

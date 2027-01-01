@@ -1,4 +1,4 @@
-import { can } from "@everlumen/shared/team-permissions";
+import { can, readPortfolioAccess } from "@everlumen/shared/team-permissions";
 
 /**
  * Who may see what, as rules.
@@ -13,10 +13,11 @@ import { can } from "@everlumen/shared/team-permissions";
  * data, while hiding it from staff costs them one trip to the web.
  *
  * **Account owner** is `myRole === "owner"` on the caller's team, from
- * `getMyTeam`, the same field the web sidebar branches on. The Portfolio is the
- * company's public face and the owner decides it; invited members (admins,
- * managers and below) do not get the menu row or the screen. Not knowing yet is
- * also a no, so the row appears once the answer arrives rather than flashing
+ * `getMyTeam`, the same field the web sidebar branches on.
+ *
+ * **The Portfolio** is the company's public face: owner, admin and manager (Aj,
+ * 2027-01-01), on a plan that includes it. See `canOpenPortfolio`. Not knowing
+ * yet is a no, so the row appears once the answer arrives rather than flashing
  * for somebody who then loses it.
  *
  * **Workspace settings** follow the role matrix in `team-permissions.ts`, the
@@ -41,6 +42,14 @@ export function readAdminAccess(result: unknown): AdminAccess {
 /** Owner of the account: the team's `owner` role, and nothing less. */
 export function isAccountOwner(team: { myRole?: string | null } | null | undefined): boolean {
   return team?.myRole === "owner";
+}
+
+/**
+ * Whether the Portfolio is offered to this person at all. `locked` is a no here:
+ * the app has nowhere to send an owner whose plan lacks it, and the website does.
+ */
+export function canOpenPortfolio(team: Parameters<typeof readPortfolioAccess>[0]): boolean {
+  return readPortfolioAccess(team) === "open";
 }
 
 export type WorkspaceAccess = {
@@ -74,17 +83,17 @@ export function workspaceAccess(
 
 export type AccessFacts = {
   isPlatformAdmin: boolean;
-  isAccountOwner: boolean;
+  canOpenPortfolio: boolean;
   canManageTemplates: boolean;
 };
 
 /** Whether a menu row with these flags is drawn for this person. */
 export function canSeeGatedItem(
-  item: { adminOnly?: boolean; ownerOnly?: boolean; templatesOnly?: boolean },
+  item: { adminOnly?: boolean; portfolioOnly?: boolean; templatesOnly?: boolean },
   facts: AccessFacts,
 ): boolean {
   if (item.adminOnly && !facts.isPlatformAdmin) return false;
-  if (item.ownerOnly && !facts.isAccountOwner) return false;
+  if (item.portfolioOnly && !facts.canOpenPortfolio) return false;
   if (item.templatesOnly && !facts.canManageTemplates) return false;
   return true;
 }

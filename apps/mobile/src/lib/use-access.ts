@@ -3,7 +3,7 @@ import type { TaskViewer } from "@everlumen/shared/team-permissions";
 import { getAdminAccess } from "@/api/admin";
 import { getMyTeam } from "@/api/team";
 import { canAuthorRecords, isManagerRole } from "@/api/record-edit-rules";
-import { isAccountOwner, workspaceAccess } from "./access";
+import { canOpenPortfolio, isAccountOwner, workspaceAccess } from "./access";
 import { useAuth } from "./auth";
 
 /**
@@ -47,6 +47,18 @@ export function useAccountOwner(enabled = true) {
     isKnown: query.data !== undefined,
     isLoading: query.isLoading,
   };
+}
+
+/** Whether the signed-in person may open the Portfolio. Shares the `my-team` cache. */
+export function usePortfolioAccess(enabled = true) {
+  const { user } = useAuth();
+  const query = useQuery({
+    queryKey: ["my-team"],
+    queryFn: getMyTeam,
+    enabled: enabled && Boolean(user?.id),
+    staleTime: 30_000,
+  });
+  return { canOpen: canOpenPortfolio(query.data), isLoading: query.isLoading };
 }
 
 /**

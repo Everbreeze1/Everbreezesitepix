@@ -40,7 +40,7 @@ import { FormattingDock } from "@/components/FormattingDock";
 import { SiteEditor } from "@/components/portfolio/SiteEditor";
 import { SwitchRow } from "@/components/portfolio/SwitchRow";
 import { webAppLink } from "@/lib/api";
-import { useAccountOwner } from "@/lib/use-access";
+import { usePortfolioAccess } from "@/lib/use-access";
 import { radius, spacing, useLayout, useRightRail, useTheme } from "@/theme";
 import {
   ChevronDown,
@@ -101,12 +101,12 @@ import {
  */
 export default function PortfolioScreen() {
   /*
-   * The account owner's screen, and nobody else's. The Portfolio is the
-   * company's public face: the owner decides what is on it. The menu row and
+   * For the owner, admins and managers. The Portfolio is the company's public
+   * face, so crew do not open it. The menu row and
    * the Account row are hidden for everybody else too; this is the same rule
    * for somebody who arrives by a link or a stale route.
    */
-  const { isOwner, isLoading } = useAccountOwner();
+  const { canOpen, isLoading } = usePortfolioAccess();
   if (isLoading) {
     return (
       <>
@@ -115,8 +115,8 @@ export default function PortfolioScreen() {
       </>
     );
   }
-  if (!isOwner) return <Redirect href="/" />;
-  return <OwnerPortfolio />;
+  if (!canOpen) return <Redirect href="/" />;
+  return <Portfolio />;
 }
 
 type PortfolioTab = "site" | "projects" | "embeds";
@@ -132,7 +132,7 @@ const TABS = [
   { id: "embeds" as const, label: "Embeds", icon: Code },
 ];
 
-function OwnerPortfolio() {
+function Portfolio() {
   const theme = useTheme();
   // Tablets and landscape: primary actions sit on the right, and the page is
   // centred and capped rather than stretched edge to edge.
@@ -180,7 +180,7 @@ function OwnerPortfolio() {
   const portfolioQuery = useQuery({ queryKey: ["portfolio"], queryFn: listPortfolio });
   const projectsQuery = useQuery({ queryKey: ["projects"], queryFn: listProjects });
 
-  // Only owners reach this screen, and an owner can always edit. `canEdit` is
+  // Whoever reaches this screen can edit. `canEdit` is
   // still read so an older API that says otherwise is believed.
   const canManage = siteQuery.data?.canEdit ?? true;
   const site = siteQuery.data?.portfolio ?? null;

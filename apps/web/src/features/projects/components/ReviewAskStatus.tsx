@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Star } from "lucide-react";
 import { useSubscription } from "@/hooks/use-subscription";
+import { usePortfolioAccess } from "@/features/showcases/use-portfolio-access";
 import { listReviewLinks } from "@/lib/review-links.functions";
 
 /**
@@ -24,6 +25,7 @@ import { listReviewLinks } from "@/lib/review-links.functions";
  */
 export function ReviewAskStatus() {
   const { isTeam, loading: planLoading } = useSubscription();
+  const { access, canConnectGoogle } = usePortfolioAccess();
   const [count, setCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -45,6 +47,8 @@ export function ReviewAskStatus() {
   if (planLoading || !isTeam || count === null) return null;
 
   if (count === 0) {
+    // Only for somebody the link would open for.
+    if (access !== "open" || !canConnectGoogle) return null;
     return (
       <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-2.5 text-xs">
         <Star className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

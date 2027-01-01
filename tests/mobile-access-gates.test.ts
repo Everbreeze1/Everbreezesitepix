@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   adminCan,
+  canOpenPortfolio,
   canSeeGatedItem,
   isAccountOwner,
   readAdminAccess,
@@ -18,7 +19,9 @@ import { APP_MENU } from "../apps/mobile/src/lib/app-menu";
  *
  * Admin is platform staff (`platform_admins`, asked through
  * `checkIsPlatformAdmin`, the op the web's AdminLayout and sidebar ask).
- * Portfolio is the team's `owner` role, the field the web sidebar branches on.
+ *
+ * Aj, 2027-01-01, widened the Portfolio to managers the owner gives the role
+ * to, on a plan that includes it. Crew never see it.
  */
 
 const APP = "apps/mobile/app/(app)";
@@ -50,9 +53,18 @@ describe("isAccountOwner", () => {
   });
 });
 
+describe("canOpenPortfolio", () => {
+  it("believes the server, and does not offer a locked Portfolio", () => {
+    expect(canOpenPortfolio({ myRole: "manager", portfolioAccess: "open" })).toBe(true);
+    expect(canOpenPortfolio({ myRole: "owner", portfolioAccess: "locked" })).toBe(false);
+    expect(canOpenPortfolio({ myRole: "standard", portfolioAccess: "none" })).toBe(false);
+    expect(canOpenPortfolio(undefined)).toBe(false);
+  });
+});
+
 describe("the menu", () => {
-  it("marks Portfolio owner-only and Admin staff-only", () => {
-    expect(items.find((item) => item.href === "/portfolio")?.ownerOnly).toBe(true);
+  it("marks Portfolio gated and Admin staff-only", () => {
+    expect(items.find((item) => item.href === "/portfolio")?.portfolioOnly).toBe(true);
     expect(items.find((item) => item.href === "/admin")?.adminOnly).toBe(true);
   });
 
@@ -61,32 +73,32 @@ describe("the menu", () => {
     expect(
       canSeeGatedItem(admin, {
         isPlatformAdmin: false,
-        isAccountOwner: true,
+        canOpenPortfolio: true,
         canManageTemplates: true,
       }),
     ).toBe(false);
     expect(
       canSeeGatedItem(admin, {
         isPlatformAdmin: true,
-        isAccountOwner: false,
+        canOpenPortfolio: false,
         canManageTemplates: true,
       }),
     ).toBe(true);
   });
 
-  it("hides Portfolio from invited members", () => {
+  it("hides Portfolio from whoever may not open it", () => {
     const portfolio = items.find((item) => item.href === "/portfolio")!;
     expect(
       canSeeGatedItem(portfolio, {
         isPlatformAdmin: true,
-        isAccountOwner: false,
+        canOpenPortfolio: false,
         canManageTemplates: true,
       }),
     ).toBe(false);
     expect(
       canSeeGatedItem(portfolio, {
         isPlatformAdmin: false,
-        isAccountOwner: true,
+        canOpenPortfolio: true,
         canManageTemplates: true,
       }),
     ).toBe(true);
@@ -95,21 +107,23 @@ describe("the menu", () => {
   it("filters with both gates", () => {
     const menu = read("apps/mobile/src/components/AppMenu.tsx");
     expect(menu.replace(/\s+/g, " ")).toContain(
-      "canSeeGatedItem(item, { isPlatformAdmin: isAdmin, isAccountOwner: isOwner, canManageTemplates, })",
+      "canSeeGatedItem(item, { isPlatformAdmin: isAdmin, canOpenPortfolio, canManageTemplates, })",
     );
   });
 });
 
 describe("the screens enforce the same gates", () => {
-  it("redirects a non-owner away from the Portfolio", () => {
-    const screen = read(`${APP}/portfolio.tsx`);
-    expect(screen).toContain("useAccountOwner()");
-    expect(screen).toContain('if (!isOwner) return <Redirect href="/" />;');
+  it("redirects crew away from the Portfolio and its builder", () => {
+    for (const file of ["portfolio", "showcase/[id]"]) {
+      const screen = read(`${APP}/${file}.tsx`);
+      expect(screen, file).toContain("usePortfolioAccess()");
+      expect(screen, file).toContain('if (!canOpen) return <Redirect href="/" />;');
+    }
   });
 
-  it("shows the Portfolio row on Account only to the owner", () => {
+  it("shows the Portfolio row on Account only to whoever may open it", () => {
     const account = read(`${APP}/(tabs)/account.tsx`).replace(/\s+/g, " ");
-    expect(account).toContain("{isOwner ? (");
+    expect(account).toContain("{canOpenPortfolio ? (");
     expect(account).toContain("{isAdmin ? (");
   });
 
