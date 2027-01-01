@@ -166,10 +166,10 @@ describe("the screen", () => {
     expect(sheet()).toContain("disabled={create.isPending || Boolean(blocker)}");
   });
 
-  it("is reachable from the documents header", () => {
+  it("is reachable from the documents screen", () => {
     const docs = read("apps/mobile/app/(app)/project/[id]/documents.tsx").replace(/\s+/g, " ");
-    // In the page's kebab sheet, and offered by the empty state beside New page.
-    expect(docs).toContain('label: "Start from a template"');
+    // On the action rail, and offered by the empty state beside New document.
+    expect(docs).toContain('label: "Use a template"');
     expect(docs).toContain("<TemplatePickerSheet");
   });
 

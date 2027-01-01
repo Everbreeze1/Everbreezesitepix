@@ -8,7 +8,7 @@ import { useSubscription } from "@/hooks/use-subscription";
  *
  * Settings > Templates has enforced this since it existed (`gated = !isPro`),
  * but the pickers that *consume* templates did not: "Apply template" on the
- * Reports tab and "More Templates" in the Create document menu both read
+ * Reports tab and "Use a template" in the Create document menu both read
  * `document_templates` for anyone. So the plan boundary held wherever a user
  * would author a template and leaked wherever they would use one.
  *
