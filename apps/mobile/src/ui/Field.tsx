@@ -47,7 +47,14 @@ export type FieldProps = {
   rows?: number;
   keyboardType?: KeyboardTypeOptions;
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
-  autoComplete?: "off" | "email" | "name" | "tel" | "street-address" | "current-password";
+  autoComplete?:
+    | "off"
+    | "email"
+    | "name"
+    | "tel"
+    | "street-address"
+    | "current-password"
+    | "one-time-code";
   secureTextEntry?: boolean;
   editable?: boolean;
   onSubmitEditing?: () => void;

@@ -12,9 +12,12 @@ import {
 } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { safeAfterLogin } from "@/api/invite-view";
+import { confirmSignInCode, sendSignInCode } from "@everlumen/shared";
+import { PhoneCodeForm } from "@/components/PhoneCodeForm";
 import { SocialSignIn } from "@/components/SocialSignIn";
 import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/lib/auth";
+import { supabase } from "@/lib/supabase";
 import { type SocialProvider } from "@/lib/auth-providers";
 import { HIT_TARGET, radius, spacing, typography, useTheme } from "@/theme";
 
@@ -31,6 +34,7 @@ export default function LoginScreen() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [usingPhone, setUsingPhone] = useState(false);
   const [busy, setBusy] = useState<null | "email" | SocialProvider | "reset">(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -120,73 +124,97 @@ export default function LoginScreen() {
           Sign in with your Everlumen account
         </Text>
 
-        <View style={{ marginTop: spacing.xxl, gap: spacing.md }}>
-          <TextInput
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            placeholder="Email"
-            placeholderTextColor={theme.colors.mutedForeground}
-            style={inputStyle}
-            value={email}
-            onChangeText={setEmail}
-          />
-          <TextInput
-            placeholder="Password"
-            placeholderTextColor={theme.colors.mutedForeground}
-            secureTextEntry
-            autoComplete="current-password"
-            style={inputStyle}
-            value={password}
-            onChangeText={setPassword}
-            onSubmitEditing={() => void onSubmit()}
-          />
+        {usingPhone ? (
+          <View style={{ marginTop: spacing.xxl }}>
+            {/* No redirect on success: the guard at the top moves on by itself. */}
+            <PhoneCodeForm
+              onSend={(phone) => sendSignInCode(supabase, phone)}
+              onConfirm={(phone, code) => confirmSignInCode(supabase, phone, code)}
+              confirmLabel="Sign in"
+              hint="Use the number you added under Account, Sign-in details."
+            />
+          </View>
+        ) : (
+          <>
+            <View style={{ marginTop: spacing.xxl, gap: spacing.md }}>
+              <TextInput
+                autoCapitalize="none"
+                autoComplete="email"
+                keyboardType="email-address"
+                placeholder="Email"
+                placeholderTextColor={theme.colors.mutedForeground}
+                style={inputStyle}
+                value={email}
+                onChangeText={setEmail}
+              />
+              <TextInput
+                placeholder="Password"
+                placeholderTextColor={theme.colors.mutedForeground}
+                secureTextEntry
+                autoComplete="current-password"
+                style={inputStyle}
+                value={password}
+                onChangeText={setPassword}
+                onSubmitEditing={() => void onSubmit()}
+              />
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void onForgot()}
-            hitSlop={8}
-            style={styles.forgot}
-          >
-            <Text style={[typography.caption, { color: theme.colors.primary, fontWeight: "600" }]}>
-              {busy === "reset" ? "Sending…" : "Forgot password?"}
-            </Text>
-          </Pressable>
-        </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void onForgot()}
+                hitSlop={8}
+                style={styles.forgot}
+              >
+                <Text
+                  style={[typography.caption, { color: theme.colors.primary, fontWeight: "600" }]}
+                >
+                  {busy === "reset" ? "Sending…" : "Forgot password?"}
+                </Text>
+              </Pressable>
+            </View>
 
-        {error ? (
-          <Text style={[typography.caption, { color: theme.colors.destructive, marginTop: 4 }]}>
-            {error}
-          </Text>
-        ) : null}
-        {notice ? (
-          <Text style={[typography.caption, { color: theme.colors.primary, marginTop: 4 }]}>
-            {notice}
-          </Text>
-        ) : null}
+            {error ? (
+              <Text style={[typography.caption, { color: theme.colors.destructive, marginTop: 4 }]}>
+                {error}
+              </Text>
+            ) : null}
+            {notice ? (
+              <Text style={[typography.caption, { color: theme.colors.primary, marginTop: 4 }]}>
+                {notice}
+              </Text>
+            ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          style={[
-            styles.primary,
-            { backgroundColor: theme.colors.primary, opacity: busy ? 0.7 : 1 },
-          ]}
-          disabled={Boolean(busy)}
-          onPress={() => void onSubmit()}
-        >
-          {busy === "email" ? (
-            <ActivityIndicator color={theme.colors.primaryForeground} />
-          ) : (
-            <Text style={[typography.bodyStrong, { color: theme.colors.primaryForeground }]}>
-              Sign in
-            </Text>
-          )}
-        </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={[
+                styles.primary,
+                { backgroundColor: theme.colors.primary, opacity: busy ? 0.7 : 1 },
+              ]}
+              disabled={Boolean(busy)}
+              onPress={() => void onSubmit()}
+            >
+              {busy === "email" ? (
+                <ActivityIndicator color={theme.colors.primaryForeground} />
+              ) : (
+                <Text style={[typography.bodyStrong, { color: theme.colors.primaryForeground }]}>
+                  Sign in
+                </Text>
+              )}
+            </Pressable>
+          </>
+        )}
 
         <SocialSignIn
           onSelect={(provider) => void onProvider(provider)}
           pending={busy === "google" || busy === "apple" ? (busy as SocialProvider) : null}
           disabled={Boolean(busy)}
+          phone={{
+            active: usingPhone,
+            onToggle: () => {
+              setError(null);
+              setNotice(null);
+              setUsingPhone((on) => !on);
+            },
+          }}
         />
 
         <View style={styles.footer}>

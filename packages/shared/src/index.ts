@@ -258,6 +258,22 @@ export {
   SIGNATURE_SLOT_SRC,
 } from "./signature";
 export {
+  PHONE_CODE_LENGTH,
+  PHONE_FORMAT_HELP,
+  PHONE_RESEND_SECONDS,
+  cleanPhoneCode,
+  confirmAddPhoneCode,
+  confirmSignInCode,
+  formatPhone,
+  normalizePhone,
+  phoneAuthErrorMessage,
+  phoneSignInReady,
+  removePhone,
+  sendAddPhoneCode,
+  sendSignInCode,
+  type PhoneAuthSettings,
+} from "./phone-sign-in";
+export {
   MAX_ANSWER_CHARS,
   MAX_SIGNATURE_CHARS,
   SIGNING_CONSENT,

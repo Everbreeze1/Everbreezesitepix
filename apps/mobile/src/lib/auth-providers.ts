@@ -20,25 +20,36 @@
  * which always works, is the only path shown.
  */
 
+import { phoneSignInReady, type PhoneAuthSettings } from "@everlumen/shared";
+
 export type SocialProvider = "google" | "apple";
+
+export type SignInMethods = {
+  social: SocialProvider[];
+  /** Signing in with a texted code is switched on for this project. */
+  phone: boolean;
+};
+
+const NONE: SignInMethods = { social: [], phone: false };
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_EVERLUMEN_SUPABASE_URL ?? "";
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_EVERLUMEN_SUPABASE_PUBLISHABLE_KEY ?? "";
 
-type Settings = { external?: Record<string, boolean> };
-
-export async function fetchEnabledProviders(): Promise<SocialProvider[]> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
+export async function fetchSignInMethods(): Promise<SignInMethods> {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return NONE;
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
       headers: { apikey: SUPABASE_KEY },
     });
     if (!res.ok) throw new Error(`settings ${res.status}`);
-    const json = (await res.json()) as Settings;
+    const json = (await res.json()) as PhoneAuthSettings;
     const external = json.external ?? {};
-    return (["google", "apple"] as SocialProvider[]).filter((p) => external[p] === true);
+    return {
+      social: (["google", "apple"] as const).filter((p) => external[p] === true),
+      phone: phoneSignInReady(json),
+    };
   } catch {
-    return [];
+    return NONE;
   }
 }
 

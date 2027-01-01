@@ -1,6 +1,15 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CheckCircle2, ArrowRight, ArrowLeft, Link2 as LinkIcon, Loader2 } from "lucide-react";
+import {
+  CheckCircle2,
+  ArrowRight,
+  ArrowLeft,
+  Link2 as LinkIcon,
+  Loader2,
+  Mail,
+  Smartphone,
+} from "lucide-react";
+import { confirmSignInCode, sendSignInCode } from "@everlumen/shared";
 import { authErrorMessage, isUnconfirmedEmail } from "@/lib/auth-errors";
 import { useAuthProviders } from "@/hooks/use-auth-providers";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -10,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/PasswordInput";
+import { PhoneCodeForm } from "@/components/PhoneCodeForm";
 import { supabase } from "@/integrations/everlumen/client";
 import { useAuth } from "@/hooks/use-auth";
 import loginImg from "@/assets/collaboration-image.png";
@@ -59,6 +69,7 @@ function LoginPage() {
   const { redirect } = Route.useSearch();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [usingPhone, setUsingPhone] = useState(false);
   const [loading, setLoading] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [resending, setResending] = useState(false);
@@ -248,68 +259,80 @@ function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-            <div>
-              <Label htmlFor="email" className="font-manrope text-sm font-bold text-foreground">
-                Work email
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                inputMode="email"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                className={inputClass}
+          {usingPhone ? (
+            <div className="mt-8">
+              <PhoneCodeForm
+                onSend={(phone) => sendSignInCode(supabase, phone)}
+                onConfirm={(phone, code) => confirmSignInCode(supabase, phone, code)}
+                onDone={() => toast.success("Welcome back!")}
+                confirmLabel="Log in to Everlumen"
+                hint="Use the number you added in Settings."
               />
             </div>
-            <div>
-              <div className="flex items-center justify-between">
-                <Label
-                  htmlFor="password"
-                  className="font-manrope text-sm font-bold text-foreground"
-                >
-                  Password
+          ) : (
+            <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+              <div>
+                <Label htmlFor="email" className="font-manrope text-sm font-bold text-foreground">
+                  Work email
                 </Label>
-                <button
-                  type="button"
-                  onClick={handleForgot}
-                  className="font-manrope text-xs font-bold text-primary hover:underline"
-                >
-                  Forgot password?
-                </button>
+                <Input
+                  id="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  className={inputClass}
+                />
               </div>
-              <PasswordInput
-                id="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 8 characters"
-                className={inputClass}
-              />
-            </div>
-            <Button
-              type="submit"
-              disabled={loading}
-              className="font-manrope h-12 w-full rounded-lg bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90"
-            >
-              {loading ? (
-                "Logging inâ€¦"
-              ) : (
-                <>
-                  Log in to Everlumen <ArrowRight className="h-4 w-4" />
-                </>
-              )}
-            </Button>
-          </form>
+              <div>
+                <div className="flex items-center justify-between">
+                  <Label
+                    htmlFor="password"
+                    className="font-manrope text-sm font-bold text-foreground"
+                  >
+                    Password
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={handleForgot}
+                    className="font-manrope text-xs font-bold text-primary hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <PasswordInput
+                  id="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  className={inputClass}
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={loading}
+                className="font-manrope h-12 w-full rounded-lg bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90"
+              >
+                {loading ? (
+                  "Logging inâ€¦"
+                ) : (
+                  <>
+                    Log in to Everlumen <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            </form>
+          )}
 
-          {needsVerification && (
+          {needsVerification && !usingPhone && (
             <div className="mt-4 rounded-md border-[0.8px] border-border bg-card/60 p-3 text-sm">
               <p className="font-manrope text-muted-foreground">
                 Your email isn't verified yet. We can send another link.
@@ -327,7 +350,7 @@ function LoginPage() {
             </div>
           )}
 
-          {social.any && (
+          {(social.any || social.phone) && (
             <>
               <div className="mt-7 flex items-center gap-3">
                 <div className="h-px flex-1 bg-border" />
@@ -336,6 +359,16 @@ function LoginPage() {
               </div>
 
               <div className="mt-7 grid gap-2.5">
+                {social.phone && (
+                  <button
+                    type="button"
+                    onClick={() => setUsingPhone((on) => !on)}
+                    className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border-[0.8px] border-[#DAE2EA] bg-[#F9FCFF] font-manrope text-sm font-bold text-[#0B1C2C] shadow-sm hover:bg-[#F0F6FC]"
+                  >
+                    {usingPhone ? <Mail className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
+                    {usingPhone ? "Continue with email" : "Continue with phone number"}
+                  </button>
+                )}
                 {social.has("google") && (
                   <button
                     type="button"
