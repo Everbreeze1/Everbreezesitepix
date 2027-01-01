@@ -66,6 +66,12 @@ export function lineState(
     : "changed";
 }
 
+/** The first line that is not as it was, which is where to look. */
+export function firstChangedLine(lines: ChecklistLine[], original: ChecklistAiItem[]): number {
+  const i = lines.findIndex((l, n) => l.origin !== n || lineState(l, original) !== "same");
+  return i < 0 ? Math.max(0, lines.length - 1) : i;
+}
+
 export function itemsGone(lines: ChecklistLine[], original: ChecklistAiItem[]): string[] {
   const left = new Set(lines.map((l) => l.origin));
   return original.filter((_, i) => !left.has(i)).map((i) => i.label);

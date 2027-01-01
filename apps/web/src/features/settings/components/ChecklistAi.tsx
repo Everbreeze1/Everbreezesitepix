@@ -1,10 +1,21 @@
+import { useEffect, useRef, type RefObject } from "react";
 import { Camera, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { editChecklistWithAi } from "@/lib/template-ai.functions";
 import {
   assembleChecklist,
   checklistSignature,
+  firstChangedLine,
   itemsGone,
   lineState,
   linesToRows,
@@ -59,10 +70,10 @@ export function useChecklistAi<T extends ChecklistAiItem>({
   apply: (name: string, items: T[]) => boolean | Promise<boolean>;
   /** Changes when a different checklist is open in the same editor. */
   resetKey?: string;
-}): TemplateAi<ChecklistProposal> {
+}): TemplateAi<ChecklistProposal, Copy<T>> {
   // A row with nothing typed in it is not an item yet.
   const filled = items.filter((i) => i.label.trim());
-  return useTemplateAiChat<ChecklistProposal, Copy<T>>({
+  const ai = useTemplateAiChat<ChecklistProposal, Copy<T>>({
     ask: async (request, history, proposal) => {
       const original = proposal?.original ?? filled;
       const current = proposal?.lines ?? startLines(original);
@@ -101,6 +112,84 @@ export function useChecklistAi<T extends ChecklistAiItem>({
     undone: "Undone. Your checklist is as it was.",
     resetKey,
   });
+  // Closing the tab gets the browser's own question while one is undecided.
+  const undecided = !!ai.proposal;
+  useEffect(() => {
+    if (!undecided) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [undecided]);
+  return ai;
+}
+
+/**
+ * Go to the first item that changed: when it is proposed, and again once it is
+ * decided. The review and the editable list are different heights, so the same
+ * scroll position would show another part and a kept change would look lost.
+ *
+ * `box` holds whichever of the two is showing; both mark their rows with
+ * `data-ai-row`.
+ */
+export function useScrollToChange(
+  proposal: ChecklistProposal | null,
+  box: RefObject<HTMLElement | null>,
+) {
+  const changedAt = useRef<number | null>(null);
+  useEffect(() => {
+    const go = (at: number) => {
+      const rows = box.current?.querySelectorAll("[data-ai-row]");
+      rows?.[Math.min(at, rows.length - 1)]?.scrollIntoView({ block: "center" });
+    };
+    if (proposal) {
+      changedAt.current = firstChangedLine(proposal.lines, proposal.original);
+      // On a narrow screen the panel is above the list, and going to the list
+      // would take Keep and Undo out of view.
+      if (window.matchMedia("(min-width: 1024px)").matches) go(changedAt.current);
+      return;
+    }
+    const at = changedAt.current;
+    changedAt.current = null;
+    if (at === null) return;
+    const frame = requestAnimationFrame(() => go(at));
+    return () => cancelAnimationFrame(frame);
+  }, [proposal, box]);
+}
+
+/**
+ * Asked on the way out after an AI change. What somebody typed themselves
+ * needs no question, but a list AI wrote may only have been tried out.
+ */
+export function AiExitDialog({
+  open,
+  onOpenChange,
+  onDiscard,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDiscard: () => void;
+  onSave: () => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Save your changes?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Discarding puts the name and items back to how they were when you opened this checklist.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <Button variant="outline" onClick={onDiscard}>
+            Discard changes
+          </Button>
+          <Button onClick={onSave}>Save changes</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 const NEW_EXAMPLES = [
@@ -145,24 +234,19 @@ export function ChecklistAiPanel({
       ai={ai}
       copy={copy}
       onClose={() => {
-        if (!aiMustWait(ai)) onClose();
+        if (aiIsBusy(ai)) return;
+        if (ai.proposal) toast.info("Keep or undo the AI change first", { id: "ai-pending" });
+        else onClose();
       }}
       className="max-h-[75vh] w-full rounded-xl border lg:w-80 xl:w-96"
     />
   );
 }
 
-/**
- * True, with a word about why, when leaving or saving now would lose an
- * answer: AI is still writing, or its change has been neither kept nor undone.
- */
-export function aiMustWait(ai: TemplateAi): boolean {
-  if (!ai.proposal && !ai.busy) return false;
-  toast.info(
-    ai.proposal ? "Keep or undo the AI change first" : "AI is still working on your checklist",
-    { id: "ai-pending" },
-  );
-  return true;
+/** True, with a word about why, while AI is still writing. */
+export function aiIsBusy(ai: TemplateAi): boolean {
+  if (ai.busy) toast.info("AI is still working on your checklist", { id: "ai-pending" });
+  return ai.busy;
 }
 
 export function ChecklistAiButton({
@@ -200,6 +284,7 @@ export function ChecklistAiReview({ proposal }: { proposal: ChecklistProposal })
           return (
             <li
               key={i}
+              data-ai-row
               className={cn(
                 "flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-l-4 border-b-border px-4 py-2.5 last:border-b-0",
                 state === "same"

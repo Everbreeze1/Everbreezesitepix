@@ -91,9 +91,12 @@ import {
   ChecklistAiButton,
   ChecklistAiPanel,
   ChecklistAiReview,
-  aiMustWait,
+  AiExitDialog,
+  aiIsBusy,
   useChecklistAi,
+  useScrollToChange,
 } from "@/features/settings/components/ChecklistAi";
+import { checklistSignature } from "@/lib/checklist-ai";
 import {
   CONDITION_TINTS,
   SEVERITY_TINTS,
@@ -432,16 +435,31 @@ function ChecklistTemplatesBuilder({
     setPane("editor");
   };
 
-  const backToList = () => {
-    if (aiMustWait(ai)) return;
+  const closeToList = () => {
     void save.flush();
     setPane("list");
+  };
+
+  /** After an AI change, leaving asks whether to save it. */
+  const backToList = () => {
+    if (aiIsBusy(ai)) return;
+    const was = opened.current;
+    const changed =
+      !!selected &&
+      !!was &&
+      checklistSignature(selected.name, selectedItems) !== checklistSignature(was.name, was.items);
+    if (ai.proposal || (ai.keptAny && changed)) setAskOnExit(true);
+    else closeToList();
   };
 
   /* The mockup's explicit Save, over an autosave base: flush whatever is
    * debounced and report through the same status line as every other save. */
   const saveChecklist = async () => {
-    if (aiMustWait(ai)) return;
+    if (aiIsBusy(ai)) return;
+    if (ai.proposal) {
+      setAskOnExit(true);
+      return;
+    }
     await save.flush();
     toast.success("Checklist saved");
   };
@@ -852,8 +870,35 @@ function ChecklistTemplatesBuilder({
     trade: selected?.category ?? ownTrade,
     blank: (item) => ({ id: "", template_id: "", position: 0, description: null, ...item }),
     apply: replaceItems,
-    resetKey: selectedId ?? undefined,
+    resetKey: pane === "editor" ? (selectedId ?? undefined) : undefined,
   });
+  const listRef = useRef<HTMLDivElement>(null);
+  useScrollToChange(ai.proposal, listRef);
+
+  /** The name and items the open checklist had when it opened, to go back to. */
+  const opened = useRef<{ id: string; name: string; items: TemplateItem[] } | null>(null);
+  useEffect(() => {
+    if (pane !== "editor") opened.current = null;
+    // Not before its items are here: a list that looks empty while it loads is
+    // not one to go back to.
+    else if (!loading && selected && opened.current?.id !== selected.id) {
+      opened.current = { id: selected.id, name: selected.name, items: selectedItems };
+    }
+  }, [pane, loading, selected, selectedItems]);
+
+  const [askOnExit, setAskOnExit] = useState(false);
+  const saveAiAndClose = async () => {
+    setAskOnExit(false);
+    if (ai.proposal && !(await ai.keep())) return;
+    toast.success("Checklist saved");
+    closeToList();
+  };
+  const discardAndClose = async () => {
+    setAskOnExit(false);
+    const was = opened.current;
+    if (was && !(await replaceItems(was.name, was.items))) return;
+    closeToList();
+  };
   const aiEmpty = !selectedItems.some((i) => i.label.trim());
   /** The request is about the list as it was sent, so hold it still. */
   const aiLocked = ai.busy || !!ai.proposal;
@@ -1104,7 +1149,7 @@ function ChecklistTemplatesBuilder({
             </div>
           )}
 
-          <div className="mt-8 flex flex-col gap-5 lg:flex-row lg:items-start">
+          <div ref={listRef} className="mt-8 flex flex-col gap-5 lg:flex-row lg:items-start">
             {aiOpen && ai.status?.available && (
               <div className="w-full shrink-0 lg:sticky lg:top-4 lg:order-2 lg:w-auto">
                 <ChecklistAiPanel
@@ -1341,6 +1386,13 @@ function ChecklistTemplatesBuilder({
 
       {/* ---------------------------------------------------------- dialogs */}
 
+      <AiExitDialog
+        open={askOnExit}
+        onOpenChange={setAskOnExit}
+        onDiscard={() => void discardAndClose()}
+        onSave={() => void saveAiAndClose()}
+      />
+
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -1563,6 +1615,7 @@ function ItemRow({
 
   return (
     <li
+      data-ai-row
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(

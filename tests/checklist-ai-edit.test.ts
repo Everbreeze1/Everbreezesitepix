@@ -9,6 +9,7 @@ import {
 import { rpcRegistry } from "../apps/api/src/domains/rpc/registry";
 import {
   assembleChecklist,
+  firstChangedLine,
   itemsGone,
   lineState,
   linesToRows,
@@ -138,6 +139,14 @@ describe("putting the list together", () => {
     ]);
   });
 
+  it("goes to the first item that changed, or where one was taken out", () => {
+    const at = (pieces: Parameters<typeof assembleChecklist>[0]) =>
+      firstChangedLine(assembleChecklist(pieces, startLines(rows)), rows);
+    expect(at([{ keep: 0 }, { item: item("X"), from: 1 }, { keep: 2 }])).toBe(1);
+    expect(at([{ keep: 0 }, { keep: 2 }])).toBe(1);
+    expect(at([{ keep: 0 }, { keep: 1 }])).toBe(1);
+  });
+
   it("still knows the original rows after a second request", () => {
     const first = assembleChecklist([{ item: item("New one") }, { keep: 1 }], startLines(rows));
     const second = assembleChecklist([{ keep: 1 }, { item: item("Newer"), from: 0 }], first);
@@ -151,14 +160,15 @@ describe("where it is used", () => {
     expect(rpcRegistry.editChecklistWithAi?.idempotent).toBe(true);
   });
 
-  it("is in both checklist editors, and neither leaves over an undecided change", () => {
+  it("is in both checklist editors, and both ask before leaving after an AI change", () => {
     for (const path of [
       "components/ChecklistLibraryContent.tsx",
       "pages/ChecklistTemplatesPage.tsx",
     ]) {
       const src = readFileSync(join(__dirname, "../apps/web/src/features/settings", path), "utf8");
       expect(src).toContain("<ChecklistAiReview");
-      expect(src.match(/aiMustWait\(ai\)/g)?.length).toBeGreaterThanOrEqual(2);
+      expect(src).toContain("<AiExitDialog");
+      expect(src).toMatch(/if \(ai\.proposal \|\| \(ai\.keptAny &&/);
     }
   });
 });

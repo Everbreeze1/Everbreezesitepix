@@ -23,9 +23,12 @@ import {
   ChecklistAiButton,
   ChecklistAiPanel,
   ChecklistAiReview,
-  aiMustWait,
+  AiExitDialog,
+  aiIsBusy,
   useChecklistAi,
+  useScrollToChange,
 } from "./ChecklistAi";
+import { checklistSignature } from "@/lib/checklist-ai";
 
 /*
  * The Checklist Library page, laid out exactly as the Main-html reference
@@ -220,7 +223,8 @@ function ChecklistEditor({
   onPatch: (index: number, patch: Partial<ChecklistItem>) => void;
   onRemove: (index: number) => void;
   onBack: () => void;
-  onSave: () => void;
+  /** Saves what is in the editor, or the name and items given. */
+  onSave: (kept?: { name: string; items: ChecklistItem[] }) => void;
 }) {
   const [draft, setDraft] = useState("");
   const promptFor = usePrompt();
@@ -243,8 +247,27 @@ function ChecklistEditor({
   const empty = !items.some((i) => i.label.trim());
   // The request is about the list as it was sent, so hold it still until then.
   const locked = ai.busy || !!ai.proposal;
+  const listRef = useRef<HTMLDivElement>(null);
+  useScrollToChange(ai.proposal, listRef);
+
+  const [askOnExit, setAskOnExit] = useState(false);
+  const [opened] = useState(() => checklistSignature(name, items));
   const leave = () => {
-    if (!aiMustWait(ai)) onBack();
+    if (aiIsBusy(ai)) return;
+    if (ai.proposal || (ai.keptAny && checklistSignature(name, items) !== opened)) {
+      setAskOnExit(true);
+    } else onBack();
+  };
+  const needName = () => {
+    setNameMissing(true);
+    nameRef.current?.focus();
+  };
+  const saveAiAndClose = async () => {
+    setAskOnExit(false);
+    const kept = ai.proposal ? await ai.keep() : { name, items };
+    if (!kept) return;
+    if (!kept.name.trim()) needName();
+    else onSave(kept);
   };
   const commitDraft = () => {
     const label = draft.trim();
@@ -259,10 +282,13 @@ function ChecklistEditor({
    * click says so and puts the cursor in the field.
    */
   const trySave = () => {
-    if (aiMustWait(ai)) return;
+    if (aiIsBusy(ai)) return;
+    if (ai.proposal) {
+      setAskOnExit(true);
+      return;
+    }
     if (!name.trim()) {
-      setNameMissing(true);
-      nameRef.current?.focus();
+      needName();
       return;
     }
     onSave();
@@ -270,6 +296,12 @@ function ChecklistEditor({
 
   return (
     <div className="w-full">
+      <AiExitDialog
+        open={askOnExit}
+        onOpenChange={setAskOnExit}
+        onDiscard={onBack}
+        onSave={() => void saveAiAndClose()}
+      />
       {/* Breadcrumb */}
       <div className="mb-3.5 text-[12.5px] text-faint">
         <a className="cursor-pointer text-primary hover:underline" onClick={leave}>
@@ -321,7 +353,7 @@ function ChecklistEditor({
           : `Used in ${blueprintNames.length} ${blueprintNames.length === 1 ? "project template" : "project templates"} \u00b7 ${blueprintNames.join(", ")}`}
       </div>
 
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+      <div ref={listRef} className="flex flex-col gap-5 lg:flex-row lg:items-start">
         {aiOpen && ai.status?.available && (
           <div className="w-full shrink-0 lg:sticky lg:top-4 lg:order-2 lg:w-auto">
             <ChecklistAiPanel
@@ -356,6 +388,7 @@ function ChecklistEditor({
                   return (
                     <div
                       key={item.id || `new-${index}`}
+                      data-ai-row
                       className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-1 py-[11px] last:border-b-0"
                     >
                       <span className="shrink-0 text-faint">
@@ -653,11 +686,11 @@ export function ChecklistLibraryContent({
     setLocalItems((xs) => xs.filter((_, i) => i !== index));
   };
 
-  async function save() {
-    const trimmed = name.trim();
+  async function save(kept?: { name: string; items: ChecklistItem[] }) {
+    const trimmed = (kept?.name ?? name).trim();
     if (!trimmed) return;
     // Blank rows are dropped rather than saved as nameless checklist items.
-    const items = localItems.filter((i) => i.label.trim());
+    const items = (kept?.items ?? localItems).filter((i) => i.label.trim());
     setSaving(true);
     try {
       let templateId = editing?.id ?? "";
@@ -854,7 +887,7 @@ export function ChecklistLibraryContent({
           onPatch={patchItem}
           onRemove={removeItem}
           onBack={() => setView("list")}
-          onSave={() => void save()}
+          onSave={(kept) => void save(kept)}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

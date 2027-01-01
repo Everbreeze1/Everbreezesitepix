@@ -42,7 +42,7 @@ interface Proposal {
 }
 
 /** What the panel needs to know, whatever kind of template it is changing. */
-export interface TemplateAi<P = unknown> {
+export interface TemplateAi<P = unknown, S = unknown> {
   status: TemplateAiStatus | null;
   turns: Turn[];
   busy: boolean;
@@ -52,8 +52,11 @@ export interface TemplateAi<P = unknown> {
   gone: string[];
   /** Resolves true when the request went through, so the box can be cleared. */
   send: (request: string) => Promise<boolean>;
-  keep: () => void;
+  /** Resolves to the template as it then is, or null if it was not kept. */
+  keep: () => Promise<S | null>;
   discard: () => void;
+  /** Whether any change was kept since this template opened, for the way out. */
+  keptAny: boolean;
   justKept: boolean;
   putBack: () => void;
 }
@@ -92,13 +95,14 @@ export function useTemplateAiChat<P, S>({
   undone: string;
   /** Start over when this changes: another template is open now. */
   resetKey?: string;
-}): TemplateAi<P> {
+}): TemplateAi<P, S> {
   const [status, setStatus] = useState<TemplateAiStatus | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [change, setChange] = useState<Answer<P>["change"]>(null);
   const [kept, setKept] = useState<{ before: S; after: S } | null>(null);
+  const [keptAny, setKeptAny] = useState(false);
   const keeping = useRef(false);
 
   useEffect(() => {
@@ -117,6 +121,7 @@ export function useTemplateAiChat<P, S>({
     setError(null);
     setChange(null);
     setKept(null);
+    setKeptAny(false);
   }, [resetKey]);
 
   async function send(request: string): Promise<boolean> {
@@ -144,15 +149,17 @@ export function useTemplateAiChat<P, S>({
     }
   }
 
-  async function keep() {
-    if (!change || keeping.current) return;
+  async function keep(): Promise<S | null> {
+    if (!change || keeping.current) return null;
     keeping.current = true;
     try {
       const before = read();
       const after = await apply(change.proposal);
-      if (after === null) return;
+      if (after === null) return null;
       setChange(null);
       setKept({ before, after });
+      setKeptAny(true);
+      return after;
     } finally {
       keeping.current = false;
     }
@@ -178,8 +185,9 @@ export function useTemplateAiChat<P, S>({
     proposal: change?.proposal ?? null,
     gone: change?.gone ?? [],
     send,
-    keep: () => void keep(),
+    keep,
     discard,
+    keptAny,
     // Only while nothing has been edited since, so it cannot lose later work.
     justKept: !!kept && isCurrent(kept.after),
     putBack,
@@ -372,7 +380,7 @@ export function TemplateAiPanel({
               </p>
             )}
             <div className="flex gap-2">
-              <Button size="sm" onClick={ai.keep}>
+              <Button size="sm" onClick={() => void ai.keep()}>
                 <Check className="mr-1 h-4 w-4" /> Keep
               </Button>
               <Button size="sm" variant="outline" onClick={ai.discard}>
