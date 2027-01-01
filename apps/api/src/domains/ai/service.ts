@@ -784,6 +784,52 @@ export async function chatComplete(system: string, user: string): Promise<string
   return normalizeDashes(json.choices?.[0]?.message?.content ?? "");
 }
 
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/**
+ * A chat call that must come back as one JSON object, with what it cost.
+ *
+ * Low reasoning effort: the callers are edits to a document the model is
+ * handed, and thinking is billed at the output rate.
+ */
+export async function chatCompleteJson(
+  system: string,
+  turns: ChatTurn[],
+  label: string,
+): Promise<{ text: string; inputTokens: number | null; outputTokens: number | null }> {
+  const ep = chatEndpoint(CHAT_MODEL);
+  const res = await aiFetch(
+    ep.url,
+    {
+      method: "POST",
+      headers: ep.headers,
+      body: JSON.stringify({
+        model: ep.model,
+        reasoning_effort: "low",
+        response_format: { type: "json_object" },
+        messages: [{ role: "system", content: system }, ...turns],
+      }),
+    },
+    label,
+  );
+  if (!res.ok) throw await aiProviderError(res, label);
+  const json = await res.json();
+  const usage = json.usage ?? {};
+  const input = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : null;
+  const total = typeof usage.total_tokens === "number" ? usage.total_tokens : null;
+  const completion = typeof usage.completion_tokens === "number" ? usage.completion_tokens : null;
+  return {
+    text: normalizeDashes(json.choices?.[0]?.message?.content ?? ""),
+    inputTokens: input,
+    // Thinking is in the total but not always in completion_tokens, and it is
+    // billed as output either way.
+    outputTokens: input !== null && total !== null ? total - input : completion,
+  };
+}
+
 /**
  * SITE LOG voice: the technician's own quick record of a visit. Terse bullets,
  * minimal ceremony - explicitly not a customer-facing document.

@@ -97,6 +97,7 @@ import {
 import { toast } from "sonner";
 import { getDocumentTemplate } from "@/lib/project-pages.functions";
 import { UseTemplateDialog } from "@/features/projects/components/UseTemplateDialog";
+import { TemplateAiPanel, useTemplateAi } from "@/features/settings/components/TemplateAiPanel";
 import { ReportTemplatesManager } from "@/features/settings/components/ReportTemplatesManager";
 import {
   DocumentTemplateWizard,
@@ -1606,6 +1607,15 @@ export function useDocumentTemplateEditing({
   /** What the last failed write tried to save, so a failure is not retried
       on a timer until something changes. */
   const failedSnapshot = useRef<string | null>(null);
+  /** An AI change is on screen, neither kept nor undone. */
+  const aiPending = useRef(false);
+
+  /** Leaving now would quietly drop a change that looks like it is there. */
+  function mustDecideOnAi(): boolean {
+    if (!aiPending.current) return false;
+    toast.info("Keep or undo the AI change first", { id: "ai-pending" });
+    return true;
+  }
 
   /** The New template wizard's Save: write the finished template, back to
    *  the list. The rich editor opens from a card's Edit button. */
@@ -1874,7 +1884,7 @@ export function useDocumentTemplateEditing({
    */
   async function closeEditor() {
     const open = editorRef.current;
-    if (!open) return;
+    if (!open || mustDecideOnAi()) return;
 
     // A copy made for this edit and never changed is not a template anyone
     // asked for: delete it rather than leave a twin card in the grid.
@@ -1909,7 +1919,7 @@ export function useDocumentTemplateEditing({
 
   /** The header's Save & close. */
   async function saveAndClose() {
-    if (!(await saveNow())) return;
+    if (mustDecideOnAi() || !(await saveNow())) return;
     toast.success("Template saved");
     await closeEditor();
   }
@@ -1957,6 +1967,7 @@ export function useDocumentTemplateEditing({
               onSaveNow={() => void saveNow()}
               onDone={() => void saveAndClose()}
               onClose={() => void closeEditor()}
+              aiPending={aiPending}
             />
           )}
         </DialogContent>
@@ -2134,6 +2145,14 @@ function ChipStyles() {
       .ProseMirror-selectednode.tiptap-template-field {
         outline: 2px solid #3b82f6;
         outline-offset: 1px;
+      }
+      /* What an AI change added or rewrote, until it is kept. */
+      .doc-page .doc-ai-new {
+        margin: 0.4em -10px;
+        padding: 1px 10px;
+        border-radius: 4px;
+        background: #e9f9ef;
+        box-shadow: inset 3px 0 0 #22a35a;
       }
       .doc-chip {
         display: inline-block;
@@ -2438,6 +2457,7 @@ function DocumentEditorSurface({
   onSaveNow,
   onDone,
   onClose,
+  aiPending,
 }: {
   editor: EditorState;
   /*
@@ -2452,6 +2472,8 @@ function DocumentEditorSurface({
   /** Save & close. */
   onDone: () => void;
   onClose: () => void;
+  /** Set while an AI change is waiting for Keep or Undo. */
+  aiPending: RefObject<boolean>;
 }) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [sidePanel, setSidePanel] = useState(true);
@@ -2551,6 +2573,49 @@ function DocumentEditorSurface({
   }, []);
 
   const pageBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const [aiOpen, setAiOpen] = useState(false);
+  const ai = useTemplateAi({
+    // Read back from the editor, never from the row: what the editor holds has
+    // been through its schema, so it is safe to draw as HTML.
+    readHtml: () => pillsToTokens(tiptap?.getHTML() ?? ""),
+    applyHtml: (html) => {
+      if (!tiptap) return html;
+      // An ordinary edit: it autosaves, and the toolbar's undo steps over it.
+      tiptap.commands.setContent(tokensToPills(html, tokenLabel), { emitUpdate: true });
+      return pillsToTokens(tiptap.getHTML());
+    },
+    currentHtml: editor.body.html,
+    name: editor.name,
+    trade: editor.body.category,
+    photoSlots: {
+      "photo-slot": PHOTO_SLOT,
+      "photo-before": PHOTO_SLOT_BEFORE,
+      "photo-after": PHOTO_SLOT_AFTER,
+    },
+    labelFor: tokenLabel,
+  });
+  const aiProposal = ai.proposal;
+  useEffect(() => {
+    aiPending.current = !!aiProposal;
+    return () => {
+      aiPending.current = false;
+    };
+  }, [aiPending, aiProposal]);
+  // The request is about the document as it was sent, so hold it still.
+  useEffect(() => {
+    tiptap?.setEditable(!ai.busy, false);
+  }, [tiptap, ai.busy]);
+
+  // A kept change lands while the page is off screen, where nothing can be
+  // measured, so lay the pages out again once it is back.
+  useEffect(() => {
+    if (aiProposal || !tiptap) return;
+    const frame = requestAnimationFrame(() => {
+      if (!tiptap.isDestroyed) refreshPagination(tiptap.view);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tiptap, aiProposal]);
 
   // The running header falls back to the name, so redraw it when that changes.
   useEffect(() => {
@@ -2655,9 +2720,25 @@ function DocumentEditorSurface({
         />
         <SaveStatus state={saveState} onRetry={onSaveNow} />
         <div className="ml-auto flex items-center gap-2">
+          {ai.status?.available && (
+            <Button
+              variant={aiOpen ? "default" : "outline"}
+              size="sm"
+              aria-pressed={aiOpen}
+              // While a change waits for an answer, the panel holds the buttons.
+              disabled={aiOpen && (!!aiProposal || ai.busy)}
+              onClick={() => {
+                setMode("edit");
+                setAiOpen((v) => !v);
+              }}
+            >
+              <Sparkles className="mr-1 h-4 w-4" /> Change with AI
+            </Button>
+          )}
           <Button
             variant={mode === "preview" ? "default" : "outline"}
             size="sm"
+            disabled={!!aiProposal || ai.busy}
             onClick={() => setMode(mode === "edit" ? "preview" : "edit")}
           >
             {mode === "edit" ? (
@@ -2751,7 +2832,32 @@ function DocumentEditorSurface({
             guides in the wrong place - which is worse than a scrollbar. */}
         <div className="flex-1 overflow-y-auto overflow-x-auto">
           <div className="mx-auto px-4 py-6" style={{ width: `calc(${PAGE_IN.width}in + 2rem)` }}>
-            {mode === "preview" ? (
+            {aiProposal ? (
+              <>
+                <div className="mb-3 flex items-center gap-2 text-sm text-foreground">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  This is how it would look. Keep or undo it on the right.
+                </div>
+                <div className="doc-page flow-root" style={{ padding: `${PAGE_IN.margin}in` }}>
+                  <div
+                    className="doc-preview prose prose-neutral max-w-none prose-headings:font-semibold"
+                    // Kept blocks come from the editor and new ones through the
+                    // API's sanitiser, so neither is raw.
+                    dangerouslySetInnerHTML={{
+                      __html: aiProposal.blocks
+                        .map((b) => {
+                          const html = tokensToPills(b.html, tokenLabel).replace(
+                            /<span data-template-field=/g,
+                            '<span class="tiptap-template-field" data-template-field=',
+                          );
+                          return b.changed ? `<div class="doc-ai-new">${html}</div>` : html;
+                        })
+                        .join(""),
+                    }}
+                  />
+                </div>
+              </>
+            ) : mode === "preview" ? (
               <>
                 <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
                   <Sparkles className="h-3.5 w-3.5" />
@@ -2814,7 +2920,16 @@ function DocumentEditorSurface({
             )}
           </div>
         </div>
-        {sidePanel && mode === "edit" && (
+        {aiOpen && ai.status?.available && mode === "edit" && (
+          <TemplateAiPanel
+            ai={ai}
+            onClose={() => {
+              if (aiProposal) toast.info("Keep or undo the AI change first", { id: "ai-pending" });
+              else if (!ai.busy) setAiOpen(false);
+            }}
+          />
+        )}
+        {sidePanel && !aiOpen && mode === "edit" && (
           /*
            * The fields this kind of template usually needs, plus any the
            * document already uses. One list, one action: click to put the
