@@ -9,6 +9,7 @@ import type { Coords } from "@/api/photo-meta";
 import { applyPhotoPatch, type PhotoPatch } from "@/api/photo-edit";
 import { applyProjectPatch } from "@/api/projects";
 import { queuedSiteVideoPath, saveSiteVideo } from "@/api/project-videos";
+import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
 import { queryClient } from "@/lib/query";
 import { saveSiteLog } from "@/api/site-logs";
 import { notifyTaskChanged } from "@/api/task-comments";
@@ -553,6 +554,7 @@ const handlers: Record<OutboxKind, Handler> = {
     const payload = JSON.parse(row.payload) as TaskPhotoPatchPayload;
     await setTaskPhotoStatus(payload.taskId, payload.photoId, payload.status);
     notifyTaskChanged(payload.taskId);
+    refreshMyTasks();
     // The server rolls the task's own status up from its photos, so the screens
     // showing it only learn the answer now.
     void queryClient.invalidateQueries({ queryKey: ["task-photos", payload.taskId] });
@@ -594,6 +596,7 @@ const handlers: Record<OutboxKind, Handler> = {
     // Idempotent because the id travels in the payload: see createTask.
     await createTask(payload.input);
     notifyTaskChanged(payload.input.id);
+    refreshMyTasks();
   },
 
   task_edit: async (row) => {
@@ -601,6 +604,7 @@ const handlers: Record<OutboxKind, Handler> = {
     // Carries values rather than steps, so replaying it lands on the same ones.
     await applyTaskEdit(payload.taskId, payload.draft);
     notifyTaskChanged(payload.taskId);
+    refreshMyTasks();
   },
 
   task_patch: async (row) => {
@@ -609,8 +613,14 @@ const handlers: Record<OutboxKind, Handler> = {
     // the whole state, so repeating it lands on the same value.
     await applyTaskPatch(payload.taskId, payload.patch);
     notifyTaskChanged(payload.taskId);
+    refreshMyTasks();
   },
 };
+
+/** The Tasks tab and its count, after any task write reaches the server. */
+function refreshMyTasks() {
+  void queryClient.invalidateQueries({ queryKey: [MY_OPEN_TASKS] });
+}
 
 export function handlerFor(kind: OutboxKind): Handler | null {
   return handlers[kind] ?? null;

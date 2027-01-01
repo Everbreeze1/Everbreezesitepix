@@ -73,7 +73,7 @@ export function tourSteps(audience: TourAudience, firstName: string | null): Tou
     {
       scene: "tasks",
       title: "See what needs doing",
-      body: "Tasks and Checklists are tabs on each project. Tasks due today also show on Home.",
+      body: "Tasks given to you, from every job, are under Tasks. Each project also has its own Tasks and Checklists tabs.",
     },
   ];
 }

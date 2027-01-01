@@ -9,6 +9,8 @@ import { APP_MENU, isMenuItemActive, type AppMenuIcon, type AppMenuItem } from "
 import { fieldMenu } from "@/lib/field-app";
 import { useAccountOwner, usePlatformAdmin, useWorkspaceAccess } from "@/lib/use-access";
 import { ProjectSearchButton } from "@/components/ProjectSearchButton";
+import { tasksTabLabel } from "@/api/dashboard-view";
+import { useMyTaskCount } from "@/lib/use-my-tasks";
 import { radius, spacing, useTheme } from "@/theme";
 import {
   Activity,
@@ -28,6 +30,7 @@ import {
   LayoutTemplate,
   Library,
   LifeBuoy,
+  ListTodo,
   MapPin,
   Menu,
   ShieldCheck,
@@ -35,12 +38,13 @@ import {
   Users,
   X,
 } from "@/ui/icons";
-import { Icon, Text, type LucideIcon } from "@/ui";
+import { CountBadge, Icon, Text, type LucideIcon } from "@/ui";
 
 /** The glyph for each row. */
 const MENU_ICONS: Record<AppMenuIcon, LucideIcon> = {
   overview: LayoutDashboard,
   projects: FolderKanban,
+  tasks: ListTodo,
   photos: Images,
   map: MapPin,
   pipelines: Kanban,
@@ -137,6 +141,8 @@ function AppMenuPanel({
   const { isAdmin } = usePlatformAdmin(visible);
   const { isOwner } = useAccountOwner(visible);
   const { canManageTemplates } = useWorkspaceAccess(visible);
+  // Said here too: a tablet, or a phone on its side, has no bottom bar to show it.
+  const tasks = useMyTaskCount();
   const canOpenWeb = webAppLink("/") !== null;
 
   const go = (item: AppMenuItem) => {
@@ -311,7 +317,11 @@ function AppMenuPanel({
                     <Pressable
                       key={item.href}
                       accessibilityRole="button"
-                      accessibilityLabel={item.label}
+                      accessibilityLabel={
+                        item.icon === "tasks"
+                          ? tasksTabLabel(tasks.open, tasks.overdue)
+                          : item.label
+                      }
                       accessibilityState={{ selected: active }}
                       onPress={() => go(item)}
                       style={({ pressed }) => ({
@@ -336,6 +346,12 @@ function AppMenuPanel({
                       <Text variant="bodyStrong" style={{ flex: 1, color: tint }} numberOfLines={1}>
                         {item.label}
                       </Text>
+                      {item.icon === "tasks" ? (
+                        <CountBadge
+                          count={tasks.open}
+                          tone={tasks.overdue > 0 ? "danger" : "primary"}
+                        />
+                      ) : null}
                       {item.web ? <Icon icon={ExternalLink} size="sm" tone="muted" /> : null}
                     </Pressable>
                   );
