@@ -66,11 +66,23 @@ import TextAlign from "@tiptap/extension-text-align";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
 import { ProjectImage } from "@/lib/tiptap-project-image";
 import { Spacer } from "@/lib/tiptap-spacer";
-import { FillField, MergeToken } from "@/lib/tiptap-fill-field";
+import { CheckField, FillField, MergeToken } from "@/lib/tiptap-fill-field";
+import {
+  FormFieldCard,
+  FormFieldMenu,
+  stepPastSelectedNode,
+} from "@/features/projects/components/FormFieldMenu";
 import { DocumentToolbar } from "@/features/projects/components/DocumentToolbar";
 import { TemplateToken, pillsToTokens, tokensToPills } from "@/lib/tiptap-template-token";
 import { Pagination, documentHeading, refreshPagination } from "@/lib/tiptap-pagination";
-import { COMPANY_FEED_STATUS, SIGNATURE_PANEL_HTML, SIGNATURE_SLOT_SRC } from "@everlumen/shared";
+import {
+  changeOrderSectionHtml,
+  COMPANY_FEED_STATUS,
+  completionSectionHtml,
+  INITIALS_SLOT_SRC,
+  SIGNATURE_PANEL_HTML,
+  SIGNATURE_SLOT_SRC,
+} from "@everlumen/shared";
 import { photoRowHtml } from "@/lib/tiptap-photo-slot";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -2031,6 +2043,10 @@ export function useDocumentTemplateEditing({
            * no version of that click worth honouring. Escape and Back still
            * leave, and both save first; this just stops the mouse from doing it.
            */
+          // Escape puts an open field card away first, not the whole editor.
+          onEscapeKeyDown={(e) => {
+            if (document.querySelector("[data-form-field-card]")) e.preventDefault();
+          }}
           onInteractOutside={(e) => e.preventDefault()}
           className="max-w-none w-screen h-screen p-0 gap-0 rounded-none border-0 sm:rounded-none [&>button]:hidden"
           style={{ background: "var(--muted)" }}
@@ -2536,6 +2552,7 @@ function ChipStyles() {
       .doc-page .doc-preview table p { margin: 0; }
       .doc-page img { max-width: 100%; border-radius: 6px; }
       .doc-page img[width][height] { object-fit: cover; }
+      .doc-page img[width][height][alt$="initials" i],
       .doc-page img[width][height][alt$="signature" i] { object-fit: contain; }
       .doc-page p > img,
       .doc-page p > .tiptap-photo { display: inline-block; vertical-align: top; margin-right: 6px; }
@@ -2615,6 +2632,7 @@ function DocumentEditorSurface({
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       ProjectImage,
       Spacer,
+      CheckField,
       FillField,
       MergeToken,
       Table.configure({ resizable: false }),
@@ -2691,6 +2709,7 @@ function DocumentEditorSurface({
       "photo-before": PHOTO_SLOT_BEFORE,
       "photo-after": PHOTO_SLOT_AFTER,
       signature: SIGNATURE_SLOT_SRC,
+      initials: INITIALS_SLOT_SRC,
     },
     labelFor: tokenLabel,
   });
@@ -2774,6 +2793,7 @@ function DocumentEditorSurface({
 
   function insertPlaceholder(token: string) {
     if (!tiptap) return;
+    stepPastSelectedNode(tiptap);
     tiptap
       .chain()
       .focus()
@@ -2783,6 +2803,7 @@ function DocumentEditorSurface({
 
   function insertSection(html: string) {
     if (!tiptap) return;
+    stepPastSelectedNode(tiptap);
     tiptap.chain().focus().insertContent(tokensToPills(html, tokenLabel)).run();
   }
 
@@ -2841,6 +2862,8 @@ function DocumentEditorSurface({
         p:has(> img) { break-inside: avoid; page-break-inside: avoid; }
         /* A heading stranded at the foot of a page belongs with what follows. */
         h1, h2, h3 { break-after: avoid; page-break-after: avoid; }
+        span[data-fill-field] { display: inline-block; min-width: 90pt; border-bottom: 1px solid #9ca3af; }
+        span[data-kind="check"] { min-width: 0; width: 0.8em; height: 0.8em; border: 1px solid #6b7280; font-size: 1em; }
         .doc-chip { display: inline-block; padding: 0 6pt; border-radius: 999pt; font-size: 0.9em; }
         .doc-chip-filled { background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
         .doc-chip-missing { background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; }
@@ -3042,6 +3065,7 @@ function DocumentEditorSurface({
                     <div className="doc-chrome sticky top-0 z-20 -mx-px rounded-t-lg border-b border-gray-200 bg-white/95 shadow-sm backdrop-blur">
                       <DocumentToolbar editor={tiptap}>
                         <PlaceholderMenu onInsert={insertPlaceholder} />
+                        <FormFieldMenu editor={tiptap} />
                         <SectionPicker onInsert={insertSection} nextPhotoIndex={nextPhotoIndex} />
                       </DocumentToolbar>
                     </div>
@@ -3064,6 +3088,7 @@ function DocumentEditorSurface({
                       />
                     )}
                     {tiptap && <FieldCard editor={tiptap} containerRef={pageBoxRef} />}
+                    {tiptap && <FormFieldCard editor={tiptap} containerRef={pageBoxRef} />}
                     <EditorContent editor={tiptap} />
                   </div>
                 </div>
@@ -3196,7 +3221,8 @@ type SectionThumb =
   | "photos"
   | "notes"
   | "table"
-  | "signature";
+  | "signature"
+  | "approval";
 
 const SECTION_PRESETS: {
   label: string;
@@ -3250,6 +3276,18 @@ const SECTION_PRESETS: {
     label: "Signature",
     thumb: "signature",
     html: SIGNATURE_PANEL_HTML,
+  },
+  {
+    label: "Change order",
+    thumb: "approval",
+    html: (next) => changeOrderSectionHtml(photoRowHtml(2, next)),
+  },
+  {
+    label: "Completion sign-off",
+    thumb: "approval",
+    html: completionSectionHtml(
+      `<p><img src="${PHOTO_SLOT_BEFORE}" width="48%" height="260" alt="Before"><img src="${PHOTO_SLOT_AFTER}" width="48%" height="260" alt="After"></p>`,
+    ),
   },
 ];
 
@@ -3337,6 +3375,19 @@ function SectionSketch({ kind }: { kind: SectionThumb }) {
       return (
         <div className="flex h-full items-center">
           <div className="h-px w-full bg-slate-400" />
+        </div>
+      );
+    case "approval":
+      return (
+        <div className="space-y-1">
+          {bar("50%", "h-1.5", "bg-slate-500")}
+          {["75%", "60%"].map((w) => (
+            <div key={w} className="flex items-center gap-1">
+              <span className="h-1.5 w-1.5 rounded-[1px] border border-slate-500" />
+              {bar(w, "h-1")}
+            </div>
+          ))}
+          <div className="h-px w-3/4 bg-slate-500" />
         </div>
       );
     case "signature":
