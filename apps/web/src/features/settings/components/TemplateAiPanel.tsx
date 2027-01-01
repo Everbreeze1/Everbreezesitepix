@@ -39,16 +39,154 @@ interface Turn {
 
 interface Proposal {
   blocks: TemplateBlock[];
-  gone: { sections: string[]; fields: string[] };
 }
 
-const EXAMPLES = [
-  "Make this fit an HVAC job",
-  "Add a table for labor and materials",
-  "Make it shorter and simpler",
-  "Add a customer signature section at the end",
-];
+/** What the panel needs to know, whatever kind of template it is changing. */
+export interface TemplateAi<P = unknown> {
+  status: TemplateAiStatus | null;
+  turns: Turn[];
+  busy: boolean;
+  error: string | null;
+  proposal: P | null;
+  /** What the proposal takes out, by name. */
+  gone: string[];
+  /** Resolves true when the request went through, so the box can be cleared. */
+  send: (request: string) => Promise<boolean>;
+  keep: () => void;
+  discard: () => void;
+  justKept: boolean;
+  putBack: () => void;
+}
 
+interface Answer<P> {
+  reply: string;
+  used: number;
+  limit: number | null;
+  /** null when the answer was a question rather than a change. */
+  change: { proposal: P; gone: string[] } | null;
+}
+
+/**
+ * Asking, and holding the answer until the person keeps it or not.
+ *
+ * P is a proposed change. S is a copy of the whole template, good enough to
+ * put back. `ask` works from the proposal on screen when there is one, so
+ * "and make it shorter" means the version being looked at.
+ */
+export function useTemplateAiChat<P, S>({
+  ask,
+  read,
+  apply,
+  restore,
+  isCurrent,
+  undone,
+  resetKey,
+}: {
+  ask: (request: string, history: Turn[], proposal: P | null) => Promise<Answer<P>>;
+  read: () => S;
+  /** Put the proposal in the editor; returns the template as it then is, or
+   *  null when that failed and the proposal should stay up. */
+  apply: (proposal: P) => S | null | Promise<S | null>;
+  restore: (before: S) => void;
+  isCurrent: (kept: S) => boolean;
+  undone: string;
+  /** Start over when this changes: another template is open now. */
+  resetKey?: string;
+}): TemplateAi<P> {
+  const [status, setStatus] = useState<TemplateAiStatus | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [change, setChange] = useState<Answer<P>["change"]>(null);
+  const [kept, setKept] = useState<{ before: S; after: S } | null>(null);
+  const keeping = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    getTemplateAiStatus()
+      .then((s) => live && setStatus(s))
+      // Includes an API that does not know this operation yet: no button.
+      .catch(() => live && setStatus(null));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setTurns([]);
+    setError(null);
+    setChange(null);
+    setKept(null);
+  }, [resetKey]);
+
+  async function send(request: string): Promise<boolean> {
+    if (busy || keeping.current) return false;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await ask(request, turns.slice(-8), change?.proposal ?? null);
+      setTurns((prev) => [
+        ...prev,
+        { role: "user", text: request },
+        { role: "assistant", text: res.reply },
+      ]);
+      setStatus((prev) => prev && { ...prev, used: res.used, limit: res.limit });
+      if (res.change) {
+        setChange(res.change);
+        setKept(null);
+      }
+      return true;
+    } catch (e) {
+      setError((e as Error)?.message || "That didn't work. Try again in a moment.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keep() {
+    if (!change || keeping.current) return;
+    keeping.current = true;
+    try {
+      const before = read();
+      const after = await apply(change.proposal);
+      if (after === null) return;
+      setChange(null);
+      setKept({ before, after });
+    } finally {
+      keeping.current = false;
+    }
+  }
+
+  function discard() {
+    if (keeping.current) return;
+    setChange(null);
+    setTurns((prev) => [...prev, { role: "assistant", text: undone }]);
+  }
+
+  function putBack() {
+    if (!kept) return;
+    restore(kept.before);
+    setKept(null);
+  }
+
+  return {
+    status,
+    turns,
+    busy,
+    error,
+    proposal: change?.proposal ?? null,
+    gone: change?.gone ?? [],
+    send,
+    keep: () => void keep(),
+    discard,
+    // Only while nothing has been edited since, so it cannot lose later work.
+    justKept: !!kept && isCurrent(kept.after),
+    putBack,
+  };
+}
+
+/** The document template editor's side of it. */
 export function useTemplateAi({
   readHtml,
   applyHtml,
@@ -68,110 +206,80 @@ export function useTemplateAi({
   photoSlots: Record<string, string>;
   labelFor: (token: string) => string;
 }) {
-  const [status, setStatus] = useState<TemplateAiStatus | null>(null);
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [kept, setKept] = useState<{ before: string; after: string } | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    getTemplateAiStatus()
-      .then((s) => live && setStatus(s))
-      // Includes an API that does not know this operation yet: no button.
-      .catch(() => live && setStatus(null));
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  /** Resolves true when the request went through, so the box can be cleared. */
-  async function send(request: string): Promise<boolean> {
-    if (busy) return false;
-    setBusy(true);
-    setError(null);
-    const original = readHtml();
-    const current =
-      proposal?.blocks ?? splitBlocks(original).map((html) => ({ html, changed: false }));
-    const images = nameImages(current.map((b) => b.html));
-    try {
-      const res = await editTemplateWithAi({
+  return useTemplateAiChat<Proposal, string>({
+    ask: async (request, history, proposal) => {
+      const original = readHtml();
+      const current =
+        proposal?.blocks ?? splitBlocks(original).map((html) => ({ html, changed: false }));
+      const images = nameImages(current.map((b) => b.html));
+      const { pieces, ...res } = await editTemplateWithAi({
         data: {
           request,
           name: name.trim().slice(0, 200) || undefined,
           trade,
           blocks: images.blocks,
-          history: turns.slice(-8),
+          history,
         },
       });
-      setTurns((prev) => [
-        ...prev,
-        { role: "user", text: request },
-        { role: "assistant", text: res.reply },
-      ]);
-      setStatus((prev) => prev && { ...prev, used: res.used, limit: res.limit });
-      if (res.pieces) {
-        const blocks = assembleBlocks(res.pieces, current, (html) =>
-          placePhotoSlots(images.restore(html), photoSlots),
-        );
-        setProposal({ blocks, gone: whatIsGone(original, joinBlocks(blocks), labelFor) });
-        setKept(null);
-      }
-      return true;
-    } catch (e) {
-      setError((e as Error)?.message || "That didn't work. Try again in a moment.");
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function keep() {
-    if (!proposal) return;
-    const before = readHtml();
-    const after = applyHtml(joinBlocks(proposal.blocks));
-    setProposal(null);
-    setKept({ before, after });
-  }
-
-  function discard() {
-    setProposal(null);
-    setTurns((prev) => [
-      ...prev,
-      { role: "assistant", text: "Undone. Your template is as it was." },
-    ]);
-  }
-
-  /** Only while nothing has been typed since, so it cannot lose later work. */
-  const canPutBack = !!kept && kept.after === currentHtml;
-  function putBack() {
-    if (!kept) return;
-    applyHtml(kept.before);
-    setKept(null);
-  }
-
-  return {
-    status,
-    turns,
-    busy,
-    error,
-    proposal,
-    send,
-    keep,
-    discard,
-    justKept: canPutBack,
-    putBack,
-  };
+      if (!pieces) return { ...res, change: null };
+      const blocks = assembleBlocks(pieces, current, (html) =>
+        placePhotoSlots(images.restore(html), photoSlots),
+      );
+      const gone = whatIsGone(original, joinBlocks(blocks), labelFor);
+      return {
+        ...res,
+        change: { proposal: { blocks }, gone: [...gone.sections, ...gone.fields] },
+      };
+    },
+    read: readHtml,
+    apply: (proposal) => applyHtml(joinBlocks(proposal.blocks)),
+    restore: applyHtml,
+    isCurrent: (after) => after === currentHtml,
+    undone: "Undone. Your template is as it was.",
+  });
 }
 
-export type TemplateAi = ReturnType<typeof useTemplateAi>;
+export interface TemplateAiCopy {
+  title: string;
+  intro: string;
+  examples: string[];
+  working: string;
+  /** Above Keep and Undo. */
+  review: string;
+  kept: string;
+  placeholder: string;
+}
 
-export function TemplateAiPanel({ ai, onClose }: { ai: TemplateAi; onClose: () => void }) {
+const DOCUMENT_COPY: TemplateAiCopy = {
+  title: "Change with AI",
+  intro: "Say how you want this template to be different. You see the change before it is saved.",
+  examples: [
+    "Make this fit an HVAC job",
+    "Add a table for labor and materials",
+    "Make it shorter and simpler",
+    "Add a customer signature section at the end",
+  ],
+  working: "Changing your template...",
+  review: "New parts are marked green on the page. Nothing is saved yet.",
+  kept: "Kept. This is your template now.",
+  placeholder: "Take out the contract number and add a parts list",
+};
+
+export function TemplateAiPanel({
+  ai,
+  onClose,
+  copy = DOCUMENT_COPY,
+  className,
+}: {
+  ai: TemplateAi;
+  onClose: () => void;
+  copy?: TemplateAiCopy;
+  className?: string;
+}) {
   const [text, setText] = useState("");
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
-  const { status, turns, busy, error, proposal } = ai;
+  const { status, turns, busy, error, proposal, gone } = ai;
 
   const onText = useCallback((words: string) => {
     setVoiceProblem(null);
@@ -196,22 +304,23 @@ export function TemplateAiPanel({ ai, onClose }: { ai: TemplateAi; onClose: () =
     if (await ai.send(text.trim())) setText("");
   }
 
-  const gone = proposal ? [...proposal.gone.sections, ...proposal.gone.fields] : [];
-
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-l bg-card text-card-foreground lg:w-96">
+    <aside
+      className={cn(
+        "flex w-80 shrink-0 flex-col border-l bg-card text-card-foreground lg:w-96",
+        className,
+      )}
+    >
       <div className="flex items-start justify-between gap-2 border-b p-4">
         <div>
-          <h2 className="text-base font-semibold text-foreground">Change with AI</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Say how you want this template to be different. You see the change before it is saved.
-          </p>
+          <h2 className="text-base font-semibold text-foreground">{copy.title}</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{copy.intro}</p>
         </div>
         <button
           type="button"
           className="text-muted-foreground hover:text-foreground"
           onClick={onClose}
-          aria-label="Close Change with AI"
+          aria-label={`Close ${copy.title}`}
         >
           <X className="h-4 w-4" />
         </button>
@@ -221,7 +330,7 @@ export function TemplateAiPanel({ ai, onClose }: { ai: TemplateAi; onClose: () =
         {turns.length === 0 && !busy && (
           <div className="space-y-2">
             <p className="text-xs font-medium text-muted-foreground">For example</p>
-            {EXAMPLES.map((example) => (
+            {copy.examples.map((example) => (
               <button
                 key={example}
                 type="button"
@@ -246,7 +355,7 @@ export function TemplateAiPanel({ ai, onClose }: { ai: TemplateAi; onClose: () =
         ))}
         {busy && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Changing your template...
+            <Loader2 className="h-4 w-4 animate-spin" /> {copy.working}
           </p>
         )}
         {error && (
@@ -254,9 +363,9 @@ export function TemplateAiPanel({ ai, onClose }: { ai: TemplateAi; onClose: () =
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
           </p>
         )}
-        {proposal && !busy && (
+        {!!proposal && !busy && (
           <div className="space-y-3 rounded-lg border border-primary/40 p-3">
-            <p className="text-sm">New parts are marked green on the page. Nothing is saved yet.</p>
+            <p className="text-sm">{copy.review}</p>
             {gone.length > 0 && (
               <p className="text-sm">
                 <span className="font-semibold">No longer in it:</span> {gone.join(", ")}
@@ -277,7 +386,7 @@ export function TemplateAiPanel({ ai, onClose }: { ai: TemplateAi; onClose: () =
         )}
         {ai.justKept && !proposal && !busy && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
-            <Check className="h-4 w-4 text-emerald-600" /> Kept. This is your template now.
+            <Check className="h-4 w-4 text-emerald-600" /> {copy.kept}
             <button
               type="button"
               className="font-medium text-primary hover:underline"
@@ -303,12 +412,8 @@ export function TemplateAiPanel({ ai, onClose }: { ai: TemplateAi; onClose: () =
           maxLength={2000}
           rows={3}
           disabled={busy || usedUp}
-          placeholder={
-            proposal
-              ? "Ask for another change"
-              : "Take out the contract number and add a parts list"
-          }
-          aria-label="How should this template change?"
+          placeholder={proposal ? "Ask for another change" : copy.placeholder}
+          aria-label="What should AI do?"
         />
         {listening && (
           <p className="text-xs text-destructive">

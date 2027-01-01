@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/everlumen/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Camera, CheckSquare, Ruler } from "lucide-react";
-import { MEASUREMENT_UNITS, normalizeUnit } from "@everlumen/shared";
+import { MEASUREMENT_UNITS, normalizeUnit, tradeCategoryFor } from "@everlumen/shared";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -17,7 +17,15 @@ import { RequiredToggle } from "@/components/builder/builder-ui";
 import { usePrompt } from "@/hooks/use-prompt";
 import { TYPE_META, TYPE_ORDER, type ItemType } from "@/lib/checklist-items";
 import { cn } from "@/lib/utils";
+import { useCompanySetup } from "@/hooks/use-company-setup";
 import { STARTER_TEMPLATES } from "./checklist-starters";
+import {
+  ChecklistAiButton,
+  ChecklistAiPanel,
+  ChecklistAiReview,
+  aiMustWait,
+  useChecklistAi,
+} from "./ChecklistAi";
 
 /*
  * The Checklist Library page, laid out exactly as the Main-html reference
@@ -35,6 +43,8 @@ interface ChecklistTemplateRow {
   name: string;
   archived: boolean;
   updated_at: string;
+  /** The trade it is filed under, if any. */
+  category: string | null;
   itemCount: number;
   usedInBlueprints: number;
   blueprintNames: string[];
@@ -183,8 +193,10 @@ function ChecklistEditor({
   savedName,
   blueprintNames,
   items,
+  trade,
   saving,
   onName,
+  onReplace,
   onAdd,
   onRename,
   onPatch,
@@ -197,8 +209,12 @@ function ChecklistEditor({
   savedName: string;
   blueprintNames: string[];
   items: ChecklistItem[];
+  /** What the AI should assume the job is about. */
+  trade: string | null;
   saving: boolean;
   onName: (name: string) => void;
+  /** Swap in a whole list, for an AI change that was kept or put back. */
+  onReplace: (items: ChecklistItem[]) => void;
   onAdd: (label: string) => void;
   onRename: (index: number, label: string) => void;
   onPatch: (index: number, patch: Partial<ChecklistItem>) => void;
@@ -210,6 +226,26 @@ function ChecklistEditor({
   const promptFor = usePrompt();
   const nameRef = useRef<HTMLInputElement>(null);
   const [nameMissing, setNameMissing] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const ai = useChecklistAi<ChecklistItem>({
+    name,
+    items,
+    trade,
+    blank: (item) => ({ id: "", ...item }),
+    // Into the editor only. Save checklist writes it, as with any other edit.
+    apply: (nextName, nextItems) => {
+      onName(nextName);
+      if (nextName.trim()) setNameMissing(false);
+      onReplace(nextItems);
+      return true;
+    },
+  });
+  const empty = !items.some((i) => i.label.trim());
+  // The request is about the list as it was sent, so hold it still until then.
+  const locked = ai.busy || !!ai.proposal;
+  const leave = () => {
+    if (!aiMustWait(ai)) onBack();
+  };
   const commitDraft = () => {
     const label = draft.trim();
     if (!label) return;
@@ -223,6 +259,7 @@ function ChecklistEditor({
    * click says so and puts the cursor in the field.
    */
   const trySave = () => {
+    if (aiMustWait(ai)) return;
     if (!name.trim()) {
       setNameMissing(true);
       nameRef.current?.focus();
@@ -235,7 +272,7 @@ function ChecklistEditor({
     <div className="w-full">
       {/* Breadcrumb */}
       <div className="mb-3.5 text-[12.5px] text-faint">
-        <a className="cursor-pointer text-primary hover:underline" onClick={onBack}>
+        <a className="cursor-pointer text-primary hover:underline" onClick={leave}>
           Checklists
         </a>{" "}
         &nbsp;/&nbsp; {savedName || "New checklist"}
@@ -252,12 +289,14 @@ function ChecklistEditor({
           }}
           placeholder="Checklist name"
           aria-label="Checklist name"
+          disabled={locked}
           aria-invalid={nameMissing || undefined}
           className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 text-[22px] font-bold tracking-[-0.01em] text-foreground outline-none transition-colors placeholder:text-faint hover:border-border focus:border-primary/50"
         />
-        <div className="flex gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!aiOpen && <ChecklistAiButton ai={ai} empty={empty} onClick={() => setAiOpen(true)} />}
           <button
-            onClick={onBack}
+            onClick={leave}
             className="cursor-pointer rounded-[9px] border border-border px-4 py-2.5 text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-muted/40"
           >
             Cancel
@@ -282,180 +321,204 @@ function ChecklistEditor({
           : `Used in ${blueprintNames.length} ${blueprintNames.length === 1 ? "project template" : "project templates"} \u00b7 ${blueprintNames.join(", ")}`}
       </div>
 
-      {/* Items */}
-      <div className="mb-2.5 text-xs font-semibold uppercase tracking-[0.05em] text-faint">
-        Items
-      </div>
-      <div className="mb-2 text-[12px] text-faint">
-        Tap the chip on an item to choose how it is answered: a tick, Pass/Fail, Condition, Severity
-        1 to 5, a measurement, and more. The camera marks an item that needs a photo.
-      </div>
-      <div className="rounded-xl border border-border bg-card px-[18px] py-0.5">
-        {items.length === 0 ? (
-          <div className="px-1 py-[11px] text-[13px] italic text-faint">No items yet.</div>
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        {aiOpen && ai.status?.available && (
+          <div className="w-full shrink-0 lg:sticky lg:top-4 lg:order-2 lg:w-auto">
+            <ChecklistAiPanel
+              ai={ai}
+              empty={empty}
+              kept="Kept. Press Save checklist to save it."
+              onClose={() => setAiOpen(false)}
+            />
+          </div>
+        )}
+        {ai.proposal ? (
+          <div className="min-w-0 flex-1">
+            <ChecklistAiReview proposal={ai.proposal} />
+          </div>
         ) : (
-          items.map((item, index) => {
-            const meta = TYPE_META[item.item_type] ?? TYPE_META.checkbox;
-            const TypeIcon = meta.icon;
-            return (
-              <div
-                key={item.id || `new-${index}`}
-                className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-1 py-[11px] last:border-b-0"
-              >
-                <span className="shrink-0 text-faint">
-                  <RowsIcon />
-                </span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      title={`${meta.label} - click to change`}
-                      className={cn(
-                        "inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] font-extrabold uppercase tracking-wide transition-opacity hover:opacity-80",
-                        meta.tint,
-                      )}
+          <fieldset disabled={ai.busy} className={cn("min-w-0 flex-1", ai.busy && "opacity-60")}>
+            {/* Items */}
+            <div className="mb-2.5 text-xs font-semibold uppercase tracking-[0.05em] text-faint">
+              Items
+            </div>
+            <div className="mb-2 text-[12px] text-faint">
+              Tap the chip on an item to choose how it is answered: a tick, Pass/Fail, Condition,
+              Severity 1 to 5, a measurement, and more. The camera marks an item that needs a photo.
+            </div>
+            <div className="rounded-xl border border-border bg-card px-[18px] py-0.5">
+              {items.length === 0 ? (
+                <div className="px-1 py-[11px] text-[13px] italic text-faint">No items yet.</div>
+              ) : (
+                items.map((item, index) => {
+                  const meta = TYPE_META[item.item_type] ?? TYPE_META.checkbox;
+                  const TypeIcon = meta.icon;
+                  return (
+                    <div
+                      key={item.id || `new-${index}`}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-1 py-[11px] last:border-b-0"
                     >
-                      <TypeIcon className="h-3.5 w-3.5" />
-                      {meta.short}
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-64">
-                    <DropdownMenuLabel className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                      How is it answered?
-                    </DropdownMenuLabel>
-                    {TYPE_ORDER.map((t) => {
-                      const m = TYPE_META[t];
-                      const I = m.icon;
-                      return (
-                        <DropdownMenuItem
-                          key={t}
-                          onClick={() =>
-                            onPatch(index, {
-                              item_type: t,
-                              unit: t === "numeric" ? item.unit : null,
-                            })
-                          }
-                        >
-                          <I className="mr-2 h-4 w-4" />
-                          <span className="flex-1">
-                            {m.label}
-                            <span className="block text-[11px] text-muted-foreground">
-                              {m.hint}
-                            </span>
-                          </span>
-                          {item.item_type === t && (
-                            <CheckSquare className="ml-2 h-3.5 w-3.5 text-primary" />
-                          )}
-                        </DropdownMenuItem>
-                      );
-                    })}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <input
-                  value={item.label}
-                  onChange={(e) => onRename(index, e.target.value)}
-                  aria-label={`Item ${index + 1}`}
-                  className="min-w-[8rem] flex-grow basis-40 bg-transparent text-[13px] text-foreground outline-none"
-                />
-                {item.item_type === "numeric" && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                      <span className="shrink-0 text-faint">
+                        <RowsIcon />
+                      </span>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            title={`${meta.label} - click to change`}
+                            className={cn(
+                              "inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] font-extrabold uppercase tracking-wide transition-opacity hover:opacity-80",
+                              meta.tint,
+                            )}
+                          >
+                            <TypeIcon className="h-3.5 w-3.5" />
+                            {meta.short}
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="w-64">
+                          <DropdownMenuLabel className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                            How is it answered?
+                          </DropdownMenuLabel>
+                          {TYPE_ORDER.map((t) => {
+                            const m = TYPE_META[t];
+                            const I = m.icon;
+                            return (
+                              <DropdownMenuItem
+                                key={t}
+                                onClick={() =>
+                                  onPatch(index, {
+                                    item_type: t,
+                                    unit: t === "numeric" ? item.unit : null,
+                                  })
+                                }
+                              >
+                                <I className="mr-2 h-4 w-4" />
+                                <span className="flex-1">
+                                  {m.label}
+                                  <span className="block text-[11px] text-muted-foreground">
+                                    {m.hint}
+                                  </span>
+                                </span>
+                                {item.item_type === t && (
+                                  <CheckSquare className="ml-2 h-3.5 w-3.5 text-primary" />
+                                )}
+                              </DropdownMenuItem>
+                            );
+                          })}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                      <input
+                        value={item.label}
+                        onChange={(e) => onRename(index, e.target.value)}
+                        aria-label={`Item ${index + 1}`}
+                        className="min-w-[8rem] flex-grow basis-40 bg-transparent text-[13px] text-foreground outline-none"
+                      />
+                      {item.item_type === "numeric" && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              title="Measurement unit"
+                              className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-0.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted/60"
+                            >
+                              <Ruler className="h-3 w-3" />
+                              {item.unit ?? "Unit"}
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="max-h-72 w-44 overflow-y-auto"
+                          >
+                            <DropdownMenuLabel className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                              Measured in
+                            </DropdownMenuLabel>
+                            <DropdownMenuItem onClick={() => onPatch(index, { unit: null })}>
+                              No unit
+                            </DropdownMenuItem>
+                            {MEASUREMENT_UNITS.map((u) => (
+                              <DropdownMenuItem key={u} onClick={() => onPatch(index, { unit: u })}>
+                                <span className="flex-1">{u}</span>
+                                {item.unit === u && (
+                                  <CheckSquare className="ml-2 h-3.5 w-3.5 text-primary" />
+                                )}
+                              </DropdownMenuItem>
+                            ))}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              onClick={() =>
+                                void promptFor({
+                                  title: "Measurement unit",
+                                  description:
+                                    "Shown next to the number, for example ft, sq ft or psi.",
+                                  label: "Unit",
+                                  defaultValue: item.unit ?? "",
+                                  confirmText: "Save unit",
+                                }).then((raw) => {
+                                  if (raw !== null) onPatch(index, { unit: normalizeUnit(raw) });
+                                })
+                              }
+                            >
+                              Other…
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                       <button
                         type="button"
-                        title="Measurement unit"
-                        className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-0.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted/60"
-                      >
-                        <Ruler className="h-3 w-3" />
-                        {item.unit ?? "Unit"}
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="max-h-72 w-44 overflow-y-auto">
-                      <DropdownMenuLabel className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                        Measured in
-                      </DropdownMenuLabel>
-                      <DropdownMenuItem onClick={() => onPatch(index, { unit: null })}>
-                        No unit
-                      </DropdownMenuItem>
-                      {MEASUREMENT_UNITS.map((u) => (
-                        <DropdownMenuItem key={u} onClick={() => onPatch(index, { unit: u })}>
-                          <span className="flex-1">{u}</span>
-                          {item.unit === u && (
-                            <CheckSquare className="ml-2 h-3.5 w-3.5 text-primary" />
-                          )}
-                        </DropdownMenuItem>
-                      ))}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() =>
-                          void promptFor({
-                            title: "Measurement unit",
-                            description: "Shown next to the number, for example ft, sq ft or psi.",
-                            label: "Unit",
-                            defaultValue: item.unit ?? "",
-                            confirmText: "Save unit",
-                          }).then((raw) => {
-                            if (raw !== null) onPatch(index, { unit: normalizeUnit(raw) });
-                          })
+                        onClick={() => onPatch(index, { photo_required: !item.photo_required })}
+                        aria-pressed={item.photo_required}
+                        title={
+                          item.photo_required
+                            ? "Photo required - click to make it optional"
+                            : "Require a photo"
                         }
+                        className={cn(
+                          "inline-flex min-h-7 shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide transition-colors",
+                          item.photo_required
+                            ? "border-orange-500/40 bg-orange-500/12 text-orange-700 dark:text-orange-300"
+                            : "border-border text-muted-foreground/70 hover:border-orange-500/40 hover:text-orange-600",
+                        )}
                       >
-                        Other…
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onPatch(index, { photo_required: !item.photo_required })}
-                  aria-pressed={item.photo_required}
-                  title={
-                    item.photo_required
-                      ? "Photo required - click to make it optional"
-                      : "Require a photo"
+                        <Camera className="h-3 w-3" />
+                        Photo
+                      </button>
+                      <RequiredToggle
+                        required={item.required}
+                        onToggle={(next) => onPatch(index, { required: next })}
+                      />
+                      <button
+                        onClick={() => onRemove(index)}
+                        className="shrink-0 cursor-pointer text-faint transition-colors hover:text-foreground"
+                        aria-label={`Delete "${item.label}"`}
+                      >
+                        <XIcon />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Add item field */}
+            <label className="mt-4 flex w-full items-center gap-2.5 rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] text-faint transition-colors focus-within:border-primary/50 hover:border-primary/50">
+              <PlusIcon />
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitDraft();
                   }
-                  className={cn(
-                    "inline-flex min-h-7 shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide transition-colors",
-                    item.photo_required
-                      ? "border-orange-500/40 bg-orange-500/12 text-orange-700 dark:text-orange-300"
-                      : "border-border text-muted-foreground/70 hover:border-orange-500/40 hover:text-orange-600",
-                  )}
-                >
-                  <Camera className="h-3 w-3" />
-                  Photo
-                </button>
-                <RequiredToggle
-                  required={item.required}
-                  onToggle={(next) => onPatch(index, { required: next })}
-                />
-                <button
-                  onClick={() => onRemove(index)}
-                  className="shrink-0 cursor-pointer text-faint transition-colors hover:text-foreground"
-                  aria-label={`Delete "${item.label}"`}
-                >
-                  <XIcon />
-                </button>
-              </div>
-            );
-          })
+                }}
+                onBlur={commitDraft}
+                placeholder="Add item\u2026"
+                className="min-w-0 flex-grow bg-transparent text-foreground outline-none placeholder:text-faint"
+              />
+            </label>
+          </fieldset>
         )}
       </div>
-
-      {/* Add item field */}
-      <label className="mt-4 flex w-full items-center gap-2.5 rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] text-faint transition-colors focus-within:border-primary/50 hover:border-primary/50">
-        <PlusIcon />
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commitDraft();
-            }
-          }}
-          onBlur={commitDraft}
-          placeholder="Add item\u2026"
-          className="min-w-0 flex-grow bg-transparent text-foreground outline-none placeholder:text-faint"
-        />
-      </label>
     </div>
   );
 }
@@ -483,6 +546,7 @@ export function ChecklistLibraryContent({
   const [templates, setTemplates] = useState<ChecklistTemplateRow[]>([]);
   const [itemsByTemplate, setItemsByTemplate] = useState<Record<string, ChecklistItem[]>>({});
   const { user } = useAuth();
+  const { profile: company } = useCompanySetup();
   const [view, setView] = useState<"list" | "editor">("list");
   const [editing, setEditing] = useState<ChecklistTemplateRow | null>(null);
   const [name, setName] = useState("");
@@ -553,6 +617,7 @@ export function ChecklistLibraryContent({
           name: t.name ?? "",
           archived: !!t.archived,
           updated_at: t.updated_at ?? t.created_at ?? "",
+          category: t.category ?? null,
           itemCount: itemCount[t.id] ?? 0,
           usedInBlueprints: usage[t.id]?.length ?? 0,
           blueprintNames: usage[t.id] ?? [],
@@ -717,6 +782,7 @@ export function ChecklistLibraryContent({
         name: s.name,
         archived: false,
         updated_at: new Date().toISOString(),
+        category: s.category ?? null,
         itemCount: items.length,
         usedInBlueprints: 0,
         blueprintNames: [],
@@ -774,12 +840,15 @@ export function ChecklistLibraryContent({
         <div className="py-16 text-center text-[13px] text-faint">Loading checklists&hellip;</div>
       ) : view === "editor" ? (
         <ChecklistEditor
+          key={editing?.id ?? `new-${createTick}`}
           name={name}
           savedName={editing?.name ?? ""}
           blueprintNames={editing?.blueprintNames ?? []}
           items={localItems}
+          trade={editing?.category ?? tradeCategoryFor(company.industry) ?? null}
           saving={saving}
           onName={setName}
+          onReplace={setLocalItems}
           onAdd={addItem}
           onRename={renameItem}
           onPatch={patchItem}

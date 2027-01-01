@@ -141,11 +141,30 @@ function tokensIn(html: string): string[] {
   return [...html.matchAll(TOKEN_RE)].map((m) => m[1].toLowerCase());
 }
 
-function unusable(): Error {
+export function unusable(): Error {
   return Object.assign(
     new Error("That change didn't come out right. Try again, or say it a little differently."),
     { status: 502, expose: true },
   );
+}
+
+/** The JSON in an answer, with or without a code fence around it. */
+export function readJson(raw: string): unknown {
+  return JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+}
+
+/**
+ * "4" or "3-9" as a first and last number, counted from 1.
+ *
+ * A number that is not there means the model lost its place, and a guess here
+ * would silently drop part of somebody's template.
+ */
+export function readRange(value: string | number, count: number): [number, number] {
+  const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(String(value));
+  const from = m ? Number(m[1]) : 0;
+  const to = m?.[2] ? Number(m[2]) : from;
+  if (from < 1 || to < from || to > count) throw unusable();
+  return [from, to];
 }
 
 /**
@@ -197,8 +216,7 @@ export function parseTemplateEdit(
 ): { reply: string; pieces: TemplateEditPiece[] | null } {
   let answer: z.infer<typeof answerSchema>;
   try {
-    const text = raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
-    answer = answerSchema.parse(JSON.parse(text));
+    answer = answerSchema.parse(readJson(raw));
   } catch {
     throw unusable();
   }
@@ -207,12 +225,7 @@ export function parseTemplateEdit(
   const pieces: TemplateEditPiece[] = [];
   for (const entry of answer.document ?? []) {
     if (entry.keep !== undefined) {
-      const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(String(entry.keep));
-      const from = m ? Number(m[1]) : 0;
-      const to = m?.[2] ? Number(m[2]) : from;
-      // A number that is not in the document means it lost its place, and a
-      // guess here would silently drop part of somebody's template.
-      if (from < 1 || to < from || to > data.blocks.length) throw unusable();
+      const [from, to] = readRange(entry.keep, data.blocks.length);
       for (let n = from; n <= to; n += 1) pieces.push({ keep: n - 1 });
     } else if (entry.html) {
       const html = cleanNewHtml(entry.html, data);
@@ -354,10 +367,26 @@ async function release(id: string | null): Promise<void> {
   if (error) console.warn("[template-ai] could not release a slot", { id, error: error.message });
 }
 
-export async function editTemplateWithAiService(
+/**
+ * Ask the model for one change, holding a slot of the company's monthly limit
+ * while it works. Documents and checklists both come through here, so they
+ * share one switch, one limit and one ledger.
+ *
+ * `read` turns the answer into the result; `changed` says whether that result
+ * is a change. A question back, or "I can't do that", is not one, so it is not
+ * counted as one.
+ */
+export async function runTemplateAi<T>(
   ctx: AuthedContext,
-  data: EditTemplateWithAiInput,
-): Promise<EditTemplateWithAiResult> {
+  ask: {
+    system: string;
+    history?: Array<{ role: "user" | "assistant"; text: string }>;
+    message: string;
+    label: string;
+    read: (answer: string) => T;
+    changed: (result: T) => boolean;
+  },
+): Promise<T & { used: number; limit: number | null }> {
   const access = await getAccess(ctx);
   if (!access.available) {
     throw Object.assign(new Error("Change with AI is not part of your plan."), { status: 403 });
@@ -370,20 +399,22 @@ export async function editTemplateWithAiService(
   }
 
   const slot = await reserve(ctx, access);
-  let edit: ReturnType<typeof parseTemplateEdit>;
+  let result: T;
+  let changed: boolean;
   try {
     const turns: ChatTurn[] = [
-      ...(data.history ?? []).map((h) => ({ role: h.role, content: h.text })),
-      { role: "user" as const, content: buildTemplateEditMessage(data) },
+      ...(ask.history ?? []).map((h) => ({ role: h.role, content: h.text })),
+      { role: "user" as const, content: ask.message },
     ];
-    const answer = await chatCompleteJson(SYSTEM, turns, "editTemplateWithAi");
+    const answer = await chatCompleteJson(ask.system, turns, ask.label);
     console.info("[template-ai] tokens", {
+      kind: ask.label,
       input: answer.inputTokens,
       output: answer.outputTokens,
-      blocks: data.blocks.length,
     });
-    edit = parseTemplateEdit(answer.text, data);
-    if (slot && edit.pieces) {
+    result = ask.read(answer.text);
+    changed = ask.changed(result);
+    if (slot && changed) {
       await getSupabaseAdmin()
         .from("template_ai_edits" as never)
         .update({
@@ -396,13 +427,25 @@ export async function editTemplateWithAiService(
     await release(slot);
     throw e;
   }
-  // A question back, or "I can't do that", is not a change, so it is not
-  // counted as one.
-  if (!edit.pieces) await release(slot);
+  if (!changed) await release(slot);
 
   return {
-    ...edit,
+    ...result,
     used: (await countUsed(access.teamId as string)) ?? 0,
     limit: access.limit,
   };
+}
+
+export function editTemplateWithAiService(
+  ctx: AuthedContext,
+  data: EditTemplateWithAiInput,
+): Promise<EditTemplateWithAiResult> {
+  return runTemplateAi(ctx, {
+    system: SYSTEM,
+    history: data.history,
+    message: buildTemplateEditMessage(data),
+    label: "editTemplateWithAi",
+    read: (answer) => parseTemplateEdit(answer, data),
+    changed: (edit) => edit.pieces !== null,
+  });
 }
