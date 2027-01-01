@@ -1,4 +1,4 @@
-import { newProjectName } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, newProjectName } from "@everlumen/shared";
 import { api } from "@/lib/api";
 import type { ProjectPatch } from "./project-patch";
 import { supabase } from "@/lib/supabase";
@@ -88,6 +88,7 @@ export async function listProjects(): Promise<ProjectListItem[]> {
   const { data, error } = await supabase
     .from("projects")
     .select(`${PROJECT_FIELDS}, ${LATEST_PHOTO}`)
+    .neq("status", COMPANY_FEED_STATUS)
     .is("deleted_at", null)
     .is("latest_photo.deleted_at", null)
     .order("updated_at", { ascending: false })
@@ -106,6 +107,7 @@ export async function listProjects(): Promise<ProjectListItem[]> {
   const plain = await supabase
     .from("projects")
     .select(PROJECT_FIELDS)
+    .neq("status", COMPANY_FEED_STATUS)
     .is("deleted_at", null)
     .order("updated_at", { ascending: false });
   if (plain.error) throw new Error(plain.error.message);

@@ -120,7 +120,7 @@ describe("every pushed screen has a way back", () => {
     const s = readApp("(app)/project/[id]/capture.tsx");
     const denied = s.slice(s.indexOf("if (!permission.granted)"), s.indexOf("const editingShot"));
     expect(denied).toContain('accessibilityLabel="Close camera"');
-    expect(denied).toContain("goBack(`/project/${projectId}`)");
+    expect(denied).toContain("goBack(closeTo)");
   });
 
   it("gives Android's hardware Back the same parent page as the arrow", () => {

@@ -1,7 +1,9 @@
 import { Pressable, View } from "react-native";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { spacing, useRightRail, useTheme } from "@/theme";
-import { Text } from "@/ui";
+import { Icon, Text } from "@/ui";
+import { useFeedCamera } from "@/lib/use-company-feed";
+import { Camera } from "@/ui/icons";
 import { withAlpha } from "./AppMenu";
 
 /**
@@ -13,25 +15,26 @@ import { withAlpha } from "./AppMenu";
  * a `MobileTabBar` with Projects, Map, Gallery and Account, and the native app
  * shipped none.
  *
- * **No camera here.** It used to sit raised in the middle of this bar, and
- * float under the menu button on a tablet, on every tab. That put a camera on
- * Account and on the photo library with no job behind it, so pressing it had
- * to guess where the pictures should go (Jon, 2026-09-29: "right now I am
- * navigating account settings and when i open the camera its not sure where
- * to saved"). Capture now lives where a project is: the Capture button on
- * each project page, which opens the camera for that job. Home keeps its own
- * "Capture photo" action for the nearest or most recent job, drawn by Home
- * itself (in its hero row on a phone, in its `ActionRail` on a tablet).
+ * **Camera is the last button, where Account was** (Aj, 2027-01-01: "that space
+ * is premium space, so we shouldn't waste it on account stuff"). It opens the
+ * camera with no project picked, and its photos go to the company feed. A camera
+ * here was taken out once because it had to guess which job the photos were for
+ * (Jon, 2026-09-29); this one guesses nothing. Each project's own Capture button
+ * still files to that project, and Home's "Capture photo" to the nearest one.
+ *
+ * Account is still a tab underneath, reached from the picture on Home and from
+ * the app menu. It has its own Back, so the bar is not drawn over it.
  *
  * **On a tablet, or any screen in landscape, there is no bar at all.** A
  * full-height rail and then a floating menu button stood on the right edge
  * there. Now the menu is at the top right of every page, Home included (Aj,
- * 2026-12-28), and `AppMenu` lists these five with everything else, so the
+ * 2026-12-28), and `AppMenu` lists these screens with everything else, so the
  * page keeps the full width.
  */
 export function TabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
   const theme = useTheme();
   const rail = useRightRail();
+  const openCamera = useFeedCamera();
 
   /*
    * The bar is always-dark chrome, in both schemes, so the inactive tint is the
@@ -107,6 +110,8 @@ export function TabBar({ state, descriptors, navigation, insets }: BottomTabBarP
   };
 
   if (rail) return null;
+  // Account is a page about the account and nothing else, and it has Back.
+  if (state.routes[state.index]?.name === "account") return null;
 
   return (
     <View
@@ -130,7 +135,27 @@ export function TabBar({ state, descriptors, navigation, insets }: BottomTabBarP
         paddingBottom: insets.bottom > 0 ? insets.bottom : spacing.sm,
       }}
     >
-      {state.routes.map(renderTab)}
+      {state.routes.filter((route) => route.name !== "account").map(renderTab)}
+      {/* Not a tab: it opens the camera over whichever tab is showing. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Camera"
+        accessibilityHint="Takes photos for the company feed, with no project needed"
+        onPress={openCamera}
+        style={({ pressed }) => ({
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 3,
+          paddingVertical: spacing.sm,
+          opacity: pressed ? 0.6 : 1,
+        })}
+      >
+        <Icon icon={Camera} size="lg" color={inactive} />
+        <Text variant="caption" style={{ color: inactive, fontWeight: "600" }} numberOfLines={1}>
+          Camera
+        </Text>
+      </Pressable>
     </View>
   );
 }

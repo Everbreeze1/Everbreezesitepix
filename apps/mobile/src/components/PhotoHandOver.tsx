@@ -1,3 +1,4 @@
+import { useCompanyFeedId } from "@/lib/use-company-feed";
 import { useState } from "react";
 import { Alert, Share, View } from "react-native";
 import { router } from "expo-router";
@@ -67,6 +68,7 @@ export function usePhotoHandOver(selection: HandOverSelection | undefined) {
   const [sheet, setSheet] = useState<OpenSheet>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const transfer = usePhotoTransfer();
+  const feedId = useCompanyFeedId();
 
   const later = (next: OpenSheet) => {
     setSheet(null);
@@ -95,7 +97,11 @@ export function usePhotoHandOver(selection: HandOverSelection | undefined) {
       setSheet("share");
       return;
     }
-    const refusal = singleProjectRefusal(selection.projectIds);
+    // A report or document made here would be filed on no project's page.
+    const refusal =
+      feedId && selection.projectIds.includes(feedId)
+        ? "These photos are in the company feed. Move them to a project first."
+        : singleProjectRefusal(selection.projectIds);
     if (refusal) {
       Alert.alert(step === "report" ? "Report" : "Document", refusal);
       return;

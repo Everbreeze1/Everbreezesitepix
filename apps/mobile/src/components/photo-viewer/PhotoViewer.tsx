@@ -41,6 +41,7 @@ import {
 import type { PhotoListItem } from "@/api/photos";
 import { formatAddress, getProject } from "@/api/projects";
 import { PhotoNoteEditor } from "@/components/capture/PhotoNoteEditor";
+import { useCompanyFeedId } from "@/lib/use-company-feed";
 import { useAuth } from "@/lib/auth";
 import { HIT_TARGET, radius, spacing, typography } from "@/theme";
 import {
@@ -318,6 +319,8 @@ function ViewerBody({
   }, [base, detail, overrides]);
 
   const projectId = photo?.project_id ?? fallbackProjectId ?? null;
+  // The company feed is not a project, so there is no project to open.
+  const feedId = useCompanyFeedId();
 
   const projectQuery = useQuery({
     queryKey: ["project", projectId],
@@ -445,7 +448,7 @@ function ViewerBody({
           })
       : undefined;
   const openProject =
-    !inProject && projectId
+    !inProject && projectId && projectId !== feedId
       ? () => {
           onClose();
           router.push(`/project/${projectId}`);

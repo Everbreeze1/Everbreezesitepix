@@ -77,7 +77,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { useTeamMembers } from "@/hooks/use-team-members";
 import { taskEditRights } from "@everlumen/shared/team-permissions";
 import { completionRights, overrideConfirm } from "@/lib/assignment";
-import { formatCalendarDate, isCalendarDateOverdue } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, formatCalendarDate, isCalendarDateOverdue } from "@everlumen/shared";
 import {
   TASK_PHOTO_ITEMS_TABLE,
   TASK_PHOTO_ITEM_COLUMNS,
@@ -183,6 +183,7 @@ export function GroupPage() {
     const { data: rows } = await (supabase as any)
       .from("projects")
       .select("id, name, location, street, city, state")
+      .neq("status", COMPANY_FEED_STATUS)
       .order("updated_at", { ascending: false });
     setAllProjects(
       ((rows as any[]) ?? []).map((p) => ({

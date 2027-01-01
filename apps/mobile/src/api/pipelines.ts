@@ -1,3 +1,4 @@
+import { COMPANY_FEED_STATUS } from "@everlumen/shared";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import type { PipelineStage, ProjectBoard, StagedProject } from "./pipeline-view";
@@ -78,6 +79,7 @@ export async function listStagedProjects(): Promise<StagedProject[]> {
     .select("id, name, client_name, location, street, city, state, updated_at, pipeline_stage_id")
     .is("deleted_at", null)
     .not("archived", "is", true)
+    .neq("status", COMPANY_FEED_STATUS)
     .order("updated_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data as StagedProject[]) ?? [];

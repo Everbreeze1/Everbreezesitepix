@@ -21,7 +21,13 @@ import {
 } from "@/ui/icons";
 
 export type CameraMode =
-  "photo" | "before-after" | "measure" | "untagged" | "scan" | "video" | "walkthrough";
+  | "photo"
+  | "before-after"
+  | "measure"
+  | "untagged"
+  | "scan"
+  | "video"
+  | "walkthrough";
 
 export type CameraModeOption = {
   id: CameraMode;
@@ -64,9 +70,15 @@ export const CAMERA_MODES: CameraModeOption[] = [
   },
 ];
 
-/** The bar for this viewer: Measure only when `canMeasure`. */
-export function cameraModes(canMeasure: boolean): CameraModeOption[] {
-  return canMeasure ? CAMERA_MODES : CAMERA_MODES.filter((mode) => mode.id !== "measure");
+/** What these file (videos, walkthroughs, a scan's PDF) is only listed on a project's page. */
+const PROJECT_ONLY: readonly CameraMode[] = ["scan", "video", "walkthrough"];
+
+/** The bar for this viewer: Measure only when `canMeasure`, photos only in the company feed. */
+export function cameraModes(canMeasure: boolean, companyFeed = false): CameraModeOption[] {
+  return CAMERA_MODES.filter(
+    (mode) =>
+      (canMeasure || mode.id !== "measure") && !(companyFeed && PROJECT_ONLY.includes(mode.id)),
+  );
 }
 
 /*

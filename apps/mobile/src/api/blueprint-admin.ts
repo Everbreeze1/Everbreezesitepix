@@ -1,4 +1,4 @@
-import { REPORT_STARTERS, SHOW_WORKFLOWS } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, REPORT_STARTERS, SHOW_WORKFLOWS } from "@everlumen/shared";
 import { supabase } from "@/lib/supabase";
 import type { BlueprintItemKind } from "./blueprints-view";
 import {
@@ -360,6 +360,7 @@ export async function listApplyTargets(): Promise<ApplyTarget[]> {
   const { data, error } = await supabase
     .from("projects")
     .select("id, name, street, city, archived")
+    .neq("status", COMPANY_FEED_STATUS)
     .order("updated_at", { ascending: false })
     .limit(200);
   if (error) throw new Error(error.message);

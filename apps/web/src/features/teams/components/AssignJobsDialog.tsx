@@ -15,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/everlumen/client";
 import { getMemberProjects, setMemberProjects } from "@/features/teams/api";
-import { projectDisplayName } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, projectDisplayName } from "@everlumen/shared";
 
 /**
  * Which jobs a Restricted member can reach.
@@ -41,6 +41,7 @@ export function AssignJobsDialog({
       const { data, error } = await (supabase as any)
         .from("projects")
         .select("id, name")
+        .neq("status", COMPANY_FEED_STATUS)
         .order("created_at", { ascending: false })
         .limit(500);
       if (error) throw error;

@@ -1,4 +1,4 @@
-import { todayCalendarDate } from "@everlumen/shared";
+import { COMPANY_FEED_STATUS, todayCalendarDate } from "@everlumen/shared";
 import { supabase } from "@/lib/supabase";
 import {
   addCalendarDays,
@@ -38,6 +38,7 @@ export async function listSchedulableProjects(): Promise<SchedulableProject[]> {
     supabase
       .from("projects")
       .select(columns)
+      .neq("status", COMPANY_FEED_STATUS)
       .is("deleted_at", null)
       .order("updated_at", { ascending: false });
 

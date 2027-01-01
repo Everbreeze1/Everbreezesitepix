@@ -1,7 +1,12 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PROJECT_STATUS_LABELS, formatCalendarDate, type ProjectStatus } from "@everlumen/shared";
+import {
+  COMPANY_FEED_STATUS,
+  PROJECT_STATUS_LABELS,
+  formatCalendarDate,
+  type ProjectStatus,
+} from "@everlumen/shared";
 import { qk } from "@/lib/query-keys";
 import { PhotoThumb } from "@/components/PhotoThumb";
 import {
@@ -478,6 +483,7 @@ export function ProjectsPage() {
       (supabase as any)
         .from("projects")
         .select("*")
+        .neq("status", COMPANY_FEED_STATUS)
         .is("deleted_at", null)
         .order("updated_at", { ascending: false }),
       (supabase as any).from("project_tags").select("project_id, tag:tags(id, name, color)"),

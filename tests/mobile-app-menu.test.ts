@@ -104,7 +104,7 @@ describe("the menu's destinations", () => {
     }
   });
 
-  it("marks the five bottom-bar screens as tabs, and only those", () => {
+  it("marks the tab screens as tabs, and only those", () => {
     const tabs = items.filter((item) => item.tab).map((item) => item.href);
     expect(tabs.sort()).toEqual(["/", "/account", "/gallery", "/projects", "/tasks"]);
   });
@@ -237,10 +237,15 @@ describe("how the menu is reached", () => {
     expect(bare.sort()).toEqual([...EDITORS].sort());
   });
 
-  it("keeps the phone's bottom bar of five tabs, Tasks right after Projects", () => {
+  it("gives the bottom bar Home, Projects, Tasks, Gallery and Camera, not Account", () => {
     const layout = read(`${APP}/(tabs)/_layout.tsx`);
     const names = [...layout.matchAll(/<Tabs\.Screen\s+name="([^"]+)"/g)].map((m) => m[1]);
     expect(names).toEqual(["index", "projects", "tasks", "gallery", "account"]);
+    // Aj, 2027-01-01: "we shouldn't waste it on account stuff".
+    const bar = read("apps/mobile/src/components/TabBar.tsx");
+    const tabs = bar.indexOf('state.routes.filter((route) => route.name !== "account")');
+    expect(tabs).toBeGreaterThan(-1);
+    expect(bar.indexOf('accessibilityLabel="Camera"')).toBeGreaterThan(tabs);
   });
 
   it("mounts the menu once, around the signed-in stack", () => {
@@ -287,17 +292,16 @@ describe("menu destinations open inside the app", () => {
 
 describe("where the camera is offered", () => {
   /*
-   * Jon, 2026-09-29: the camera icon stayed on every page reached from the
-   * menu, and on Account settings "when i open the camera its not sure where
-   * to saved". Capture belongs to a job: each project page, and Home's own
-   * nearest-job action. The tab bar, shown on Projects, Photos and Account,
-   * carries none.
+   * Jon, 2026-09-29: on Account settings "when i open the camera its not sure
+   * where to saved". Aj, 2027-01-01, asked for a camera on the bar that needs no
+   * project: its photos go to the company feed, so it never guesses a job.
    */
-  it("the tab bar draws no camera on a phone or a tablet", () => {
+  it("the tab bar's camera posts to the company feed, and is not on Account", () => {
     const bar = read("apps/mobile/src/components/TabBar.tsx");
     expect(bar).not.toContain("useQuickCapture");
-    expect(bar).not.toContain("cameraButton");
-    expect(bar).not.toMatch(/icon=\{Camera\}/);
+    expect(bar).toContain("onPress={openCamera}");
+    expect(bar).toContain("const openCamera = useFeedCamera();");
+    expect(bar).toContain('if (state.routes[state.index]?.name === "account") return null;');
   });
 
   it("each project page opens the camera for that project", () => {
