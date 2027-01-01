@@ -769,17 +769,25 @@ describe("the template editor shows each field in one place", () => {
     expect(MANAGER).not.toContain("quickFields");
     expect(MANAGER).not.toContain("sampleOverrides");
     expect(MANAGER).toContain('fillPreview(editor.body.html, "sample")');
-
-    const panel = /<aside className="([^"]+)"/.exec(MANAGER);
-    expect(panel, "fields panel not found").not.toBeNull();
-    expect(panel![1]).toContain("hidden");
-    expect(panel![1]).toContain("md:block");
   });
-  it("the Fields panel is one list that inserts, with a tick for fields in use", () => {
+  it("offers fields in one place only, with a tick for those in use", () => {
     const aside = MANAGER.slice(MANAGER.indexOf("<aside"), MANAGER.indexOf("</aside>"));
-    expect(aside).toContain("onClick={() => insertPlaceholder(token)}");
+    expect(aside).toContain("onClick={() => onField(token)}");
     expect(aside).toContain("In use");
     expect(aside).not.toContain("All placeholders");
+  });
+  it("opens on the page, with one Add button instead of four menus", () => {
+    // "i don't know if it's the fonts or the size of the page or all the
+    // controls that we have around the sides."
+    expect(MANAGER).toContain("const [addOpen, setAddOpen] = useState(false);");
+    expect(MANAGER).toContain("<DocumentToolbar editor={tiptap} compact>");
+    for (const gone of ["<PlaceholderMenu", "<FormFieldMenu", "<SectionPicker"]) {
+      expect(MANAGER).not.toContain(gone);
+    }
+    // Every name the short list uses has to exist, or its tile does nothing.
+    const common = [...MANAGER.matchAll(/preset: "([^"]+)", icon/g)].map((m) => m[1]);
+    expect(common.length).toBeGreaterThan(3);
+    for (const name of common) expect(MANAGER).toContain(`label: "${name}",`);
   });
 });
 

@@ -30,11 +30,11 @@ const KINDS: {
   label: string;
   icon: ComponentType<{ className?: string }>;
 }[] = [
-  { kind: "check", label: "Check box", icon: SquareCheck },
-  { kind: "date", label: "Date", icon: CalendarDays },
-  { kind: "text", label: "Text box", icon: Type },
-  { kind: "initials", label: "Initials", icon: PenLine },
   { kind: "signature", label: "Signature", icon: Signature },
+  { kind: "initials", label: "Initials", icon: PenLine },
+  { kind: "date", label: "Date", icon: CalendarDays },
+  { kind: "check", label: "Check box", icon: SquareCheck },
+  { kind: "text", label: "Text box", icon: Type },
 ];
 
 /** The people to offer: the usual two, then anyone the document already names. */
@@ -91,7 +91,7 @@ function WhoPicker({
             e.preventDefault();
             add();
           }}
-          placeholder="Someone else, such as Property manager"
+          placeholder="Someone else"
           aria-label="Someone else"
           className="h-8 text-xs"
         />
@@ -119,13 +119,18 @@ export function stepPastSelectedNode(editor: Editor) {
   if (sel instanceof NodeSelection) editor.commands.setTextSelection(sel.to);
 }
 
-/** "Form field" in the toolbar: pick who fills it in, then what it is. */
-export function FormFieldMenu({ editor }: { editor: Editor }) {
-  const [open, setOpen] = useState(false);
+/** Pick who fills a field in, then what it is. */
+export function FormFieldPicker({
+  editor,
+  onInserted,
+}: {
+  editor: Editor;
+  onInserted?: () => void;
+}) {
   const [who, setWho] = useState(DEFAULT_SIGNERS[0]);
 
   const insert = (kind: DocumentFieldKind) => {
-    setOpen(false);
+    onInserted?.();
     stepPastSelectedNode(editor);
     // A gap before it if it would touch a word, and somewhere to type after it.
     const { $from } = editor.state.selection;
@@ -138,6 +143,21 @@ export function FormFieldMenu({ editor }: { editor: Editor }) {
       .run();
   };
 
+  return (
+    <div className="space-y-3">
+      <WhoPicker people={peopleFor(editor)} value={who} onChange={setWho} />
+      <div className="grid grid-cols-2 gap-2">
+        {KINDS.map(({ kind, label, icon: Icon }) => (
+          <AddTile key={kind} icon={Icon} label={label} onClick={() => insert(kind)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** "Form field" in a project document's toolbar: the same picker in a menu. */
+export function FormFieldMenu({ editor }: { editor: Editor }) {
+  const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -152,29 +172,37 @@ export function FormFieldMenu({ editor }: { editor: Editor }) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-80 space-y-3 p-3"
+        className="w-80 space-y-2 p-3"
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
-        <div className="space-y-2">
-          <div className="text-xs font-semibold text-foreground">Who fills it in?</div>
-          {open && <WhoPicker people={peopleFor(editor)} value={who} onChange={setWho} />}
-        </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {KINDS.map(({ kind, label, icon: Icon }) => (
-            <Button
-              key={kind}
-              type="button"
-              variant="outline"
-              size="sm"
-              className="justify-start"
-              onClick={() => insert(kind)}
-            >
-              <Icon className="mr-1.5 h-4 w-4 text-primary" /> {label}
-            </Button>
-          ))}
-        </div>
+        <div className="text-xs font-semibold text-foreground">Who fills it in?</div>
+        <FormFieldPicker editor={editor} onInserted={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** One thing the Add panel can put on the page. */
+export function AddTile({
+  icon: Icon,
+  label,
+  onClick,
+  ...props
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  onClick: () => void;
+  "aria-expanded"?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:border-primary hover:bg-primary/5 aria-expanded:border-primary"
+      {...props}
+    >
+      <Icon className="h-4 w-4 shrink-0 text-primary" /> {label}
+    </button>
   );
 }
 

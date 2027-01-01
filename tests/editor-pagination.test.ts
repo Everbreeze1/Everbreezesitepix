@@ -97,7 +97,10 @@ describe("automatic page breaks in the template editor", () => {
       "utf8",
     );
     const inserter = src.slice(src.indexOf("function BlockInserter("));
-    expect(inserter).toContain("insertContentAt(at,");
+    expect(inserter).toContain("insertBlocks(editor, Math.min(target.after,");
+    expect(src).toContain("insertContentAt(where,");
+    // The Add panel too: below the block the cursor is in, not at the cursor.
+    expect(src).toContain("empty ? { from: start, to: start + block.nodeSize }");
     expect(inserter).toContain("after: offset + node.nodeSize");
     expect(src).toContain("<BlockInserter");
   });
@@ -142,7 +145,7 @@ describe("blue fields explain themselves", () => {
   );
 
   it("shows a card saying where a clicked field's value comes from", () => {
-    const card = src.slice(src.indexOf("function FieldCard("), src.indexOf("function FieldsHint("));
+    const card = src.slice(src.indexOf("function FieldCard("), src.indexOf("function SaveStatus("));
     expect(card).toContain('sel.node.type.name !== "templateToken"');
     expect(card).toContain("fills in by itself");
     expect(card).toContain("Type my own text");
@@ -153,7 +156,7 @@ describe("blue fields explain themselves", () => {
   });
 
   it("tells a first-time author what the blue fields are", () => {
-    expect(src).toContain("<FieldsHint />");
-    expect(src).toContain("Blue fields fill in by themselves");
+    expect(src).toContain("Fills in by itself");
+    expect(src).toContain("Everlumen types these for you from the project");
   });
 });
