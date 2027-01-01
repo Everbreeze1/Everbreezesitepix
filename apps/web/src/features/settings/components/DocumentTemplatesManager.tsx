@@ -3279,6 +3279,10 @@ function SectionGrid({
  * often inside a table cell or halfway through a paragraph, which split it.
  * This button always adds between blocks: directly below the one beside it,
  * never inside it, so nothing around it moves except down.
+ *
+ * It sits INSIDE the page's own margin. Hanging it outside the sheet left a
+ * strip between the two that belongs to neither, and crossing it counted as
+ * leaving the page, so the button vanished before the pointer could reach it.
  */
 function BlockInserter({
   editor,
@@ -3293,12 +3297,17 @@ function BlockInserter({
   const [open, setOpen] = useState(false);
   const openRef = useRef(open);
   openRef.current = open;
+  const buttonRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const box = containerRef.current;
     if (!box) return;
     let frame = 0;
     let y = 0;
+    const cancel = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+    };
     const locate = () => {
       frame = 0;
       if (openRef.current || editor.isDestroyed) return;
@@ -3322,10 +3331,20 @@ function BlockInserter({
       }
     };
     const onMove = (e: PointerEvent) => {
+      // Hold still once the pointer is on the button. Its edge can overlap the
+      // next block's slack, and it must not jump away from under a click.
+      if (buttonRef.current?.contains(e.target as Node)) {
+        cancel();
+        return;
+      }
       y = e.clientY;
       if (!frame) frame = requestAnimationFrame(locate);
     };
-    const onLeave = () => {
+    const onLeave = (e: PointerEvent) => {
+      // Lifting a finger also counts as leaving, which would take the button
+      // away right after the tap that placed it.
+      if (e.pointerType === "touch") return;
+      cancel();
       if (!openRef.current) setTarget(null);
     };
     box.addEventListener("pointermove", onMove);
@@ -3333,7 +3352,7 @@ function BlockInserter({
     box.addEventListener("pointerdown", onMove);
     box.addEventListener("pointerleave", onLeave);
     return () => {
-      if (frame) cancelAnimationFrame(frame);
+      cancel();
       box.removeEventListener("pointermove", onMove);
       box.removeEventListener("pointerdown", onMove);
       box.removeEventListener("pointerleave", onLeave);
@@ -3364,8 +3383,9 @@ function BlockInserter({
 
   return (
     <div
+      ref={buttonRef}
       className="doc-chrome absolute z-10"
-      style={{ top: target.top, left: `calc(-${PAGE_IN.margin}in + 0.3in)` }}
+      style={{ top: target.top, left: "0.3in" }}
     >
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>

@@ -102,6 +102,22 @@ describe("automatic page breaks in the template editor", () => {
     expect(src).toContain("<BlockInserter");
   });
 
+  it("keeps the + on the page, so the pointer can reach it", () => {
+    const src = readFileSync(
+      "apps/web/src/features/settings/components/DocumentTemplatesManager.tsx",
+      "utf8",
+    );
+    const inserter = src.slice(
+      src.indexOf("function BlockInserter("),
+      src.indexOf("function fieldSource("),
+    );
+    // Hung outside the sheet, crossing the gap to it counted as leaving the page.
+    expect(inserter).toContain('left: "0.3in"');
+    expect(inserter).not.toContain("calc(-");
+    // And it stays put once the pointer is on it.
+    expect(inserter).toContain("buttonRef.current?.contains(");
+  });
+
   it("is wired into the template editor in place of the old dashed guides", () => {
     const src = readFileSync(
       "apps/web/src/features/settings/components/DocumentTemplatesManager.tsx",
