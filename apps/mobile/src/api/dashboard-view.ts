@@ -26,6 +26,8 @@ export type DashTask = {
   assignee_user_id?: string | null;
   assignee_email?: string | null;
   completed_at?: string | null;
+  /** Null on tasks finished before the database kept this. */
+  completed_by?: string | null;
 };
 
 /**
@@ -153,6 +155,15 @@ export function taskCounterpart(
   }
   const from = task.assigned_by ?? task.created_by ?? null;
   return from && from !== me ? { userId: from, email: null } : null;
+}
+
+/**
+ * "Done 2h ago by Sam", for a card in the history. Without the name when nobody
+ * was recorded, and null on a task with no finish time.
+ */
+export function finishedLabel(when: string | null, by: string | null): string | null {
+  if (!when) return null;
+  return by ? `Done ${when} by ${by}` : `Done ${when}`;
 }
 
 /**

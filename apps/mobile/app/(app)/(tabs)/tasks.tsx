@@ -8,6 +8,7 @@ import { TASK_HISTORY_LIMIT } from "@/api/dashboard";
 import {
   bucketOf,
   dueLabel,
+  finishedLabel,
   myTaskSections,
   placeTask,
   taskCounterpart,
@@ -121,11 +122,18 @@ export default function MyTasksScreen() {
     queryFn: listMentionable,
     staleTime: 5 * 60 * 1000,
   });
+  const nameOf = (userId: string | null, email: string | null = null): string => {
+    const person = peopleQuery.data?.find((row) => row.userId === userId);
+    return personName(person?.fullName, person?.email ?? email, "a teammate");
+  };
+  const finisher = (task: DashTask): string | null => {
+    if (!task.completed_by) return null;
+    return task.completed_by === user?.id ? "you" : nameOf(task.completed_by);
+  };
   const counterpart = (task: DashTask): string | null => {
     const other = taskCounterpart(task, side, user?.id);
     if (!other) return null;
-    const person = peopleQuery.data?.find((row) => row.userId === other.userId);
-    const name = personName(person?.fullName, person?.email ?? other.email, "a teammate");
+    const name = nameOf(other.userId, other.email);
     return side === "given" ? `To ${name}` : `From ${name}`;
   };
 
@@ -155,7 +163,12 @@ export default function MyTasksScreen() {
       const patch = statusPatch(status);
       const lists = [MY_OPEN_TASKS, user?.id];
       const project = ["project-tasks", task.project_id];
-      const moved = { ...task, ...patch };
+      // Who finished it is the database's to record. This is what it will say.
+      const moved = {
+        ...task,
+        ...patch,
+        completed_by: status === "done" ? (user?.id ?? null) : null,
+      };
       for (const done of [false, true]) {
         queryClient.setQueryData<DashTask[]>(personTasksKey(user?.id, side, done), (rows) =>
           rows ? placeTask(rows, moved, done === (status === "done")) : rows,
@@ -264,6 +277,7 @@ export default function MyTasksScreen() {
                     task={task}
                     project={projectName.get(task.project_id) ?? null}
                     person={counterpart(task)}
+                    finisher={finisher(task)}
                     onStatus={() => setChoosing(task)}
                   />
                 ))}
@@ -325,12 +339,15 @@ function MyTaskCard({
   task,
   project,
   person,
+  finisher = null,
   onStatus,
 }: {
   task: DashTask;
   project: string | null;
   /** "From Sam" or "To Sam". */
   person: string | null;
+  /** Who marked it done: "you" or a name. */
+  finisher?: string | null;
   onStatus: () => void;
 }) {
   const status = normaliseStatus(task.status);
@@ -338,7 +355,9 @@ function MyTaskCard({
   // Once it is finished, when that was is the only date left that matters.
   const urgent = !done && (task.priority === "high" || task.priority === "urgent");
   const due = done ? null : dueLabel(task.due_date);
-  const finished = done && task.completed_at ? `Done ${relativeTime(task.completed_at)}` : null;
+  const finished = done
+    ? finishedLabel(task.completed_at ? relativeTime(task.completed_at) : null, finisher)
+    : null;
   const bucket = bucketOf(task);
 
   return (
