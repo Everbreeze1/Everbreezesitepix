@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import type { DashTask } from "./dashboard-view";
+import type { DashTask, TaskSide } from "./dashboard-view";
 
 /**
  * What the home screen reads.
@@ -15,32 +15,55 @@ import type { DashTask } from "./dashboard-view";
  * somebody asks at a desk.
  */
 
-const TASK_FIELDS = "id, project_id, title, status, priority, due_date";
+const TASK_FIELDS =
+  "id, project_id, title, status, priority, due_date, created_by, assigned_by, assignee_user_id, assignee_email, completed_at";
+
+/** How many finished tasks the history reads, newest first. */
+export const TASK_HISTORY_LIMIT = 100;
 
 /**
- * Open tasks assigned to this person, across every project.
+ * One person's tasks across every project: the ones assigned to them (`mine`),
+ * or the ones they assigned to somebody else (`given`), still open or done.
  *
  * Filtered on the server rather than in JavaScript: a workspace with two
  * thousand tasks would otherwise send all of them to a phone to find the four
- * that matter. `status` is excluded rather than `completed_at` checked, because
- * the status column is what the runner writes and the two can disagree on a row
- * closed by an older client.
+ * that matter. `status` decides rather than `completed_at`, because the status
+ * column is what the runner writes and the two can disagree on a row closed by
+ * an older client.
  */
-export async function listMyOpenTasks(userId: string): Promise<DashTask[]> {
-  const { data, error } = await supabase
-    .from("tasks")
-    .select(TASK_FIELDS)
-    .eq("assignee_user_id", userId)
-    .neq("status", "done")
-    // Nulls last, so a task with no date never crowds out a dated one. Postgres
-    // sorts nulls first on ascending by default, which would put every undated
-    // task at the top of a list whose whole purpose is dates.
-    .order("due_date", { ascending: true, nullsFirst: false })
-    // A hard cap, past what the "99+" on the Tasks tab can tell apart.
-    .limit(200);
+export async function listPersonTasks(
+  userId: string,
+  side: TaskSide,
+  done: boolean,
+): Promise<DashTask[]> {
+  let query = supabase.from("tasks").select(TASK_FIELDS);
+  query =
+    side === "mine"
+      ? query.eq("assignee_user_id", userId)
+      : query
+          // No `assigned_by` means the creator handed it out, as the database reads it.
+          .or(`assigned_by.eq.${userId},and(assigned_by.is.null,created_by.eq.${userId})`)
+          // To somebody else. An invited person who has not joined is an email only.
+          .or(
+            `assignee_user_id.neq.${userId},and(assignee_user_id.is.null,assignee_email.not.is.null)`,
+          );
+  query = done
+    ? query
+        .eq("status", "done")
+        .order("completed_at", { ascending: false, nullsFirst: false })
+        .limit(TASK_HISTORY_LIMIT)
+    : query
+        .neq("status", "done")
+        // Nulls last, so a task with no date never crowds out a dated one. Postgres
+        // sorts nulls first on ascending by default, which would put every undated
+        // task at the top of a list whose whole purpose is dates.
+        .order("due_date", { ascending: true, nullsFirst: false })
+        // A hard cap, past what the "99+" on the Tasks tab can tell apart.
+        .limit(200);
 
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
-  const tasks = (data as DashTask[]) ?? [];
+  const tasks = (data as DashTask[] | null) ?? [];
   if (tasks.length === 0) return tasks;
 
   /*
@@ -55,6 +78,11 @@ export async function listMyOpenTasks(userId: string): Promise<DashTask[]> {
     .not("deleted_at", "is", null);
   const gone = new Set(((trashed.data as { id: string }[] | null) ?? []).map((row) => row.id));
   return tasks.filter((task) => !gone.has(task.project_id));
+}
+
+/** Open tasks assigned to this person: what Home and the Tasks tab's count read. */
+export function listMyOpenTasks(userId: string): Promise<DashTask[]> {
+  return listPersonTasks(userId, "mine", false);
 }
 
 /**
