@@ -221,3 +221,12 @@ export {
   withCompanyDetails,
   type CompanyDetails,
 } from "./company-details";
+export {
+  clearSignatures,
+  isSignatureSlot,
+  isSigned,
+  signatureLines,
+  SIGNATURE_PANEL_HTML,
+  SIGNATURE_SIZE,
+  SIGNATURE_SLOT_SRC,
+} from "./signature";

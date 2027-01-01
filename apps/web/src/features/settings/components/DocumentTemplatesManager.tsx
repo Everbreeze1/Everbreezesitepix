@@ -70,6 +70,7 @@ import { FillField, MergeToken } from "@/lib/tiptap-fill-field";
 import { DocumentToolbar } from "@/features/projects/components/DocumentToolbar";
 import { TemplateToken, pillsToTokens, tokensToPills } from "@/lib/tiptap-template-token";
 import { Pagination, documentHeading, refreshPagination } from "@/lib/tiptap-pagination";
+import { SIGNATURE_PANEL_HTML, SIGNATURE_SLOT_SRC } from "@everlumen/shared";
 import { photoRowHtml } from "@/lib/tiptap-photo-slot";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -2534,6 +2535,7 @@ function ChipStyles() {
       .doc-page .doc-preview table p { margin: 0; }
       .doc-page img { max-width: 100%; border-radius: 6px; }
       .doc-page img[width][height] { object-fit: cover; }
+      .doc-page img[width][height][alt$="signature" i] { object-fit: contain; }
       .doc-page p > img,
       .doc-page p > .tiptap-photo { display: inline-block; vertical-align: top; margin-right: 6px; }
       .doc-page p > img:last-child,
@@ -2687,6 +2689,7 @@ function DocumentEditorSurface({
       "photo-slot": PHOTO_SLOT,
       "photo-before": PHOTO_SLOT_BEFORE,
       "photo-after": PHOTO_SLOT_AFTER,
+      signature: SIGNATURE_SLOT_SRC,
     },
     labelFor: tokenLabel,
   });
@@ -3245,7 +3248,7 @@ const SECTION_PRESETS: {
   {
     label: "Signature",
     thumb: "signature",
-    html: "<hr/><p><strong>Prepared by:</strong> {{prepared_by}}</p><p><strong>Signature:</strong> ______________________</p><p><strong>Date:</strong> {{date}}</p>",
+    html: SIGNATURE_PANEL_HTML,
   },
 ];
 

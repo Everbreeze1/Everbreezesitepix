@@ -637,6 +637,14 @@
 .tiptap img[width][height] {
   object-fit: cover;
 }
+/* A signature is shown whole, never cropped to its box. */
+.tiptap img[width][height][alt$="signature" i] {
+  object-fit: contain;
+}
+/* Dark ink on a clear background, so it needs paper under it in dark mode. */
+.tiptap img[src^="data:image/png"][alt$="signature" i] {
+  background: white;
+}
 .tiptap img.ProseMirror-selectednode,
 .tiptap .tiptap-photo.ProseMirror-selectednode {
   outline: 2px solid var(--primary);

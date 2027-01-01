@@ -351,3 +351,14 @@ describe("the editor", () => {
     expect(firstDifference(was, [])).toBe(0);
   });
 });
+
+describe("a signature panel", () => {
+  it("keeps the spot to sign, by name, for the editor to draw", () => {
+    const html = `<table><tbody><tr><td><p><img src="signature" width="100%" height="96" alt="Customer signature"></p></td></tr></tbody></table>`;
+    const { pieces } = parseTemplateEdit(
+      JSON.stringify({ reply: "Done.", document: [{ html }] }),
+      input(),
+    );
+    expect(JSON.stringify(pieces)).toContain('src=\\"signature\\"');
+  });
+});

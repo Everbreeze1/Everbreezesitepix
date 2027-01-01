@@ -1,5 +1,6 @@
 import Image from "@tiptap/extension-image";
 import { mergeAttributes } from "@tiptap/core";
+import { isSignatureSlot, isSigned } from "@everlumen/shared";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 /**
@@ -109,7 +110,7 @@ export const ProjectImage = Image.extend({
         if (w && h) {
           img.style.width = "100%";
           img.style.height = "100%";
-          img.style.objectFit = "cover";
+          img.style.objectFit = isSignature(n.attrs) ? "contain" : "cover";
         } else {
           img.style.width = "";
           img.style.height = "";
@@ -147,5 +148,14 @@ export const ProjectImage = Image.extend({
 
 /** True for a template photo slot that has not been filled with a real photo. */
 export function isPhotoSlot(attrs: Record<string, unknown>): boolean {
-  return !attrs["data-photo-id"] && String(attrs.src ?? "").startsWith("data:image/svg+xml");
+  return (
+    !attrs["data-photo-id"] &&
+    String(attrs.src ?? "").startsWith("data:image/svg+xml") &&
+    !isSignatureSlot(attrs)
+  );
+}
+
+/** A spot to sign, signed or not. Never filled from the photo picker. */
+export function isSignature(attrs: Record<string, unknown>): boolean {
+  return isSignatureSlot(attrs) || isSigned({ ...attrs, photoId: attrs["data-photo-id"] });
 }
