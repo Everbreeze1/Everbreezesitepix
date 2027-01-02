@@ -177,8 +177,16 @@ describe("the screen", () => {
     // Creating something and being left on the list is the shape of bug where
     // people press the button twice.
     expect(sheet()).toContain("onCreated");
-    expect(read("apps/mobile/app/(app)/project/[id]/documents.tsx")).toContain(
-      'router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } })',
-    );
+    expect(read("apps/mobile/app/(app)/project/[id]/documents.tsx")).toContain("openNew(page.id);");
   });
+
+  it.each(["app/(app)/project/[id]/documents.tsx", "src/components/GenerateReportSheet.tsx"])(
+    "asks to save or discard whatever %s just made",
+    (file) => {
+      // The mark has to be set before the page opens, whichever way it was made.
+      expect(read(`apps/mobile/${file}`)).toMatch(
+        /markNewReport\(pageId, [^)]+\);[^}]*router\.push\(\{ pathname: "\/page\/\[pageId\]"/,
+      );
+    },
+  );
 });

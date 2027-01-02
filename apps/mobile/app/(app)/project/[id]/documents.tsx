@@ -26,6 +26,7 @@ import {
   moveTargets,
   type FolderGroup,
 } from "@/api/folders-view";
+import { markNewReport } from "@/lib/new-reports";
 import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
 import { TemplatePickerSheet } from "@/ui/TemplatePickerSheet";
 import { spacing, useTheme } from "@/theme";
@@ -246,6 +247,12 @@ export default function ProjectDocumentsScreen() {
     [folders, move],
   );
 
+  /** Leaving a document just made asks whether to save or discard it. */
+  const openNew = (pageId: string) => {
+    markNewReport(pageId, "document");
+    router.push({ pathname: "/page/[pageId]", params: { pageId } });
+  };
+
   const create = useMutation({
     // Blank, deliberately. The seeded document templates produce HTML full of
     // tables, images and styled spans, which the phone editor correctly refuses
@@ -254,7 +261,7 @@ export default function ProjectDocumentsScreen() {
     mutationFn: () => createPage({ projectId: id!, template: "blank" }),
     onSuccess: (page) => {
       void queryClient.invalidateQueries({ queryKey });
-      router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
+      openNew(page.id);
     },
     onError: (error: unknown) =>
       setFailure(error instanceof Error ? error.message : "Could not create that document."),
@@ -272,7 +279,7 @@ export default function ProjectDocumentsScreen() {
     mutationFn: (pageId: string) => duplicatePage(pageId),
     onSuccess: (page) => {
       void queryClient.invalidateQueries({ queryKey });
-      router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
+      openNew(page.id);
     },
     onError: (error: unknown) =>
       setFailure(error instanceof Error ? error.message : "Could not copy that document."),
@@ -616,7 +623,7 @@ export default function ProjectDocumentsScreen() {
           // The tree has a new row in it, and the person expects to land on the
           // document they just made rather than back at the list.
           void queryClient.invalidateQueries({ queryKey });
-          router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
+          openNew(page.id);
         }}
       />
     </>

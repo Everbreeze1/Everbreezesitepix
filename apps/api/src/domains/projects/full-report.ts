@@ -62,6 +62,8 @@ export function buildFullReportPrompt(args: {
   address: string;
   clientName: string | null;
   period: string;
+  /** The work ran over more than one day, so each item needs its date. */
+  severalDays: boolean;
   photos: FullReportPromptPhoto[];
   writeUps: string[];
   photosPerPage: PhotosPerPage;
@@ -90,7 +92,7 @@ STRUCTURE (this decides how the pages are laid out, follow it exactly):
 - At most ${args.maxPhotoSections} section(s). Group by area, system, trade or stage of the work. Never one section per photo.
 - Every section carries at least ${Math.min(args.photos.length, args.photosPerPage)} photo(s), unless there are not that many left.
 - Headings are short noun phrases, such as "Condenser replacement" or "Interior, second floor". Not sentences.
-- Section bodies: short prose, or tight bullets (<ul><li>) naming a component and what was done to it, with the date where one is given. Do not describe the photos one by one: each prints with its own note under it.
+- Section bodies: short prose, or tight bullets (<ul><li>) naming a component and what was done to it. ${args.severalDays ? "Add the date where one is given." : "All of it was on one day, so the introduction gives the date and nothing else repeats it."} Do not describe the photos one by one: each prints with its own note under it.
 - Put a photo in a section only when its note, labels or stage show that it belongs there. Leave the rest out of every section: they are added at the end as further photos.
 
 OUTPUT:
@@ -241,6 +243,7 @@ export async function generateFullReportService(
             address,
             clientName: project.client_name ?? null,
             period,
+            severalDays: digest.days > 1,
             photos: noted.map((p) => ({ ...p, note: p.note.slice(0, MAX_NOTE_CHARS) })),
             writeUps: material.writeUps.map((w) => {
               const when = longDate(w.documentedAt);

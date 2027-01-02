@@ -53,6 +53,7 @@ import {
 /** How long the typing has to stop for before the page saves itself. */
 const AUTOSAVE_MS = 1500;
 
+const IS_CONFLICT = /conflict|modified|stale|updated|changed by someone/i;
 const CONFLICT =
   "Somebody else changed this page while you had it open. Load their version, then make your change again.";
 
@@ -79,6 +80,10 @@ export default function PageScreen() {
   const savedTitle = useRef("");
   /** The `updated_at` the next save must match. */
   const version = useRef<string | null>(null);
+  /** How it was when opened, or last saved by hand: where Discard goes back to. */
+  const opened = useRef({ title: "", phoneHtml: "", html: "" });
+  /** The save on its way, so putting the page back can wait for it. */
+  const inFlight = useRef<Promise<unknown>>(Promise.resolve());
   /** A save was asked for while one was in flight: run it once that lands. */
   const again = useRef(false);
 
@@ -105,23 +110,34 @@ export default function PageScreen() {
     // it untouched never writes it back.
     savedHtml.current = docHtml(parsed);
     savedTitle.current = page.title;
+    // Pulling to refresh brings back our own saves: that is not a new start.
+    if (page.updated_at !== version.current)
+      opened.current = {
+        title: page.title,
+        phoneHtml: savedHtml.current,
+        html: page.content_html ?? "",
+      };
     version.current = page.updated_at;
     setLoaded(true);
   }, [page, loaded]);
 
   const save = useMutation({
-    mutationFn: (args: { title?: string; contentHtml?: string }) =>
-      savePage({
+    mutationFn: (args: { title?: string; contentHtml?: string }) => {
+      const write = savePage({
         pageId: pageId!,
         // A rejection means somebody else has changed the page since, which is
         // information rather than an error.
         expectedUpdatedAt: version.current ?? page!.updated_at,
         ...args,
-      }),
-    onSuccess: (result, args) => {
-      if (result.updatedAt) version.current = result.updatedAt;
-      if (args.contentHtml !== undefined) savedHtml.current = args.contentHtml;
-      if (args.title !== undefined) savedTitle.current = args.title;
+      }).then((result) => {
+        if (result.updatedAt) version.current = result.updatedAt;
+        if (args.contentHtml !== undefined) savedHtml.current = args.contentHtml;
+        if (args.title !== undefined) savedTitle.current = args.title;
+      });
+      inFlight.current = write.catch(() => {});
+      return write;
+    },
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey });
       setFailure(null);
       if (again.current) {
@@ -133,11 +149,11 @@ export default function PageScreen() {
     onError: (error: unknown) => {
       setAskedToSave(false);
       const message = error instanceof Error ? error.message : "That did not save.";
-      setFailure(
-        /conflict|modified|stale|updated|changed by someone/i.test(message) ? CONFLICT : message,
-      );
+      setFailure(IS_CONFLICT.test(message) ? CONFLICT : message);
     },
   });
+
+  const discarded = useRef(false);
 
   /**
    * Write back whatever differs from what was last saved, title and body in one
@@ -145,7 +161,7 @@ export default function PageScreen() {
    * token, and the second would be refused as somebody else's change.
    */
   const commit = useCallback(() => {
-    if (!loaded) return;
+    if (!loaded || discarded.current) return;
     if (save.isPending) {
       again.current = true;
       return;
@@ -163,22 +179,52 @@ export default function PageScreen() {
   // never blurs a field) is not lost to the back button.
   const commitRef = useRef<() => void>(() => {});
   commitRef.current = commit;
-  const discarded = useRef(false);
   useFocusEffect(
     useCallback(
       () => () => {
-        if (!discarded.current) commitRef.current();
+        commitRef.current();
       },
       [],
     ),
   );
+
+  const now = loaded ? { title: title.trim() || savedTitle.current, html: docHtml(blocks) } : null;
   useSaveOrDiscard({
     kind: "page",
     id: pageId,
+    changed:
+      now !== null && (now.title !== opened.current.title || now.html !== opened.current.phoneHtml),
+    revert: async () => {
+      discarded.current = true;
+      try {
+        await inFlight.current;
+        const was = opened.current;
+        // Nothing typed had been written yet: the stored page is still as it was.
+        if (savedHtml.current === was.phoneHtml && savedTitle.current === was.title) return;
+        await savePage({
+          pageId: pageId!,
+          expectedUpdatedAt: version.current ?? page!.updated_at,
+          title: was.title,
+          contentHtml: was.html,
+        });
+      } catch (error) {
+        // Somebody else's version is the one stored, and it stays.
+        if (error instanceof Error && IS_CONFLICT.test(error.message)) return;
+        discarded.current = false;
+        throw error;
+      }
+    },
     onDiscarded: () => {
       discarded.current = true;
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
+  /** Saved by hand: what is there now is what Discard goes back to. */
+  const keepNow = () => {
+    if (pageId) keepNewReport(pageId);
+    const html = docHtml(blocks);
+    opened.current = { title: title.trim() || savedTitle.current, phoneHtml: html, html };
+  };
 
   const dirty =
     loaded &&
@@ -253,7 +299,7 @@ export default function PageScreen() {
       void queryClient.invalidateQueries({ queryKey });
       setFailure(null);
       if (!enable) return;
-      if (pageId) keepNewReport(pageId);
+      keepNow();
       const url = publicUrl("pages", token);
       if (!url) {
         setFailure("Sharing is not set up for this workspace, so there is no link to send.");
@@ -353,10 +399,11 @@ export default function PageScreen() {
             ? {
                 headerRight: () => (
                   <Button
-                    label="Done"
+                    label="Save"
                     variant="ghost"
                     size="sm"
                     onPress={() => {
+                      keepNow();
                       commit();
                       setEditing(false);
                     }}
@@ -372,7 +419,7 @@ export default function PageScreen() {
                     disabled={askedToSave && !savedByHand}
                     onPress={() => {
                       setAskedToSave(true);
-                      if (pageId) keepNewReport(pageId);
+                      keepNow();
                       commit();
                     }}
                   />

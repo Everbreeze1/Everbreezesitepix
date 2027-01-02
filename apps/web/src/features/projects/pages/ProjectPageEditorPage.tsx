@@ -107,8 +107,8 @@ import {
   type TextSnippet,
 } from "@/lib/text-snippets.functions";
 import { emptySlotFor, isSignatureSlot } from "@everlumen/shared";
-import { useSaveOrDiscard } from "@/features/projects/components/use-save-or-discard";
-import { isNewReport } from "@/features/projects/utils/new-report";
+import { savedMessage, useSaveOrDiscard } from "@/features/projects/components/use-save-or-discard";
+import { keepNewReport, newReportKind } from "@/features/projects/utils/new-report";
 import { FormFieldMenu } from "@/features/projects/components/FormFieldMenu";
 import {
   SendForSignatureDialog,
@@ -143,6 +143,13 @@ function stripHtml(html: string): string {
     .trim();
 }
 
+interface PageBody {
+  title: string;
+  contentHtml: string;
+  headerHtml: string | null;
+  footerHtml: string | null;
+}
+
 export function ProjectPageEditorPage() {
   const { projectId, pageId } = useParams({ from: "/_app/projects/$projectId_/pages/$pageId" });
   const navigate = useNavigate();
@@ -170,9 +177,18 @@ export function ProjectPageEditorPage() {
    * leave-confirmation stopped guarding an edit that was never written.
    */
   const editCountRef = useRef(0);
+  /** How it was when opened, or last saved by hand: where Discard goes back to. */
+  const openedRef = useRef<PageBody | null>(null);
+  /** Edited since then, whether or not the autosave has stored it. */
+  const changedRef = useRef(false);
+  /** Anything written since then, so Discard knows if there is a row to undo. */
+  const wroteRef = useRef(false);
+  /** Discarded: no autosave may land after it. */
+  const discardedRef = useRef(false);
   function markDirty() {
     dirtyRef.current = true;
     unsavedRef.current = true;
+    changedRef.current = true;
     editCountRef.current += 1;
     setSavedByHand(false);
   }
@@ -210,7 +226,7 @@ export function ProjectPageEditorPage() {
    * all. Back should land where the thing you were just reading is listed.
    */
   // Read once: saving it clears the mark, and Back should still go to Reports.
-  const openedNew = useMemo(() => isNewReport(pageId), [pageId]);
+  const openedNew = useMemo(() => newReportKind(pageId) === "report", [pageId]);
   const backPanel: "documents" | "reports" | undefined = isDailyLog
     ? // The Capture flow, on the Photos tab, where the log is surfaced.
       undefined
@@ -461,6 +477,14 @@ export function ProjectPageEditorPage() {
         setFolderId(res.page.folder_id ?? null);
         setAiKind((res.page as { source_template?: string | null }).source_template ?? null);
         versionRef.current = res.page.updated_at;
+        openedRef.current = {
+          title: res.page.title,
+          contentHtml: res.page.content_html ?? "",
+          headerHtml: res.page.header_html ?? null,
+          footerHtml: res.page.footer_html ?? null,
+        };
+        changedRef.current = false;
+        wroteRef.current = false;
         editor?.commands.setContent(res.page.content_html || "", { emitUpdate: false });
         // `emitUpdate: false` keeps loading from counting as an edit, but it
         // also means `onUpdate` does not fire - so the serialised `html` below
@@ -605,6 +629,7 @@ export function ProjectPageEditorPage() {
     const run = saveChain.current
       .catch(() => {})
       .then(async () => {
+        if (discardedRef.current) return false;
         setSaving(true);
         // Read at request time, not from the debounced snapshots - see latestRef.
         const latest = latestRef.current;
@@ -646,6 +671,7 @@ export function ProjectPageEditorPage() {
             setUpdatedAt(res.updatedAt);
           }
           if (titleToSave) savedTitleRef.current = titleToSave;
+          wroteRef.current = true;
           // Only if nothing was typed while this request was in flight -
           // otherwise the leave-confirmation would stop guarding an edit this
           // save never carried.
@@ -702,7 +728,42 @@ export function ProjectPageEditorPage() {
     loading,
   ]);
 
-  /** A report made a moment ago: leaving asks whether to save or discard it. */
+  /** Saved by hand: what is on screen is what Discard goes back to. */
+  function acceptChanges() {
+    const latest = latestRef.current;
+    openedRef.current = {
+      title: latest.title.trim() || savedTitleRef.current,
+      contentHtml: latest.html,
+      headerHtml: latest.showHeader ? latest.headerHtml : null,
+      footerHtml: latest.showFooter ? latest.footerHtml : null,
+    };
+    changedRef.current = false;
+    wroteRef.current = false;
+  }
+
+  /** Put the stored page back to how it was when it was opened. */
+  async function revertChanges() {
+    discardedRef.current = true;
+    try {
+      // A save still on its way would otherwise land on top.
+      await saveChain.current.catch(() => {});
+      if (!wroteRef.current || !openedRef.current) return;
+      await updateProjectPage({
+        data: {
+          pageId,
+          ...openedRef.current,
+          expectedUpdatedAt: versionRef.current ?? undefined,
+        },
+      });
+    } catch (e: any) {
+      // Somebody else's version is the one stored, and it stays.
+      if (e?.status === 409) return;
+      discardedRef.current = false;
+      throw e;
+    }
+  }
+
+  /** Made or changed here: leaving asks whether to save or discard it. */
   const newReport = useSaveOrDiscard({
     reportId: pageId,
     save: flushPendingSave,
@@ -710,13 +771,16 @@ export function ProjectPageEditorPage() {
       // A save still on its way would otherwise land on a deleted page.
       await saveChain.current.catch(() => {});
       await deleteProjectPage({ data: { pageId } });
+      discardedRef.current = true;
     },
+    revert: revertChanges,
+    accept: acceptChanges,
   });
 
   useBlocker({
     shouldBlockFn: async () => {
-      if (newReport.undecided && !loading) return newReport.shouldStay();
       if (freshRef.current && !dirtyRef.current) {
+        keepNewReport(pageId);
         // Never-edited page created via "Create" - drop it instead of leaving an
         // empty "Untitled" entry cluttering the Documents list.
         try {
@@ -726,15 +790,10 @@ export function ProjectPageEditorPage() {
         }
         return false;
       }
-      if (!unsavedRef.current) return false;
-      const proceed = await confirm({
-        title: "Leave without saving?",
-        description: "You have unsaved changes. If you leave now, they won't be saved.",
-        confirmText: "Leave",
-        cancelText: "Stay",
-        variant: "destructive",
-      });
-      return !proceed;
+      if (loading) return false;
+      if (newReport.undecided || changedRef.current) return newReport.shouldStay();
+      // Kept already (the link was shared), with the last words still unstored.
+      return !(await flushPendingSave());
     },
     enableBeforeUnload: () => unsavedRef.current,
   });
@@ -922,9 +981,9 @@ export function ProjectPageEditorPage() {
     // Typed on while the save was in flight: that edit is not stored yet.
     if (unsavedRef.current) return;
     setSavedByHand(true);
-    const wasNew = newReport.undecided;
+    const { made } = newReport;
     newReport.keep();
-    toast.success(wasNew ? "Report saved" : "Document saved");
+    toast.success(made ? savedMessage(made) : "Document saved");
   }
 
   async function handleExport() {
@@ -1190,7 +1249,7 @@ export function ProjectPageEditorPage() {
                 <Loader2 className="h-3 w-3 animate-spin" /> Saving…
               </span>
             ) : newReport.undecided ? (
-              <span className="hidden sm:inline">New report</span>
+              <span className="hidden sm:inline">New {newReport.made}</span>
             ) : updatedAt ? (
               <span className="hidden sm:inline">
                 Last updated {new Date(updatedAt).toLocaleString()}

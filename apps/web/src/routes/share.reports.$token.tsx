@@ -54,6 +54,7 @@ function toDocModel(d: PublicProjectReport): ReportDocModel | null {
         photo_id: p.photo_id,
         image_url: p.image_url,
         caption: p.caption,
+        taken: p.taken,
       })),
     })),
   };

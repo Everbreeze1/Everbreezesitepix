@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
+import { markNewReport } from "@/features/projects/utils/new-report";
 import { createProjectPage } from "@/lib/project-pages.functions";
 import { ChoosePageTemplateDialog } from "@/features/projects/components/ChoosePageTemplateDialog";
 import { UseTemplateDialog } from "@/features/projects/components/UseTemplateDialog";
@@ -65,6 +66,8 @@ export function GenerateDocumentMenu({
 
   const openPage = (pageId: string) => {
     onCreated?.();
+    // Leaving it asks whether to save or discard it.
+    markNewReport(pageId, "document");
     navigate({ to: "/projects/$projectId/pages/$pageId", params: { projectId, pageId } });
   };
 

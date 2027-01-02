@@ -426,3 +426,25 @@ export async function signReportPhotos(ids: readonly string[]): Promise<Record<s
   }
   return signPhotoUrls(rows);
 }
+
+export type ReportPhotoFacts = {
+  taken_at: string | null;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+/** When and where photos were taken, by id. */
+export async function reportPhotoFacts(
+  ids: readonly string[],
+): Promise<Record<string, ReportPhotoFacts>> {
+  const out: Record<string, ReportPhotoFacts> = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase
+      .from("photos")
+      .select("id, taken_at, latitude, longitude")
+      .in("id", ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const row of (data as (ReportPhotoFacts & { id: string })[]) ?? []) out[row.id] = row;
+  }
+  return out;
+}

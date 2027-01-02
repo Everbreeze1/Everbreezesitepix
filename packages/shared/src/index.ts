@@ -107,6 +107,8 @@ export {
   type DraftReportSection,
 } from "./report-autostructure";
 export { placeNewSection, type SectionPlacement } from "./report-section-order";
+export { ReportUndo } from "./report-undo";
+export { saveQuestion, type NewKind, type SaveQuestion } from "./save-question";
 export {
   INDUSTRIES,
   INDUSTRY_IDS,
@@ -297,3 +299,4 @@ export {
   signingFields,
   type SigningField,
 } from "./document-signing";
+export { photoDatesZone, withPhotoDates, photoTakenLabel } from "./report-photo-dates";

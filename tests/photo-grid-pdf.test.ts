@@ -25,7 +25,6 @@ const photo = (n: number, caption: string | null = `Caption ${n}`): GeneratedPho
   // draw the cell with no image, which is one of the cases worth covering.
   id: `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`,
   caption,
-  takenAt: "2026-08-01T10:00:00Z",
 });
 
 async function pageCount(html: string): Promise<number> {

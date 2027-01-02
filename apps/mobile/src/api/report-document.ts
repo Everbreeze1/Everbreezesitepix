@@ -1,7 +1,10 @@
 import {
+  photoDatesZone,
+  photoTakenLabel,
   planSectionPages,
   richIsEmpty,
   richToPlainText,
+  sanitizeCaption,
   type RichBlock,
 } from "@everlumen/shared";
 
@@ -39,6 +42,8 @@ export type ReportDocPhoto = {
   uri: string | null;
   /** Plain text, markup removed. Empty when there is no caption. */
   caption: string;
+  /** When it was taken, if the report shows that. */
+  taken: string | null;
 };
 
 export type ReportDocPage = {
@@ -71,6 +76,7 @@ export type ReportDocInput = {
   report: {
     title: string;
     subtitle: string | null;
+    summary?: string | null;
     created_at: string;
     photos_per_page: number;
     cover_enabled: boolean;
@@ -87,6 +93,8 @@ export type ReportDocInput = {
     photos: ReadonlyArray<{ photo_id: string; caption: string }>;
   }>;
   urls: Record<string, string | undefined>;
+  /** When each photo was taken, needed only if the report shows it. */
+  takenAt?: Record<string, string | null | undefined>;
   project: ReportDocProject | null;
   company: ReportDocCompany | null;
   authorName: string | null;
@@ -116,10 +124,12 @@ export function plainLine(value: string | null | undefined): string {
 
 export function buildReportDocument(input: ReportDocInput): ReportDoc {
   const { report } = input;
+  const zone = photoDatesZone(report.summary);
   const photo = (photoId: string, caption: string): ReportDocPhoto => ({
     photoId,
     uri: input.urls[photoId] ?? null,
-    caption: richIsEmpty(caption) ? "" : plainLine(caption),
+    caption: richIsEmpty(caption) ? "" : plainLine(sanitizeCaption(caption)),
+    taken: zone ? photoTakenLabel(input.takenAt?.[photoId], zone) : null,
   });
 
   // Photos counted once each, cover and sections together, as the web counts.
