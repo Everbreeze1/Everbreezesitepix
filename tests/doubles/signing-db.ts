@@ -63,7 +63,10 @@ export function fakeDb(userId = "u1") {
       insert: (p: any) => ((op = "insert"), (payload = p), o),
       update: (p: any) => ((op = "update"), (payload = p), o),
       delete: () => ((op = "delete"), o),
-      eq: (k: string, v: any) => (f.push((r) => r[k] === v), o),
+      eq: (k: string, v: any) => (
+        f.push((r) => (k === "pdf->>path" ? r.pdf?.path : r[k]) === v),
+        o
+      ),
       in: (k: string, v: any[]) => (f.push((r) => v.includes(r[k])), o),
       ilike: (k: string, v: string) => (
         f.push((r) => String(r[k]).toLowerCase() === v.toLowerCase()),
@@ -111,6 +114,16 @@ export function fakeDb(userId = "u1") {
           error: null,
         }),
         createSignedUrl: async () => ({ data: null }),
+        createSignedUrls: async (ps: string[]) => ({
+          data: ps.map((p) => ({ signedUrl: `https://files.test/${p}` })),
+          error: null,
+        }),
+        info: async (p: string) =>
+          files[p]
+            ? { data: { size: files[p].length }, error: null }
+            : { data: null, error: { message: "missing" } },
+        copy: async (a: string, b: string) => ((files[b] = files[a]), { error: null }),
+        remove: async (ps: string[]) => (ps.forEach((p) => delete files[p]), { error: null }),
       }),
     },
   };

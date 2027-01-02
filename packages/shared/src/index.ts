@@ -295,8 +295,25 @@ export {
   SIGNING_CONSENT,
   fillSigningFields,
   markSigningFields,
+  missingAnswers,
   missingSignatures,
   signingFields,
   type SigningField,
 } from "./document-signing";
 export { photoDatesZone, withPhotoDates, photoTakenLabel } from "./report-photo-dates";
+export {
+  fitPdfBox,
+  isDrawnBox,
+  isInvoiceFolder,
+  MAX_PDF_BOXES,
+  MAX_PDF_BYTES,
+  MAX_PDF_PAGES,
+  newPdfBox,
+  PDF_BOX_NAMES,
+  pdfBoxesHtml,
+  pdfSheetHtml,
+  pdfTextSize,
+  readPdfBoxes,
+  type PdfBox,
+  type PdfFile,
+} from "./pdf-boxes";

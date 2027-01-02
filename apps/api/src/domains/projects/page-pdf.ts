@@ -10,6 +10,8 @@ import {
 } from "pdf-lib";
 import type { AuthedContext } from "../../lib/user-context";
 import { getSupabaseAdmin } from "../../lib/supabase";
+import { stampPdf } from "./pdf-file";
+import { pagePdf } from "./pdf-pages";
 import { resolvePageImages, resolveHeaderFooterTokens, resolvePageTokens } from "./pages";
 
 // ============================================================
@@ -159,7 +161,7 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-function sanitizeForWinAnsi(s: string): string {
+export function sanitizeForWinAnsi(s: string): string {
   return s
     .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
     .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
@@ -1484,6 +1486,8 @@ export async function generatePagePdfService(
     .eq("id", data.pageId)
     .single();
   if (error || !row) throw new Error("Page not found");
+  const pdf = await pagePdf(ctx.supabase, data.pageId);
+  if (pdf) return stampPdf(pdf, row.content_html ?? "", row.title);
 
   const [contentHtml, headerHtml, footerHtml] = await Promise.all([
     // Body merge fields resolve for the PDF too. The editor saves them back as
@@ -1510,10 +1514,12 @@ export async function getPublicProjectPagePdfService(
   const admin = getSupabaseAdmin();
   const { data: row, error } = await (admin as any)
     .from("project_pages")
-    .select("project_id, created_by, title, content_html, header_html, footer_html, revoked_at")
+    .select("id, project_id, created_by, title, content_html, header_html, footer_html, revoked_at")
     .eq("share_token", data.token)
     .maybeSingle();
   if (error || !row || row.revoked_at) throw new Error("Page not available");
+  const pdf = await pagePdf(admin, row.id);
+  if (pdf) return stampPdf(pdf, row.content_html ?? "", row.title);
 
   const supa = admin as any;
   // Scoped to this page's project: `supa` is the service-role client, and the
