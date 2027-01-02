@@ -431,7 +431,7 @@ export default function BlueprintScreen() {
             <EmptyState
               icon={Plus}
               title="Nothing in it yet"
-              body="Add the checklists, documents and report templates a job of this kind needs. Applying the template creates them all on the project."
+              body="Add the checklists and documents a job of this kind needs. Applying the template creates them all on the project."
               action={
                 canManage
                   ? { label: "Add a section", onPress: () => setAdding(true), icon: Plus }

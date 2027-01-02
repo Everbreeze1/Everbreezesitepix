@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { SHOW_WORKFLOWS, parseReportTemplateStructure } from "@everlumen/shared";
+import {
+  PROJECT_TEMPLATES_ADD_REPORTS,
+  SHOW_WORKFLOWS,
+  parseReportTemplateStructure,
+} from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { isMissingColumn, isMissingTable } from "../../lib/postgrest";
 import type { ServiceContext } from "../../lib/user-context";
@@ -309,6 +313,9 @@ export async function applyProjectBlueprintService(
         if (madePageId) createdIds.project_pages.push(madePageId);
         counts.documents++;
       } else if (it.kind === "report") {
+        // Reports are only started from the job's Reports tab. A template that
+        // still holds one keeps it, unlisted.
+        if (!PROJECT_TEMPLATES_ADD_REPORTS) continue;
         const { data: r } = await supabaseAdmin
           .from("report_templates" as any)
           .select("name, subtitle, sections")

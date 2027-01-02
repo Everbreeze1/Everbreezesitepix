@@ -55,3 +55,13 @@ export function suggestedTemplateName(args: {
   if (source) return source;
   return titleWithinProject(args.title, args.projectName);
 }
+
+/**
+ * Whether using a project template also makes reports on the job.
+ *
+ * Off: the owner wants reports started from one place, New report in the job's
+ * Reports tab. A blank report appearing with every new job read as a phantom.
+ * Report sections already in a project template stay stored but are neither
+ * listed nor applied, and the report templates they point at are untouched.
+ */
+export const PROJECT_TEMPLATES_ADD_REPORTS = false;

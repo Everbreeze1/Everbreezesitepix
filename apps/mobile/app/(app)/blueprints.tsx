@@ -245,7 +245,7 @@ export default function BlueprintsScreen() {
                   body={
                     all.length
                       ? "Try another search or trade."
-                      : "A template sets a job up in one go: its checklists, documents and report templates. Start from a pre-built one to see the pattern."
+                      : "A template sets a job up in one go: its checklists, documents and labels. Start from a pre-built one to see the pattern."
                   }
                   action={
                     canManage && !all.length

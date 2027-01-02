@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/everlumen/client";
-import { SHOW_WORKFLOWS } from "@everlumen/shared";
+import { PROJECT_TEMPLATES_ADD_REPORTS, SHOW_WORKFLOWS } from "@everlumen/shared";
 import {
   KIND_OUTCOME,
   type BlueprintItemKind,
@@ -77,8 +77,12 @@ export function useBlueprintContents(blueprintId: string | null | undefined): Bl
           refId: r.ref_id as string,
         })),
         // Applying skips what lands on the Workflows tab while it is hidden
-        // (SHOW_WORKFLOWS), so "what this creates" leaves it out too.
-      ].filter((r) => SHOW_WORKFLOWS || KIND_OUTCOME[r.kind].destination !== "workflows");
+        // (SHOW_WORKFLOWS), and skips reports, so "what this creates" does too.
+      ].filter(
+        (r) =>
+          (SHOW_WORKFLOWS || KIND_OUTCOME[r.kind].destination !== "workflows") &&
+          (PROJECT_TEMPLATES_ADD_REPORTS || r.kind !== "report"),
+      );
 
       // One query per kind actually present, rather than one per row.
       const byKind = new Map<BlueprintItemKind, string[]>();

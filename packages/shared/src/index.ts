@@ -200,6 +200,7 @@ export {
 export { readsAsDatabaseInternals, readableErrorMessage } from "./db-internals";
 export {
   COMPANY_TEMPLATES,
+  PROJECT_TEMPLATES_ADD_REPORTS,
   SAMPLES,
   companyVersionOf,
   distinctTemplateNames,

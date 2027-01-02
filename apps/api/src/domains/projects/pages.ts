@@ -303,18 +303,34 @@ function makingOf(
   return wholeJob.has(page.id) ? "job" : "photos";
 }
 
+/**
+ * Read pages along with the project template that made them, if any.
+ *
+ * `blueprint_application_id` arrives in 20260924000000, applied by hand, and
+ * PostgREST refuses the whole select over one unknown column. Without it a page
+ * is filed by its own template alone, as before.
+ */
+export async function readPagesWithOrigin<
+  T extends { error: { code?: string; message?: string } | null },
+>(columns: string, read: (columns: string) => PromiseLike<T>): Promise<T> {
+  const full = await read(`${columns}, blueprint_application_id`);
+  return isMissingColumn(full.error) ? read(columns) : full;
+}
+
 export const listReportPagesInputSchema = z.object({}).passthrough();
 export async function listReportPagesService(
   ctx: AuthedContext,
 ): Promise<{ reports: ReportPageSummary[] }> {
-  const { data: pageRows, error } = await (ctx.supabase as any)
-    .from("project_pages")
-    .select(
-      "id, project_id, title, created_at, updated_at, share_token, revoked_at, source_template, projects!inner(name, deleted_at)",
-    )
-    .is("projects.deleted_at", null)
-    .order("updated_at", { ascending: false })
-    .limit(500);
+  const { data: pageRows, error } = await readPagesWithOrigin<any>(
+    "id, project_id, title, created_at, updated_at, share_token, revoked_at, source_template, projects!inner(name, deleted_at)",
+    (columns) =>
+      (ctx.supabase as any)
+        .from("project_pages")
+        .select(columns)
+        .is("projects.deleted_at", null)
+        .order("updated_at", { ascending: false })
+        .limit(500),
+  );
   if (error) throw new Error(error.message);
   const rows = (pageRows as any[]) ?? [];
 
@@ -342,7 +358,11 @@ export async function listReportPagesService(
   const reports = rows
     .filter((p) => {
       const id = documentTemplateId(p.source_template);
-      const bucket = classifyPage(p.source_template, id ? (filesUnderById.get(id) ?? null) : null);
+      const bucket = classifyPage(
+        p.source_template,
+        id ? (filesUnderById.get(id) ?? null) : null,
+        !!p.blueprint_application_id,
+      );
       return isReportBucket(bucket);
     })
     .map((p) => ({
@@ -395,11 +415,13 @@ export async function listProjectDocumentTreeService(
   const [folderResult, { data: pageRows, error: pErr }, { data: fileRows, error: dErr }] =
     await Promise.all([
       listFolders(ctx.supabase, data.projectId),
-      (ctx.supabase as any)
-        .from("project_pages")
-        .select("id, folder_id, title, updated_at, source_template")
-        .eq("project_id", data.projectId)
-        .order("updated_at", { ascending: false }),
+      readPagesWithOrigin<any>("id, folder_id, title, updated_at, source_template", (columns) =>
+        (ctx.supabase as any)
+          .from("project_pages")
+          .select(columns)
+          .eq("project_id", data.projectId)
+          .order("updated_at", { ascending: false }),
+      ),
       (ctx.supabase as any)
         .from("project_documents")
         .select("id, folder_id, file_name, mime_type, size_bytes, created_at")
@@ -468,6 +490,7 @@ export async function listProjectDocumentTreeService(
           const id = documentTemplateId(p.source_template);
           return id ? (filesUnderById.get(id) ?? null) : null;
         })(),
+        !!p.blueprint_application_id,
       ),
     })),
     files: ((fileRows as any[]) ?? []).map((f) => ({

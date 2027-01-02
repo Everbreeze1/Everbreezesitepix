@@ -1,5 +1,9 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { distinctTemplateNames, SHOW_WORKFLOWS } from "@everlumen/shared";
+import {
+  distinctTemplateNames,
+  PROJECT_TEMPLATES_ADD_REPORTS,
+  SHOW_WORKFLOWS,
+} from "@everlumen/shared";
 import { iCan } from "@everlumen/shared/team-permissions";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -198,7 +202,7 @@ const TAB_HERO: Record<TemplateTabKey, { title: string; subtitle: string }> = {
   blueprints: {
     title: "Project templates",
     subtitle:
-      "A ready-made setup for a type of job: its checklists, documents and report templates in one bundle. Every project shows the template it was built from.",
+      "A ready-made setup for a type of job: its checklists, documents and labels in one bundle. Every project shows the template it was built from.",
   },
   checklists: {
     title: "Checklist templates",
@@ -399,9 +403,11 @@ const SEARCH_FROM = 6;
  *
  * Applying a blueprint skips workflows and walkthrough shot lists while
  * Workflows are hidden, so listing one here would promise something the project
- * never gets. The rows themselves stay in the database.
+ * never gets. Reports are the same: they are only started on the project itself.
+ * The rows themselves stay in the database.
  */
 function kindShown(kind: TemplateItemKind): boolean {
+  if (kind === "report") return PROJECT_TEMPLATES_ADD_REPORTS;
   return SHOW_WORKFLOWS || (kind !== "workflow" && kind !== "walkthrough");
 }
 
@@ -2997,7 +3003,7 @@ function BlueprintsTab(props: {
               {!sections.some((s) => kindShown(s.kind)) && (
                 <p className="text-[13px] leading-relaxed text-muted-foreground">
                   {canManage
-                    ? "Nothing in it yet. Add the checklists, documents and report templates this kind of job needs. They are all created on the project when you use this template."
+                    ? "Nothing in it yet. Add the checklists and documents this kind of job needs. They are all created on the project when you use this template."
                     : "Nothing in it yet."}
                 </p>
               )}

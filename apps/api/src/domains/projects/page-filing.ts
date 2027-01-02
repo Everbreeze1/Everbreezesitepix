@@ -23,6 +23,9 @@ import { templateFiling } from "@everlumen/shared";
  *    this: every seeded template carries `style: 'report'`. The rule is shared
  *    with the website and the app, in packages/shared/src/template-filing.ts.
  *
+ * One exception to 2: a page a *project* template put on the job. It was listed
+ * under Documents there, so it is a document here whatever its name says.
+ *
  * A blank page belongs to nobody, so it files as a document.
  *
  * Daily Log is its own bucket, and that is the point of it. The Reports tab
@@ -81,9 +84,11 @@ export function parseFilesUnder(body: unknown, name?: string | null): TemplateFi
 export function classifyPage(
   sourceTemplate: string | null | undefined,
   templateFilesUnder: TemplateFilingBucket | null,
+  fromProjectTemplate = false,
 ): FilingBucket {
   if (sourceTemplate === AI_DAILY_LOG_SOURCE) return "daily_log";
   if (typeof sourceTemplate === "string" && AI_REPORT_SOURCES.has(sourceTemplate)) return "report";
+  if (fromProjectTemplate && templateFilesUnder === "report") return "document";
   return templateFilesUnder ?? "document";
 }
 

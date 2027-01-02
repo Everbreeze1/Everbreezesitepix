@@ -105,8 +105,8 @@ export function BlueprintOutcomePreview({
       >
         <p className="text-sm font-semibold text-foreground">This template is still empty</p>
         <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-          Add checklists, documents or reports below and this panel will show exactly what a project
-          gets when you apply it.
+          Add checklists or documents below and this panel will show exactly what a project gets
+          when you apply it.
         </p>
       </div>
     );

@@ -32,6 +32,7 @@ import {
 } from "../apps/mobile/src/api/blueprint-starters";
 import {
   ADDABLE_KINDS,
+  shownSection,
   addableEntries,
   addRefusal,
   contentsSummary,
@@ -287,6 +288,8 @@ describe("the blueprint library", () => {
     const labelSets = /SHOW_LABEL_SETS = true/.test(page);
     expect(ADDABLE_KINDS.includes("walkthrough")).toBe(walkthroughs);
     expect(ADDABLE_KINDS.includes("label_set")).toBe(labelSets);
+    expect(ADDABLE_KINDS).not.toContain("report");
+    expect(shownSection({ kind: "report" })).toBe(false);
   });
 
   it("explains a second trade default rather than failing blankly", () => {

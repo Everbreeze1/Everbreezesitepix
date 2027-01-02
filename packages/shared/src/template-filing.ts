@@ -3,13 +3,13 @@
  *
  * A template can say so itself (`body.filesUnder`, set by the chip in
  * Templates). Most never have been asked, and they all used to count as
- * reports, which is how invoices and timesheets ended up in the Reports tab.
+ * reports, which is how invoices and checklists ended up in the Reports tab.
  * So an unasked template is filed by its name, and the chip still overrules it.
  */
 export type TemplateFiling = "report" | "invoice" | "document";
 
 const PAPERWORK =
-  /\b(timesheets?|change orders?|quot(?:e|es|ation|ations)|estimates?|proposals?|contracts?|agreements?|permits?|waivers?|receipts?|work orders?|authori[sz]ations?|letters?|forms?|claim log|sign-?offs?|scope|feature sheet|warrant(?:y|ies))\b/i;
+  /\b(timesheets?|change orders?|quot(?:e|es|ation|ations)|estimates?|proposals?|contracts?|agreements?|permits?|waivers?|receipts?|work orders?|authori[sz]ations?|letters?|forms?|checklists?|claim log|sign-?offs?|scope|feature sheet|warrant(?:y|ies))\b/i;
 
 export function templateFiling(name: string | null | undefined, chosen: unknown): TemplateFiling {
   if (chosen === "invoice" || chosen === "document" || chosen === "report") return chosen;
