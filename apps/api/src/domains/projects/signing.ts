@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
 import {
   SIGNING_CONSENT,
   documentSigners,
   fillSigningFields,
   markSigningFields,
+  missingAnswers,
   missingSignatures,
+  pdfSheetHtml,
   signingFields,
   type SigningField,
 } from "@everlumen/shared";
@@ -17,6 +20,8 @@ import type { AuthedContext } from "../../lib/user-context";
 import { sendSignatureEmail } from "../email/signature-request";
 import { loadTokenValues, resolvePageImages, resolvePageTokens, stripPhotoSlots } from "./pages";
 import { renderPagePdf } from "./page-pdf";
+import { pdfBytes, pdfPages, readPdfFile, readPng, stampPdf } from "./pdf-file";
+import { pagePdf } from "./pdf-pages";
 import { sanitizePageHtml } from "./sanitize-page-html";
 
 /**
@@ -238,9 +243,10 @@ export async function sendForSignatureService(
   });
   if (!rl.ok) throw fail("That is a lot of requests in an hour. Try again later.", 429);
 
+  const pdf = await pagePdf(ctx.supabase, page.id);
   const [content, header, footer] = await Promise.all(
     [page.content_html, page.header_html, page.footer_html].map((h) =>
-      resolvePageTokens(h, page.project_id, page.created_by),
+      pdf ? h : resolvePageTokens(h, page.project_id, page.created_by),
     ),
   );
   const html = content ?? "";
@@ -253,11 +259,18 @@ export async function sendForSignatureService(
     }
   }
   const uncovered = documentSigners(html).find(
-    (who) => !roles.includes(key(who)) && missingSignatures(html, who).length > 0,
+    (who) => !roles.includes(key(who)) && missingAnswers(html, who).length > 0,
   );
   if (uncovered) {
-    throw fail(`${uncovered} has a signature to fill in. Add them as a signer, or sign it first.`);
+    throw fail(
+      missingSignatures(html, uncovered).length > 0
+        ? `${uncovered} has a signature to fill in. Add them as a signer, or sign it first.`
+        : `${uncovered} has a box that must be filled in. Fill it in first, or give it to a signer.`,
+    );
   }
+  // The file itself is part of what is signed.
+  const sent = [page.title, html, header ?? "", footer ?? ""];
+  if (pdf) sent.push(sha256(await pdfBytes(pdf)));
 
   const { data: signing, error } = await db()
     .from("document_signings")
@@ -270,8 +283,9 @@ export async function sendForSignatureService(
       sent_html: html,
       header_html: header,
       footer_html: footer,
-      sent_sha256: sha256([page.title, html, header ?? "", footer ?? ""].join("\n")),
+      sent_sha256: sha256(sent.join("\n")),
       current_html: html,
+      ...(pdf ? { pdf } : {}),
     })
     .select("*")
     .single();
@@ -374,7 +388,6 @@ const when = (iso: string | null) =>
 function recordHtml(signing: Row, signers: Row[]): string {
   const row = (a: string, b: unknown) => `<tr><th><p>${a}</p></th><td><p>${esc(b)}</p></td></tr>`;
   return (
-    `<div data-page-break="true"></div><h2>Signature record</h2>` +
     `<table><tbody>${row("Document", signing.title)}${row("Sent", when(signing.created_at))}` +
     `${row("Reference", signing.id)}${row("Fingerprint (SHA-256)", signing.sent_sha256.match(/.{1,32}/g).join(" "))}` +
     `</tbody></table>` +
@@ -395,6 +408,17 @@ function recordHtml(signing: Row, signers: Row[]): string {
 }
 
 async function buildPdf(signing: Row, signers: Row[]) {
+  const record = recordHtml(signing, signers);
+  const file = readPdfFile(signing.pdf);
+  if (file) {
+    const page = await renderPagePdf("Signature record", record, null, null);
+    return stampPdf(
+      file,
+      signing.current_html,
+      signing.title,
+      Buffer.from(page.pdfBase64, "base64"),
+    );
+  }
   const supa = db();
   const images = (h: string | null) =>
     h ? resolvePageImages(h, supa, signing.project_id).then(stripPhotoSlots) : null;
@@ -405,7 +429,7 @@ async function buildPdf(signing: Row, signers: Row[]) {
   ]);
   return renderPagePdf(
     signing.title,
-    (content ?? "") + recordHtml(signing, signers),
+    `${content ?? ""}<div data-page-break="true"></div><h2>Signature record</h2>${record}`,
     header,
     footer,
   );
@@ -545,6 +569,8 @@ export type SigningView = {
   headerHtml?: string | null;
   footerHtml?: string | null;
   fields?: SigningField[];
+  /** The body is a PDF's pages with boxes on them, not words. */
+  isPdf?: boolean;
   consent?: string;
   waitingFor?: string | null;
 };
@@ -594,6 +620,31 @@ export async function getSigningService(
   }
 
   const ready = signer.status === "sent" || signer.status === "viewed";
+  const open = {
+    ...base,
+    status: ready
+      ? ("ready" as const)
+      : signing.status === "completed"
+        ? ("completed" as const)
+        : ("signed" as const),
+    role: signer.role,
+    message: signing.message,
+    fields: ready ? signingFields(signing.current_html) : [],
+    consent: SIGNING_CONSENT,
+  };
+  const file = readPdfFile(signing.pdf);
+  if (file) {
+    return {
+      ...open,
+      isPdf: true,
+      contentHtml: pdfSheetHtml(
+        await pdfPages(file),
+        signing.current_html,
+        ready ? signer.role : undefined,
+      ),
+    };
+  }
+
   const supa = db();
   // While it is theirs to sign, the empty spots stay so they can be tapped.
   const images = (h: string) =>
@@ -604,15 +655,10 @@ export async function getSigningService(
     signing.footer_html ? images(signing.footer_html) : null,
   ]);
   return {
-    ...base,
-    status: ready ? "ready" : signing.status === "completed" ? "completed" : "signed",
-    role: signer.role,
-    message: signing.message,
+    ...open,
     contentHtml: ready ? markSigningFields(sanitizePageHtml(content)) : sanitizePageHtml(content),
     headerHtml: sanitizePageHtml(header),
     footerHtml: sanitizePageHtml(footer),
-    fields: ready ? signingFields(signing.current_html) : [],
-    consent: SIGNING_CONSENT,
   };
 }
 
@@ -640,8 +686,22 @@ export async function signDocumentService(
   } catch (e) {
     throw fail(e instanceof Error ? e.message : "Check your answers and try again.");
   }
-  if (missingSignatures(html, signer.role).length > 0) {
-    throw fail("Sign every place marked for you first.");
+  const missing = missingAnswers(html, signer.role);
+  if (missing.length > 0) {
+    throw fail(
+      missingSignatures(html, signer.role).length > 0
+        ? "Sign every place marked for you first."
+        : `Fill this in first: ${missing.map((f) => f.label).join(", ")}.`,
+    );
+  }
+  // A picture that will not print must be caught while they can still redraw it.
+  if (signing.pdf) {
+    const scratch = await PDFDocument.create();
+    for (const value of Object.values(data.answers)) {
+      if (value.startsWith("data:") && !(await readPng(scratch, value))) {
+        throw fail("That signature could not be read. Please sign again.");
+      }
+    }
   }
   const { data: done, error } = await db().rpc("record_document_signature", {
     _signer: signer.id,

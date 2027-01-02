@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { PdfSheet } from "@/features/projects/pdf/PdfSheet";
 import { FilePlus2, FileSignature, Loader2, Sparkles, Wand2 } from "lucide-react";
 import {
   Dialog,
@@ -52,7 +53,11 @@ export function UseTemplateDialog({
   const tab = noun === "report" ? "Reports" : "Documents";
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [template, setTemplate] = useState<{ name: string; html: string } | null>(null);
+  const [template, setTemplate] = useState<{
+    name: string;
+    html: string;
+    isPdf?: boolean;
+  } | null>(null);
   const [fields, setFields] = useState<TemplateFieldPreview[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   /**
@@ -85,7 +90,7 @@ export function UseTemplateDialog({
       try {
         const res = await previewDocumentTemplate({ data: { templateId, projectId } });
         if (cancelled) return;
-        setTemplate({ name: res.name, html: res.html });
+        setTemplate({ name: res.name, html: res.html, isPdf: res.isPdf });
         setFields(res.fields);
         setTitle(res.suggestedTitle);
         setSuggestedTitle(res.suggestedTitle);
@@ -275,18 +280,24 @@ export function UseTemplateDialog({
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto bg-muted/30 p-6">
-              <div className="mx-auto max-w-[720px] rounded-sm border border-border bg-card p-10 shadow-sm">
-                {/* The title box above, not the template's name: the preview is
+              {template?.isPdf ? (
+                <div className="mx-auto max-w-[720px]">
+                  <PdfSheet html={template.html} />
+                </div>
+              ) : (
+                <div className="mx-auto max-w-[720px] rounded-sm border border-border bg-card p-10 shadow-sm">
+                  {/* The title box above, not the template's name: the preview is
                     the document being created, and the heading is the first
                     place its name is worth seeing. */}
-                <h2 className="mb-4 text-2xl font-extrabold text-foreground">
-                  {title.trim() || template?.name}
-                </h2>
-                <div
-                  className="tiptap prose prose-sm max-w-none"
-                  dangerouslySetInnerHTML={{ __html: previewHtml }}
-                />
-              </div>
+                  <h2 className="mb-4 text-2xl font-extrabold text-foreground">
+                    {title.trim() || template?.name}
+                  </h2>
+                  <div
+                    className="tiptap prose prose-sm max-w-none"
+                    dangerouslySetInnerHTML={{ __html: previewHtml }}
+                  />
+                </div>
+              )}
             </div>
           </div>
         )}

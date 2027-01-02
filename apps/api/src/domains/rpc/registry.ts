@@ -38,6 +38,7 @@ import {
   signDocumentService,
   signingIdInputSchema,
 } from "../projects/signing";
+import { createPdfPageInputSchema, createPdfPageService } from "../projects/pdf-pages";
 import { draftTasksFromNoteInputSchema, draftTasksFromNoteService } from "../ai/draft-tasks";
 import { editChecklistWithAiInputSchema, editChecklistWithAiService } from "../ai/checklist-edit";
 import { transcribeVoiceNoteInputSchema, transcribeVoiceNoteService } from "../ai/voice-note";
@@ -1628,6 +1629,11 @@ export const rpcRegistry: Record<string, RpcEntry> = {
   createProjectPage: authed(
     (d) => createProjectPageInputSchema.parse(d),
     createProjectPageService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+  ),
+  // Somebody's own PDF, to put boxes on; see domains/projects/pdf-pages.ts.
+  createPdfPage: authed(
+    (d) => createPdfPageInputSchema.parse(d),
+    createPdfPageService as (ctx: ServiceContext, data: never) => Promise<unknown>,
   ),
   getProjectPage: authed(
     (d) => getProjectPageInputSchema.parse(d),

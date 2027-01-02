@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { FileText, ClipboardList, Layers, Lock } from "lucide-react";
+import { FileText, ClipboardList, Layers, Lock, Upload } from "lucide-react";
+import { isInvoiceFolder } from "@everlumen/shared";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
@@ -11,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
+import { markNewReport } from "@/features/projects/utils/new-report";
 import { createProjectPage } from "@/lib/project-pages.functions";
 import { ChoosePageTemplateDialog } from "@/features/projects/components/ChoosePageTemplateDialog";
 import { UseTemplateDialog } from "@/features/projects/components/UseTemplateDialog";
@@ -38,6 +40,8 @@ export function GenerateDocumentMenu({
   align = "end",
   onCreated,
   scope = "all",
+  folderName,
+  onUploadPdf,
 }: {
   projectId: string;
   /** Starts the name of a report made from here. */
@@ -53,6 +57,10 @@ export function GenerateDocumentMenu({
    * The project header has "all". Documents makes documents.
    */
   scope?: "all" | "documents";
+  /** The folder it lands in, when this belongs to one. */
+  folderName?: string;
+  /** Pick a PDF and put it in this folder. Left out where there is no upload. */
+  onUploadPdf?: () => void;
 }) {
   const navigate = useNavigate();
   const { locked: templatesLocked, promptUpgrade } = useTemplateGate();
@@ -62,9 +70,12 @@ export function GenerateDocumentMenu({
   const [useTemplateId, setUseTemplateId] = useState<string | null>(null);
 
   const showReport = scope === "all";
+  const invoices = isInvoiceFolder(folderName);
 
   const openPage = (pageId: string) => {
     onCreated?.();
+    // Leaving it asks whether to save or discard it.
+    markNewReport(pageId, "document");
     navigate({ to: "/projects/$projectId/pages/$pageId", params: { projectId, pageId } });
   };
 
@@ -111,8 +122,21 @@ export function GenerateDocumentMenu({
             </>
           )}
           <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-            Saved under Documents
+            {folderName ? `Add to ${folderName}` : "Saved under Documents"}
           </DropdownMenuLabel>
+          {onUploadPdf && (
+            <DropdownMenuItem onClick={onUploadPdf}>
+              <Upload className="mr-2 h-4 w-4" />
+              <span>
+                <span className="block font-bold">Upload a PDF</span>
+                <span className="block text-xs text-muted-foreground">
+                  {invoices
+                    ? "The invoice from your billing app, to keep and share"
+                    : "Your own file, with boxes to sign and fill in"}
+                </span>
+              </span>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={handleCreateBlank}>
             <FileText className="mr-2 h-4 w-4" />
             <span>

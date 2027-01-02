@@ -17,6 +17,8 @@ export interface SigningField {
   who: string;
   label: string;
   filled: boolean;
+  /** Has to be filled in before they can finish. Always true of a signature. */
+  required: boolean;
 }
 
 /** What someone has to agree to before they can sign. Kept with the signature. */
@@ -48,33 +50,52 @@ function readField(tag: string, inner: string | undefined, index: number): Signi
     const m = /^(.*?)\s*\b(signature|initials)$/i.exec(alt);
     if (!m || !(isSignatureSlot(image) || isSigned(image))) return null;
     const kind = m[2].toLowerCase() as "signature" | "initials";
-    return { index, kind, who: m[1].trim(), label: alt, filled: isSigned(image) };
+    return { index, kind, who: m[1].trim(), label: alt, filled: isSigned(image), required: true };
   }
   const open = tag.slice(0, tag.indexOf(">") + 1);
   const kind = attr(open, "data-kind");
   const who = attr(open, "data-for").trim();
   if (!isFormFieldKind(kind) || !who) return null;
   const filled = inner.replace(/<[^>]*>/g, "").trim() !== "";
-  return { index, kind, who, label: attr(open, "data-label"), filled };
+  const required = attr(open, "data-required") === "true";
+  return { index, kind, who, label: attr(open, "data-label"), filled, required };
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Every field marked with who fills it in, in order. */
-export function signingFields(html: string): SigningField[] {
-  const fields: SigningField[] = [];
+/** Every field with the markup it was read from, for pdf-boxes.ts. */
+export function signingFieldTags(
+  html: string,
+): { field: SigningField; attr: (name: string) => string; value: string }[] {
+  const out: { field: SigningField; attr: (name: string) => string; value: string }[] = [];
   for (const m of html.matchAll(FIELD_RE)) {
-    const field = readField(m[0], m[1], fields.length);
-    if (field) fields.push(field);
+    const field = readField(m[0], m[1], out.length);
+    if (!field) continue;
+    const open = m[0].slice(0, m[0].indexOf(">") + 1);
+    const value =
+      m[1] !== undefined
+        ? decode(m[1].replace(/<[^>]*>/g, "")).trim()
+        : field.filled
+          ? attr(open, "src")
+          : "";
+    out.push({ field, attr: (name) => attr(open, name), value });
   }
-  return fields;
+  return out;
 }
 
-/** A person is not done until everything they have to sign or initial is signed. */
+/** Every field marked with who fills it in, in order. */
+export function signingFields(html: string): SigningField[] {
+  return signingFieldTags(html).map((t) => t.field);
+}
+
+/** What somebody still has to sign or initial. */
 export function missingSignatures(html: string, who: string): SigningField[] {
-  return signingFields(html).filter(
-    (f) => same(f.who, who) && !f.filled && (f.kind === "signature" || f.kind === "initials"),
-  );
+  return missingAnswers(html, who).filter((f) => f.kind === "signature" || f.kind === "initials");
+}
+
+/** A person is not done until everything they must sign or fill in is there. */
+export function missingAnswers(html: string, who: string): SigningField[] {
+  return signingFields(html).filter((f) => same(f.who, who) && !f.filled && f.required);
 }
 
 /**

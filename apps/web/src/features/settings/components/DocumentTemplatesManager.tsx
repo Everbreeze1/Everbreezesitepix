@@ -1550,9 +1550,9 @@ export function DocumentTemplatesManager({ teamId, canManage, initialTab = "docu
             onOpenChange={(o) => !o && setUseIn(null)}
             onCreated={(projectId, pageId) => {
               const used = useIn?.template;
-              if (used && templateFiling(used.name, used.body?.filesUnder) === "report") {
-                markNewReport(pageId);
-              }
+              const isReport =
+                used && templateFiling(used.name, used.body?.filesUnder) === "report";
+              markNewReport(pageId, isReport ? "report" : "document");
               setUseIn(null);
               // Straight into the new page: the point of "use" is to end up with the
               // document open, not back on a settings screen wondering if it worked.

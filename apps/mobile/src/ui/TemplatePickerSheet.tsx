@@ -58,6 +58,7 @@ type Group = {
 export function TemplatePickerSheet({
   visible,
   projectId,
+  folderId = null,
   kind = "document",
   withPhotos = false,
   onPickBuilt,
@@ -66,6 +67,8 @@ export function TemplatePickerSheet({
 }: {
   visible: boolean;
   projectId: string;
+  /** The folder the document is filed in. */
+  folderId?: string | null;
   /** Which templates to list. Each is offered in one place only. */
   kind?: "document" | "report";
   /** Photos are waiting to go in, so only reports with a place for them. */
@@ -165,7 +168,7 @@ export function TemplatePickerSheet({
   const fields = useMemo(() => preview.data?.fields ?? [], [preview.data]);
   const toType = useMemo(() => unresolvedFields(fields), [fields]);
   const editability = useMemo(
-    () => (preview.data ? templateEditability(preview.data.html) : null),
+    () => (preview.data && !preview.data.isPdf ? templateEditability(preview.data.html) : null),
     [preview.data],
   );
 
@@ -187,6 +190,7 @@ export function TemplatePickerSheet({
       createPageFromTemplate({
         projectId,
         templateId: chosen!.id,
+        folderId,
         title: title.trim(),
         values,
       }),
@@ -259,7 +263,9 @@ export function TemplatePickerSheet({
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
             <Text variant="caption" tone="muted">
-              {fieldSummary(fields)}
+              {preview.data?.isPdf
+                ? "Your own PDF, with its boxes in place."
+                : fieldSummary(fields)}
             </Text>
             {chosen.isExample ? <Badge label="Sample" variant="soft" /> : null}
           </View>

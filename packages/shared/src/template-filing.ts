@@ -40,11 +40,14 @@ export function builtReportMaking(summary: string | null | undefined): ReportMak
   return (source as "job" | "photos" | undefined) ?? "hand";
 }
 
-/** The summary's own words, and the hidden note to put back when they are saved. */
+/** The summary's own words, and the hidden notes to put back when they are saved. */
 export function splitReportMark(summary: string | null | undefined): {
   text: string;
   mark: string;
 } {
-  const mark = /<!--\s*(?:wid|ai):[^>]*-->/i.exec(summary ?? "")?.[0] ?? "";
-  return { text: (summary ?? "").replace(mark, "").trim(), mark };
+  const marks = /<!--\s*(?:wid|ai|photo-dates):[^>]*-->/gi;
+  return {
+    text: (summary ?? "").replace(marks, "").trim(),
+    mark: ((summary ?? "").match(marks) ?? []).join("\n"),
+  };
 }

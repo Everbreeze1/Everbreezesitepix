@@ -83,6 +83,7 @@ describe("buildReportDocument", () => {
       photoId: "p1",
       uri: "https://x/p1.jpg",
       caption: "Fan one",
+      taken: null,
     });
     expect(doc.pages[0]!.photos[1]!.uri).toBeNull();
     expect(doc.sectionCount).toBe(1);

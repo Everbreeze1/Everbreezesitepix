@@ -7,6 +7,7 @@ import { FileText, ImageOff, MapPin, Calendar } from "lucide-react";
 import { RichText } from "@/components/RichText";
 import { richIsEmpty, planSectionPages, type RichBlock } from "@everlumen/shared";
 import { cn } from "@/lib/utils";
+import { PhotoInfoButton, type PhotoInfo } from "@/components/PhotoInfoButton";
 
 export interface ReportDocCompany {
   name: string | null;
@@ -25,6 +26,10 @@ export interface ReportDocPhoto {
   photo_id: string;
   image_url: string;
   caption: string; // plain or HTML
+  /** When it was taken, if the report shows that. */
+  taken?: string | null;
+  /** Behind the three dots. Only the builder passes it; a customer never gets it. */
+  info?: PhotoInfo;
 }
 export interface ReportDocSection {
   id: string;
@@ -209,6 +214,7 @@ export function ReportDocument({
               reportTitle={doc.title}
               company={doc.company}
               photosPerPage={doc.photosPerPage}
+              authoring={authoring}
             />
           )),
         )
@@ -322,6 +328,7 @@ function SectionPage({
   reportTitle,
   company,
   photosPerPage,
+  authoring,
 }: {
   section: ReportDocSection;
   /** This page's slice of the body, already split on page breaks. */
@@ -334,6 +341,7 @@ function SectionPage({
   reportTitle: string;
   company: ReportDocCompany | null;
   photosPerPage: 1 | 2 | 3 | 4;
+  authoring: boolean;
 }) {
   return (
     <ReportPage>
@@ -363,14 +371,24 @@ function SectionPage({
         </div>
       )}
 
-      {photos.length > 0 && <PhotoGrid photos={photos} perPage={photosPerPage} />}
+      {photos.length > 0 && (
+        <PhotoGrid photos={photos} perPage={photosPerPage} authoring={authoring} />
+      )}
 
       <PageFooter company={company?.name ?? null} />
     </ReportPage>
   );
 }
 
-function PhotoGrid({ photos, perPage }: { photos: ReportDocPhoto[]; perPage: 1 | 2 | 3 | 4 }) {
+function PhotoGrid({
+  photos,
+  perPage,
+  authoring,
+}: {
+  photos: ReportDocPhoto[];
+  perPage: 1 | 2 | 3 | 4;
+  authoring: boolean;
+}) {
   // Always render photo-left, caption-right (side-by-side). `perPage` only
   // controls visual rhythm (page break gap) - every photo gets a full-width
   // side-by-side row so captions are clean, bold, and easy to read.
@@ -389,11 +407,17 @@ function PhotoGrid({ photos, perPage }: { photos: ReportDocPhoto[]; perPage: 1 |
               >
                 <PhotoFrame photo={p} ratio="4/3" />
                 <figcaption className="flex items-center border-l border-neutral-200 bg-neutral-50 p-5 text-[15px] font-semibold leading-relaxed text-neutral-900">
-                  {richIsEmpty(p.caption) ? (
-                    <span className="italic font-normal text-neutral-400">No caption</span>
-                  ) : (
-                    <RichText html={p.caption} />
-                  )}
+                  <div className="min-w-0 space-y-1.5">
+                    {!richIsEmpty(p.caption) ? (
+                      <RichText html={p.caption} />
+                    ) : authoring ? (
+                      // For the author to notice. A customer gets the photo alone.
+                      <span className="italic font-normal text-neutral-400">No caption</span>
+                    ) : null}
+                    {p.taken && (
+                      <div className="text-xs font-normal text-neutral-500">{p.taken}</div>
+                    )}
+                  </div>
                 </figcaption>
               </figure>
             ))}
@@ -408,7 +432,8 @@ function PhotoGrid({ photos, perPage }: { photos: ReportDocPhoto[]; perPage: 1 |
 function PhotoFrame({ photo, ratio }: { photo: ReportDocPhoto; ratio: "4/3" | "16/9" }) {
   const cls = ratio === "16/9" ? "aspect-[16/9]" : "aspect-[4/3]";
   return (
-    <div className={cn(cls, "bg-neutral-100")}>
+    <div className={cn(cls, "relative bg-neutral-100")}>
+      {photo.info && <PhotoInfoButton info={photo.info} className="absolute right-2 top-2" />}
       {photo.image_url ? (
         <img src={photo.image_url} alt="" className="h-full w-full object-cover" loading="lazy" />
       ) : (

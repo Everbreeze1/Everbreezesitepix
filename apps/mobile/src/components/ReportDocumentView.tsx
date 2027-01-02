@@ -3,8 +3,8 @@ import { View } from "react-native";
 import type { InlineRun, RichBlock } from "@everlumen/shared";
 import type { ReportDoc, ReportDocCompany, ReportDocPhoto } from "@/api/report-document";
 import { radius, spacing, useTheme } from "@/theme";
-import { Calendar, MapPin } from "@/ui/icons";
-import { Icon, PhotoThumb, Text } from "@/ui";
+import { Calendar, EllipsisVertical, MapPin } from "@/ui/icons";
+import { Icon, IconButton, PhotoThumb, Text } from "@/ui";
 
 /** From this inner page width a photo and its caption sit side by side, as on the web. */
 const SIDE_BY_SIDE_MIN = 520;
@@ -18,7 +18,14 @@ const SIDE_BY_SIDE_MIN = 520;
  * heading, text and captioned photos. Read only. Editing is a separate screen
  * so reading a report is never one stray tap away from changing it.
  */
-export function ReportDocumentView({ doc }: { doc: ReportDoc }) {
+export function ReportDocumentView({
+  doc,
+  onPhotoInfo,
+}: {
+  doc: ReportDoc;
+  /** Opens when and where a photo was taken. */
+  onPhotoInfo: (photoId: string) => void;
+}) {
   const theme = useTheme();
   return (
     <View style={{ gap: spacing.lg }}>
@@ -65,7 +72,9 @@ export function ReportDocumentView({ doc }: { doc: ReportDoc }) {
                 ))}
               </View>
             ) : null}
-            {page.photos.length > 0 ? <PhotoList photos={page.photos} /> : null}
+            {page.photos.length > 0 ? (
+              <PhotoList photos={page.photos} onInfo={onPhotoInfo} />
+            ) : null}
           </Page>
         ))
       )}
@@ -245,7 +254,13 @@ function Letterhead({ company, small = false }: { company: ReportDocCompany | nu
 }
 
 /** Captioned photos: side by side on a wide page, stacked on a phone. */
-function PhotoList({ photos }: { photos: ReportDocPhoto[] }) {
+function PhotoList({
+  photos,
+  onInfo,
+}: {
+  photos: ReportDocPhoto[];
+  onInfo: (photoId: string) => void;
+}) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
   const sideBySide = width >= SIDE_BY_SIDE_MIN;
@@ -268,6 +283,14 @@ function PhotoList({ photos }: { photos: ReportDocPhoto[] }) {
         >
           <View style={{ flex: sideBySide ? 3 : undefined, aspectRatio: 4 / 3 }}>
             <PhotoThumb uri={photo.uri} width="100%" height="100%" rounded={0} />
+            <View style={{ position: "absolute", top: spacing.sm, right: spacing.sm }}>
+              <IconButton
+                icon={EllipsisVertical}
+                size="sm"
+                accessibilityLabel="Photo details"
+                onPress={() => onInfo(photo.photoId)}
+              />
+            </View>
           </View>
           <View
             style={{
@@ -287,6 +310,11 @@ function PhotoList({ photos }: { photos: ReportDocPhoto[] }) {
                 No caption
               </Text>
             )}
+            {photo.taken ? (
+              <Text variant="caption" tone="muted" style={{ marginTop: 4 }}>
+                {photo.taken}
+              </Text>
+            ) : null}
           </View>
         </View>
       ))}

@@ -34,21 +34,12 @@ const GRID_PHOTO_HEIGHT = 190;
 export interface GeneratedPhoto {
   id: string;
   caption: string | null;
-  /** When the shot was taken, for the card's byline. */
-  takenAt: string | null;
-}
-
-/** "3 August 2026" - the byline date on a photo card. */
-function formatPhotoDate(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 }
 
 /**
  * The caption block beneath a photo inside its card: a small-caps byline
- * ("PHOTO 3 · 3 AUGUST 2026") above the description.
+ * ("PHOTO 3") above the description. No date: on a customer's report it was
+ * more than anybody wanted to read under every photo.
  *
  * Captions are run through `cleanCaption` first: uploads default the caption to
  * the source filename (`IMG_1234.JPG`, `everlumen-178155…jpg`), which is not
@@ -57,13 +48,11 @@ function formatPhotoDate(iso: string | null): string {
  * instead of showing its filename.
  */
 function captionBlockHtml(photo: GeneratedPhoto, n: number): string {
-  const date = formatPhotoDate(photo.takenAt);
-  const byline = [`Photo ${n}`, date].filter(Boolean).join(" &middot; ");
   const real = cleanCaption(photo.caption);
   const body = real
     ? `<p>${escapeHtml(real)}</p>`
     : `<p><em style="color: rgb(156,163,175)">No information was recorded for this photo.</em></p>`;
-  return `<p><span class="panel-caption">${byline}</span></p>` + body;
+  return `<p><span class="panel-caption">Photo ${n}</span></p>` + body;
 }
 
 /**
@@ -71,11 +60,9 @@ function captionBlockHtml(photo: GeneratedPhoto, n: number): string {
  * on the same line, so four photos do not cost eight paragraphs underneath.
  */
 function captionLineHtml(photo: GeneratedPhoto, n: number): string {
-  const date = formatPhotoDate(photo.takenAt);
-  const byline = [`Photo ${n}`, date].filter(Boolean).join(" &middot; ");
   const real = cleanCaption(photo.caption);
   return (
-    `<p><span class="panel-caption">${byline}</span>` +
+    `<p><span class="panel-caption">Photo ${n}</span>` +
     (real ? ` ${escapeHtml(real)}` : "") +
     `</p>`
   );
@@ -304,13 +291,11 @@ export async function generateProjectPageService(
   // photoIds to preserve the order the user picked them in.
   const { data: photoRows } = await (ctx.supabase as any)
     .from("photos")
-    .select("id, caption, taken_at, created_at")
+    .select("id, caption")
     .in("id", data.photoIds);
   type PhotoRow = {
     id: string;
     caption: string | null;
-    taken_at: string | null;
-    created_at: string | null;
   };
   const rowById = new Map<string, PhotoRow>(
     ((photoRows as PhotoRow[]) ?? []).map((r) => [r.id, r]),
@@ -320,9 +305,6 @@ export async function generateProjectPageService(
     return {
       id,
       caption: row?.caption ?? null,
-      // Fall back to upload time when the camera recorded no EXIF timestamp,
-      // so a card always carries a date rather than an empty byline.
-      takenAt: row?.taken_at ?? row?.created_at ?? null,
     };
   });
 

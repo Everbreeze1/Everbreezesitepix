@@ -10,6 +10,12 @@ import { serialiseBlocks } from "@/api/doc-blocks";
 import { docHtml, opensToRead, parseDoc, type DocBlock } from "@/api/rich-doc";
 import { withMenu } from "@/components/AppMenu";
 import { DocReader } from "@/components/DocReader";
+import { PdfDocument } from "@/components/pdf/PdfDocument";
+import {
+  SendForSignatureSheet,
+  SigningStatus,
+  usePageSigning,
+} from "@/components/SendForSignature";
 import {
   FormattedTextEditor,
   type FormattedTextEditorHandle,
@@ -18,7 +24,7 @@ import { FormattingDock } from "@/components/FormattingDock";
 import { keepNewReport } from "@/lib/new-reports";
 import { useSaveOrDiscard } from "@/lib/use-save-or-discard";
 import { spacing, typography, useTheme } from "@/theme";
-import { FileText, Library, Link2, TriangleAlert } from "@/ui/icons";
+import { FileText, Library, Link2, PenLine, TriangleAlert } from "@/ui/icons";
 import {
   Badge,
   Button,
@@ -53,10 +59,49 @@ import {
 /** How long the typing has to stop for before the page saves itself. */
 const AUTOSAVE_MS = 1500;
 
+const IS_CONFLICT = /conflict|modified|stale|updated|changed by someone/i;
 const CONFLICT =
   "Somebody else changed this page while you had it open. Load their version, then make your change again.";
 
 export default function PageScreen() {
+  const { pageId } = useLocalSearchParams<{ pageId: string }>();
+  const query = useQuery({
+    queryKey: ["project-page", pageId],
+    queryFn: () => getPage(pageId!),
+    enabled: Boolean(pageId),
+  });
+  const page = query.data ?? null;
+
+  if (query.isLoading) {
+    return (
+      <>
+        <Stack.Screen options={{ title: "Document" }} />
+        <SkeletonList rows={6} />
+      </>
+    );
+  }
+
+  // Only with nothing to show. A refresh that fails in the background must not
+  // take away a page somebody is in the middle of writing.
+  if (!page) {
+    return (
+      <>
+        <Stack.Screen options={{ title: "Document" }} />
+        <ErrorState
+          title="Could not load this page"
+          message={query.error instanceof Error ? query.error.message : undefined}
+          onRetry={() => void query.refetch()}
+        />
+      </>
+    );
+  }
+
+  // Somebody's own PDF has boxes to place rather than words to write.
+  if (page.pdf) return <PdfDocument key={page.id} page={{ ...page, pdf: page.pdf }} />;
+  return <WrittenPage />;
+}
+
+function WrittenPage() {
   const theme = useTheme();
   const editor = useRef<FormattedTextEditorHandle>(null);
   const { pageId } = useLocalSearchParams<{ pageId: string }>();
@@ -79,6 +124,10 @@ export default function PageScreen() {
   const savedTitle = useRef("");
   /** The `updated_at` the next save must match. */
   const version = useRef<string | null>(null);
+  /** How it was when opened, or last saved by hand: where Discard goes back to. */
+  const opened = useRef({ title: "", phoneHtml: "", html: "" });
+  /** The save on its way, so putting the page back can wait for it. */
+  const inFlight = useRef<Promise<unknown>>(Promise.resolve());
   /** A save was asked for while one was in flight: run it once that lands. */
   const again = useRef(false);
 
@@ -105,23 +154,36 @@ export default function PageScreen() {
     // it untouched never writes it back.
     savedHtml.current = docHtml(parsed);
     savedTitle.current = page.title;
+    // Pulling to refresh brings back our own saves: that is not a new start.
+    if (page.updated_at !== version.current)
+      opened.current = {
+        title: page.title,
+        phoneHtml: savedHtml.current,
+        html: page.content_html ?? "",
+      };
     version.current = page.updated_at;
     setLoaded(true);
   }, [page, loaded]);
 
-  const save = useMutation({
-    mutationFn: (args: { title?: string; contentHtml?: string }) =>
-      savePage({
-        pageId: pageId!,
-        // A rejection means somebody else has changed the page since, which is
-        // information rather than an error.
-        expectedUpdatedAt: version.current ?? page!.updated_at,
-        ...args,
-      }),
-    onSuccess: (result, args) => {
+  const write = (args: { title?: string; contentHtml?: string }) => {
+    const sent = savePage({
+      pageId: pageId!,
+      // A rejection means somebody else has changed the page since, which is
+      // information rather than an error.
+      expectedUpdatedAt: version.current ?? page!.updated_at,
+      ...args,
+    }).then((result) => {
       if (result.updatedAt) version.current = result.updatedAt;
       if (args.contentHtml !== undefined) savedHtml.current = args.contentHtml;
       if (args.title !== undefined) savedTitle.current = args.title;
+    });
+    inFlight.current = sent.catch(() => {});
+    return sent;
+  };
+
+  const save = useMutation({
+    mutationFn: write,
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey });
       setFailure(null);
       if (again.current) {
@@ -133,52 +195,89 @@ export default function PageScreen() {
     onError: (error: unknown) => {
       setAskedToSave(false);
       const message = error instanceof Error ? error.message : "That did not save.";
-      setFailure(
-        /conflict|modified|stale|updated|changed by someone/i.test(message) ? CONFLICT : message,
-      );
+      setFailure(IS_CONFLICT.test(message) ? CONFLICT : message);
     },
   });
+
+  const discarded = useRef(false);
+  const { signing, locked, maySend } = usePageSigning(pageId);
+  const [sendOpen, setSendOpen] = useState(false);
 
   /**
    * Write back whatever differs from what was last saved, title and body in one
    * call. One at a time: two saves in flight would each carry the same version
    * token, and the second would be refused as somebody else's change.
    */
-  const commit = useCallback(() => {
-    if (!loaded) return;
-    if (save.isPending) {
-      again.current = true;
-      return;
-    }
+  const unsaved = useCallback(() => {
     const args: { title?: string; contentHtml?: string } = {};
     const html = docHtml(blocks);
     if (html !== savedHtml.current) args.contentHtml = html;
     const trimmed = title.trim();
     if (trimmed && trimmed !== savedTitle.current) args.title = trimmed;
-    if (args.title === undefined && args.contentHtml === undefined) return;
-    save.mutate(args);
-  }, [blocks, loaded, save, title]);
+    return args.title === undefined && args.contentHtml === undefined ? null : args;
+  }, [blocks, title]);
+  const commit = useCallback(() => {
+    if (!loaded || discarded.current || locked) return;
+    if (save.isPending) {
+      again.current = true;
+      return;
+    }
+    const args = unsaved();
+    if (args) save.mutate(args);
+  }, [loaded, locked, save, unsaved]);
 
   // Leaving the screen saves, so a change made only with the toolbar (which
   // never blurs a field) is not lost to the back button.
   const commitRef = useRef<() => void>(() => {});
   commitRef.current = commit;
-  const discarded = useRef(false);
   useFocusEffect(
     useCallback(
       () => () => {
-        if (!discarded.current) commitRef.current();
+        commitRef.current();
       },
       [],
     ),
   );
+
+  const now = loaded ? { title: title.trim() || savedTitle.current, html: docHtml(blocks) } : null;
   useSaveOrDiscard({
     kind: "page",
     id: pageId,
+    changed:
+      !locked &&
+      now !== null &&
+      (now.title !== opened.current.title || now.html !== opened.current.phoneHtml),
+    revert: async () => {
+      discarded.current = true;
+      try {
+        await inFlight.current;
+        const was = opened.current;
+        // Nothing typed had been written yet: the stored page is still as it was.
+        if (savedHtml.current === was.phoneHtml && savedTitle.current === was.title) return;
+        await savePage({
+          pageId: pageId!,
+          expectedUpdatedAt: version.current ?? page!.updated_at,
+          title: was.title,
+          contentHtml: was.html,
+        });
+      } catch (error) {
+        // Somebody else's version is the one stored, and it stays.
+        if (error instanceof Error && IS_CONFLICT.test(error.message)) return;
+        discarded.current = false;
+        throw error;
+      }
+    },
     onDiscarded: () => {
       discarded.current = true;
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
+  /** Saved by hand: what is there now is what Discard goes back to. */
+  const keepNow = () => {
+    if (pageId) keepNewReport(pageId);
+    const html = docHtml(blocks);
+    opened.current = { title: title.trim() || savedTitle.current, phoneHtml: html, html };
+  };
 
   const dirty =
     loaded &&
@@ -213,6 +312,29 @@ export default function PageScreen() {
       }
     } finally {
       setReloading(false);
+    }
+  };
+
+  // Sent, signed, declined or cancelled: what is stored has changed with it.
+  const status = signing?.status ?? null;
+  const shownStatus = useRef(status);
+  useEffect(() => {
+    if (shownStatus.current === status) return;
+    shownStatus.current = status;
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+
+  /** What goes out is the stored copy, so everything typed has to be in it first. */
+  const openSend = async () => {
+    await inFlight.current;
+    try {
+      const args = unsaved();
+      if (args) await write(args);
+      setFailure(null);
+      setSendOpen(true);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "That did not save.");
     }
   };
 
@@ -253,7 +375,7 @@ export default function PageScreen() {
       void queryClient.invalidateQueries({ queryKey });
       setFailure(null);
       if (!enable) return;
-      if (pageId) keepNewReport(pageId);
+      keepNow();
       const url = publicUrl("pages", token);
       if (!url) {
         setFailure("Sharing is not set up for this workspace, so there is no link to send.");
@@ -265,29 +387,8 @@ export default function PageScreen() {
       setFailure(error instanceof Error ? error.message : "Could not change the link."),
   });
 
-  if (query.isLoading) {
-    return (
-      <>
-        <Stack.Screen options={{ title: "Document" }} />
-        <SkeletonList rows={6} />
-      </>
-    );
-  }
-
-  // Only with nothing to show. A refresh that fails in the background must not
-  // take away a page somebody is in the middle of writing.
-  if (!page) {
-    return (
-      <>
-        <Stack.Screen options={{ title: "Document" }} />
-        <ErrorState
-          title="Could not load this page"
-          message={query.error instanceof Error ? query.error.message : undefined}
-          onRetry={() => void query.refetch()}
-        />
-      </>
-    );
-  }
+  // The screen below only shows this with a document loaded.
+  if (!page) return null;
 
   const isLog = page.source_template === "daily_log";
   /*
@@ -308,15 +409,17 @@ export default function PageScreen() {
     />
   );
 
-  if (readsFirst && !editing) {
+  if (locked || (readsFirst && !editing)) {
     return (
       <>
         <Stack.Screen
           options={{
-            title: isLog ? "Daily log" : "Report",
-            headerRight: withMenu(() => (
-              <Button label="Edit" variant="ghost" size="sm" onPress={() => setEditing(true)} />
-            )),
+            title: isLog ? "Daily log" : readsFirst ? "Report" : "Document",
+            headerRight: withMenu(() =>
+              locked ? null : (
+                <Button label="Edit" variant="ghost" size="sm" onPress={() => setEditing(true)} />
+              ),
+            ),
           }}
         />
         <Screen
@@ -331,6 +434,7 @@ export default function PageScreen() {
             {failure ? (
               <Badge label={failure} tone="danger" variant="soft" icon={TriangleAlert} />
             ) : null}
+            <SigningStatus pageId={page.id} signing={signing} maySend={maySend} />
             <DocReader blocks={blocks} projectId={page.project_id} />
           </View>
           {isLog ? null : exportAndShare}
@@ -353,10 +457,11 @@ export default function PageScreen() {
             ? {
                 headerRight: () => (
                   <Button
-                    label="Done"
+                    label="Save"
                     variant="ghost"
                     size="sm"
                     onPress={() => {
+                      keepNow();
                       commit();
                       setEditing(false);
                     }}
@@ -372,7 +477,7 @@ export default function PageScreen() {
                     disabled={askedToSave && !savedByHand}
                     onPress={() => {
                       setAskedToSave(true);
-                      if (pageId) keepNewReport(pageId);
+                      keepNow();
                       commit();
                     }}
                   />
@@ -411,6 +516,7 @@ export default function PageScreen() {
                 },
               ]}
             />
+            <SigningStatus pageId={page.id} signing={signing} maySend={maySend} />
             {failure ? (
               <>
                 {/* In full: a badge is one line, and the end is the part that says what to do. */}
@@ -460,6 +566,15 @@ export default function PageScreen() {
             />
 
             <ButtonRow>
+              {maySend && !isLog ? (
+                <Button
+                  label="Send for signature"
+                  icon={PenLine}
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => void openSend()}
+                />
+              ) : null}
               <Button
                 label="Snippets"
                 icon={Library}
@@ -474,6 +589,14 @@ export default function PageScreen() {
         </Screen>
       </FormattingDock>
 
+      <SendForSignatureSheet
+        visible={sendOpen}
+        onClose={() => setSendOpen(false)}
+        pageId={page.id}
+        html={docHtml(blocks)}
+        nowhereToSign="This document has nowhere to sign yet. Start from a template with a signature, or add one from Form field on the website."
+        onSent={keepNow}
+      />
       <SnippetSheet
         visible={snippetsOpen}
         onClose={() => setSnippetsOpen(false)}

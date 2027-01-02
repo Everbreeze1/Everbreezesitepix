@@ -1,4 +1,10 @@
-import { placeNewSection, splitReportMark } from "@everlumen/shared";
+import {
+  photoDatesZone,
+  placeNewSection,
+  type ReportUndo,
+  splitReportMark,
+  withPhotoDates,
+} from "@everlumen/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, useWindowDimensions, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -80,6 +86,7 @@ import {
   SkeletonList,
   Text,
 } from "@/ui";
+import { PhotoInfoSheet } from "./PhotoInfoSheet";
 import { PhotosPerPagePicker, ToggleRow } from "./ReportControls";
 import { ReportPhotoPickerSheet, useReportPhotos } from "./ReportPhotoPickerSheet";
 
@@ -108,10 +115,13 @@ type PickerTarget =
 export function ReportEditor({
   reportId,
   projectId: projectIdParam,
+  undo,
   onDeleted,
 }: {
   reportId: string;
   projectId?: string | null;
+  /** Told about every change, so the screen can offer to put them back. */
+  undo: ReportUndo;
   onDeleted?: () => void;
 }) {
   const theme = useTheme();
@@ -142,6 +152,7 @@ export function ReportEditor({
   const [failure, setFailure] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [infoFor, setInfoFor] = useState<string | null>(null);
 
   /*
    * Seed once. Re-seeding on every refetch would throw away a half-written
@@ -192,10 +203,15 @@ export function ReportEditor({
 
   /** Report row writes, applied to the cache first so toggles feel instant. */
   const save = useMutation({
-    mutationFn: (patch: BuiltReportPatch) => patchBuiltReport(reportId, patch),
+    mutationFn: async (patch: BuiltReportPatch) => {
+      if (!undo.stopped) await undo.track(patchBuiltReport(reportId, patch));
+    },
     onMutate: (patch) => {
       const before = queryClient.getQueryData<BuiltReport | null>(queryKey);
-      if (before) queryClient.setQueryData(queryKey, { ...before, ...patch });
+      if (before) {
+        undo.noteReport(before, patch);
+        queryClient.setQueryData(queryKey, { ...before, ...patch });
+      }
       return { before };
     },
     onSuccess: () => {
@@ -210,14 +226,18 @@ export function ReportEditor({
   });
 
   const sectionSave = useMutation({
-    mutationFn: (args: { id: string; patch: Parameters<typeof patchReportSection>[1] }) =>
-      patchReportSection(args.id, args.patch),
+    mutationFn: async (args: { id: string; patch: Parameters<typeof patchReportSection>[1] }) => {
+      if (!undo.stopped) await undo.track(patchReportSection(args.id, args.patch));
+    },
     onSuccess: () => setFailure(null),
     onError: onError("That section did not save."),
   });
 
-  const patchSectionLocal = (id: string, patch: Partial<ReportSection>) =>
+  const patchSectionLocal = (id: string, patch: Partial<ReportSection>) => {
+    const before = sections.find((s) => s.id === id);
+    if (before) undo.noteSection(before, patch);
     setSections((rows) => rows.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  };
 
   const setSectionPhotos = (id: string, photos: SectionPhoto[]) => {
     patchSectionLocal(id, { photos });
@@ -233,6 +253,9 @@ export function ReportEditor({
     },
     onSuccess: ({ section, moveDown }) => {
       setFailure(null);
+      const moved = sections.find((s) => s.id === moveDown?.id);
+      if (moved && moveDown) undo.noteSection(moved, { position: moveDown.position });
+      undo.noteAdded(section.id);
       setSections((rows) =>
         [
           ...rows.map((s) => (s.id === moveDown?.id ? { ...s, position: moveDown.position } : s)),
@@ -250,6 +273,10 @@ export function ReportEditor({
       setSections((rows) => rows.filter((s) => s.id !== id));
       return { before };
     },
+    onSuccess: (_result, id, context) => {
+      const gone = context.before.find((s) => s.id === id);
+      if (gone) undo.noteRemoved(gone);
+    },
     onError: (error: unknown, _id, context) => {
       if (context?.before) setSections(context.before);
       onError("Could not delete that section.")(error);
@@ -257,9 +284,10 @@ export function ReportEditor({
   });
 
   const reorder = useMutation({
-    mutationFn: (next: ReportSection[]) => saveSectionOrder(next),
+    mutationFn: (next: ReportSection[]) => undo.track(saveSectionOrder(next)),
     onMutate: (next) => {
       const before = sections;
+      for (const s of before) undo.noteSection(s, { position: s.position });
       setSections(next);
       return { before };
     },
@@ -287,6 +315,7 @@ export function ReportEditor({
         setFailure("The model did not return anything. Try again in a moment.");
         return;
       }
+      if (report) undo.noteReport(report, { summary: text });
       // Into the box, not the record: saved when the person leaves the field.
       setSummary(text);
       setFailure(null);
@@ -426,6 +455,7 @@ export function ReportEditor({
               label="Report title"
               value={title}
               onChangeText={(next) => {
+                undo.noteReport(report, { title: next });
                 setTitle(next);
                 if (titleError) setTitleError(null);
               }}
@@ -445,6 +475,11 @@ export function ReportEditor({
             <PhotosPerPagePicker
               value={report.photos_per_page}
               onChange={(n) => save.mutate({ photos_per_page: n })}
+            />
+            <ToggleRow
+              title="Show date and time on photos"
+              value={photoDatesZone(report.summary) !== null}
+              onChange={(on) => save.mutate({ summary: withPhotoDates(report.summary, on) })}
             />
           </View>
         </Card>
@@ -495,7 +530,10 @@ export function ReportEditor({
                 <Field
                   label="Subtitle (optional)"
                   value={subtitle}
-                  onChangeText={setSubtitle}
+                  onChangeText={(next) => {
+                    undo.noteReport(report, { subtitle: next });
+                    setSubtitle(next);
+                  }}
                   placeholder="A short line under the title"
                   onBlur={() => {
                     const next = subtitle.trim() || null;
@@ -523,7 +561,10 @@ export function ReportEditor({
         <SectionHeader title="Write-up" />
         <Field
           value={summary}
-          onChangeText={setSummary}
+          onChangeText={(next) => {
+            undo.noteReport(report, { summary: next });
+            setSummary(next);
+          }}
           onBlur={() => {
             const { mark } = splitReportMark(report.summary);
             const next = [summary.trim(), mark].filter(Boolean).join("\n\n") || null;
@@ -585,6 +626,7 @@ export function ReportEditor({
               patchSectionLocal(section.id, { body: html });
               sectionSave.mutate({ id: section.id, patch: { body: html } });
             }}
+            onEdited={(field) => undo.noteSection(section, { [field]: null })}
             onLocalTitle={(next) => patchSectionLocal(section.id, { title: next })}
             onMove={(by) => {
               const next = moveItem(sections, index, index + by);
@@ -602,6 +644,7 @@ export function ReportEditor({
             }
             onAddPhotos={() => setPicker({ kind: "section", sectionId: section.id })}
             onPhotos={(photos) => setSectionPhotos(section.id, photos)}
+            onPhotoInfo={setInfoFor}
           />
         ))}
         <Button
@@ -648,6 +691,8 @@ export function ReportEditor({
                     }
                     setShareOpen(false);
                     keepNewReport(reportId);
+                    // Somebody may be opening it as it is now.
+                    undo.accept();
                     setTimeout(() => void openShareSheet(url, report.title), 350);
                   }}
                 />
@@ -701,6 +746,8 @@ export function ReportEditor({
           },
         ]}
       />
+
+      <PhotoInfoSheet photoId={infoFor} onClose={() => setInfoFor(null)} />
 
       <ReportPhotoPickerSheet
         visible={picker !== null}
@@ -795,11 +842,13 @@ function SectionCard({
   urls,
   onTitle,
   onLocalTitle,
+  onEdited,
   onBody,
   onMove,
   onDelete,
   onAddPhotos,
   onPhotos,
+  onPhotoInfo,
 }: {
   section: ReportSection;
   index: number;
@@ -807,11 +856,14 @@ function SectionCard({
   urls: Record<string, string>;
   onTitle: (next: string) => void;
   onLocalTitle: (next: string) => void;
+  /** Typed in, though not written yet: text saves when its field is left. */
+  onEdited: (field: "body" | "photos") => void;
   onBody: (html: string) => void;
   onMove: (by: -1 | 1) => void;
   onDelete: () => void;
   onAddPhotos: () => void;
   onPhotos: (photos: SectionPhoto[]) => void;
+  onPhotoInfo: (photoId: string) => void;
 }) {
   /*
    * The body in the web's format (the HTML its RichTextEditor writes), seeded
@@ -889,7 +941,10 @@ function SectionCard({
           </Text>
           <FormattedTextEditor
             blocks={blocks}
-            onChange={setBlocks}
+            onChange={(next) => {
+              onEdited("body");
+              setBlocks(next);
+            }}
             onCommit={commitBody}
             pageBreaks
             placeholder="Describe what is in this section"
@@ -905,9 +960,10 @@ function SectionCard({
             <View style={{ flex: 1 }}>
               <Field
                 value={captions[photo.photo_id] ?? photo.caption}
-                onChangeText={(next) =>
-                  setCaptions((current) => ({ ...current, [photo.photo_id]: next }))
-                }
+                onChangeText={(next) => {
+                  onEdited("photos");
+                  setCaptions((current) => ({ ...current, [photo.photo_id]: next }));
+                }}
                 onBlur={() => {
                   const next = captions[photo.photo_id];
                   if (next === undefined || next === photo.caption) return;
@@ -919,6 +975,13 @@ function SectionCard({
               />
             </View>
             <View>
+              <IconButton
+                icon={EllipsisVertical}
+                size="sm"
+                surface={false}
+                accessibilityLabel="Photo details"
+                onPress={() => onPhotoInfo(photo.photo_id)}
+              />
               <IconButton
                 icon={ChevronUp}
                 size="sm"

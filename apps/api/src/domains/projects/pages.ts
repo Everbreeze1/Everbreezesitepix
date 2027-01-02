@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { clearSignatures, signatureLines, type ReportMaking } from "@everlumen/shared";
+import {
+  clearSignatures,
+  isInvoiceFolder,
+  pdfSheetHtml,
+  signatureLines,
+  type ReportMaking,
+} from "@everlumen/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { withTeamCompanyDetails } from "../../lib/company-details";
@@ -7,6 +13,9 @@ import { jobTitleFor } from "../../lib/member-access";
 import { isMissingColumn } from "../../lib/postgrest";
 import type { AuthedContext } from "../../lib/user-context";
 import { sanitizePageHtml } from "./sanitize-page-html";
+import { copyPdf, pdfPages, removePdf } from "./pdf-file";
+import { cleanPdfBoxes, dropPdf, pagePdf } from "./pdf-pages";
+import { signingByPage, type PageSigningState } from "./signing-state";
 import {
   copyDocumentTitle,
   existingPageTitles,
@@ -230,6 +239,10 @@ export interface DocumentTreePage {
    * question the server can answer in one extra query.
    */
   bucket: FilingBucket;
+  /** Somebody's own PDF with boxes on it, rather than a written document. */
+  isPdf: boolean;
+  /** Sent for signature: who it waits on, or that it is signed. */
+  signing: PageSigningState | null;
 }
 
 /** `document_template:<uuid>` → `<uuid>`; every other encoding → null. */
@@ -401,6 +414,22 @@ async function listFolders(supabase: any, projectId: string) {
   return { data: flat.data, error: flat.error, subfolders: false };
 }
 
+/** Same again for `pdf`, which arrives in 20270105000000. */
+async function listPages(supabase: any, projectId: string) {
+  const select = (wanted: string) =>
+    readPagesWithOrigin<any>(wanted, (columns) =>
+      supabase
+        .from("project_pages")
+        .select(columns)
+        .eq("project_id", projectId)
+        .order("updated_at", { ascending: false }),
+    );
+  const columns = "id, folder_id, title, updated_at, source_template";
+  const rows = await select(`${columns}, pdf`);
+  if (!isMissingColumn(rows.error)) return { ...rows, pdfBoxes: true };
+  return { ...(await select(columns)), pdfBoxes: false };
+}
+
 export const listProjectDocumentTreeInputSchema = z.object({ projectId: z.string().uuid() });
 export async function listProjectDocumentTreeService(
   ctx: AuthedContext,
@@ -411,17 +440,13 @@ export async function listProjectDocumentTreeService(
   files: DocumentTreeFile[];
   /** Whether this database can hold a folder inside a folder. */
   subfolders: boolean;
+  /** Whether this database can hold a PDF with boxes on it. */
+  pdfBoxes: boolean;
 }> {
-  const [folderResult, { data: pageRows, error: pErr }, { data: fileRows, error: dErr }] =
+  const [folderResult, { data: pageRows, error: pErr, pdfBoxes }, { data: fileRows, error: dErr }] =
     await Promise.all([
       listFolders(ctx.supabase, data.projectId),
-      readPagesWithOrigin<any>("id, folder_id, title, updated_at, source_template", (columns) =>
-        (ctx.supabase as any)
-          .from("project_pages")
-          .select(columns)
-          .eq("project_id", data.projectId)
-          .order("updated_at", { ascending: false }),
-      ),
+      listPages(ctx.supabase, data.projectId),
       (ctx.supabase as any)
         .from("project_documents")
         .select("id, folder_id, file_name, mime_type, size_bytes, created_at")
@@ -466,10 +491,14 @@ export async function listProjectDocumentTreeService(
     }
   }
 
-  const wholeJob = await wholeJobReportIds(ctx.supabase, (pageRows as any[]) ?? []);
+  const [wholeJob, signings] = await Promise.all([
+    wholeJobReportIds(ctx.supabase, (pageRows as any[]) ?? []),
+    signingByPage(((pageRows as any[]) ?? []).map((p) => p.id as string)),
+  ]);
 
   return {
     subfolders: folderResult.subfolders,
+    pdfBoxes,
     folders: ((folderResult.data as any[]) ?? []).map((f) => ({
       id: f.id,
       name: f.name,
@@ -482,6 +511,8 @@ export async function listProjectDocumentTreeService(
       folderId: p.folder_id,
       title: p.title,
       updatedAt: p.updated_at,
+      isPdf: !!p.pdf,
+      signing: signings.get(p.id) ?? null,
       sourceTemplateId: documentTemplateId(p.source_template),
       making: makingOf(p, wholeJob),
       bucket: classifyPage(
@@ -917,6 +948,20 @@ export async function createProjectPageService(
 }
 
 export const getProjectPageInputSchema = z.object({ pageId: z.string().uuid() });
+/** Filed under Invoices, or in a folder inside it. */
+async function inInvoiceFolder(supabase: any, projectId: string, folderId: string | null) {
+  if (!folderId) return false;
+  const { data } = await listFolders(supabase, projectId);
+  const byId = new Map<string, any>(((data as any[]) ?? []).map((f) => [f.id, f]));
+  // Counted, so two folders that somehow hold each other can't go round forever.
+  for (let id: string | null = folderId, n = 0; id && n < 50; n++) {
+    const folder = byId.get(id);
+    if (isInvoiceFolder(folder?.name)) return true;
+    id = folder?.parent_id ?? null;
+  }
+  return false;
+}
+
 export async function getProjectPageService(
   ctx: AuthedContext,
   data: z.infer<typeof getProjectPageInputSchema>,
@@ -929,6 +974,20 @@ export async function getProjectPageService(
     .eq("id", data.pageId)
     .single();
   if (error || !row) throw new Error("Page not found");
+  const pdf = await pagePdf(ctx.supabase, data.pageId);
+  if (pdf) {
+    return {
+      page: {
+        ...row,
+        sourceTemplateId: documentTemplateId(row.source_template),
+        pdf: {
+          pages: await pdfPages(pdf),
+          invoice: await inInvoiceFolder(ctx.supabase, row.project_id, row.folder_id),
+        },
+      },
+      tokens: {} as Record<string, { label: string; empty: boolean }>,
+    };
+  }
   const [contentHtml, headerHtml, footerHtml] = await Promise.all([
     // Body merge fields become editable-document pills rather than raw
     // `{{token}}` source; updateProjectPage converts them back on save.
@@ -994,7 +1053,12 @@ export async function updateProjectPageService(
   // Store the canonical `{{token}}` form, never the resolved pill - otherwise
   // the first autosave would bake today's company name into the document and
   // the merge field would stop tracking project/profile changes.
-  if (data.contentHtml !== undefined) patch.content_html = pillsToTokens(data.contentHtml);
+  if (data.contentHtml !== undefined) {
+    const pdf = await pagePdf(ctx.supabase, data.pageId);
+    patch.content_html = pdf
+      ? cleanPdfBoxes(data.contentHtml, pdf)
+      : pillsToTokens(data.contentHtml);
+  }
   if (data.headerHtml !== undefined) patch.header_html = pillsToTokens(data.headerHtml);
   if (data.footerHtml !== undefined) patch.footer_html = pillsToTokens(data.footerHtml);
   if (Object.keys(patch).length === 0) return { ok: true };
@@ -1042,13 +1106,18 @@ export async function deleteProjectPageService(
   ctx: AuthedContext,
   data: z.infer<typeof deleteProjectPageInputSchema>,
 ) {
+  // Read while the row is still there. An unreadable one has nothing to clear.
+  const pdf = await pagePdf(ctx.supabase, data.pageId).catch(() => null);
   const { data: removed, error } = await (ctx.supabase as any)
     .from("project_pages")
     .delete()
     .eq("id", data.pageId)
     .select("id");
   if (error) throw new Error(error.message);
-  if (removed?.length) return { ok: true };
+  if (removed?.length) {
+    await dropPdf(pdf);
+    return { ok: true };
+  }
 
   /*
    * Nothing went, which the database reports as success. Restricted crew may
@@ -1073,6 +1142,7 @@ export async function deleteProjectPageService(
     .eq("id", data.pageId)
     .eq("created_by", ctx.userId);
   if (discardError) throw new Error(discardError.message);
+  await dropPdf(pdf);
   return { ok: true };
 }
 
@@ -1097,6 +1167,8 @@ export async function duplicateProjectPageService(
     copyDocumentTitle(source.title),
     await existingPageTitles(ctx, source.project_id),
   );
+  const sourcePdf = await pagePdf(ctx.supabase, data.pageId);
+  const pdf = sourcePdf && (await copyPdf(sourcePdf));
 
   const { data: row, error } = await (ctx.supabase as any)
     .from("project_pages")
@@ -1110,10 +1182,14 @@ export async function duplicateProjectPageService(
       content_html: clearSignatures(source.content_html ?? ""),
       header_html: source.header_html,
       footer_html: source.footer_html,
+      ...(pdf ? { pdf } : {}),
     })
     .select("id, title, updated_at")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (pdf) await removePdf(pdf);
+    throw new Error(error.message);
+  }
   return { page: row };
 }
 
@@ -1150,13 +1226,15 @@ export async function getPublicProjectPageService(
     headerHtml: string | null;
     footerHtml: string | null;
     updatedAt: string;
+    /** The body is a PDF's pages, not words. */
+    isPdf?: boolean;
   } | null;
 }> {
   const admin = getSupabaseAdmin();
   const { data: row } = await (admin as any)
     .from("project_pages")
     .select(
-      "project_id, created_by, title, content_html, header_html, footer_html, revoked_at, updated_at",
+      "id, project_id, created_by, title, content_html, header_html, footer_html, revoked_at, updated_at",
     )
     .eq("share_token", data.token)
     .maybeSingle();
@@ -1178,6 +1256,21 @@ export async function getPublicProjectPageService(
     .eq("id", row.project_id)
     .maybeSingle();
   if (proj?.deleted_at) return { status: "revoked", page: null };
+
+  const pdf = await pagePdf(admin, row.id);
+  if (pdf) {
+    return {
+      status: "ok",
+      page: {
+        title: row.title,
+        contentHtml: pdfSheetHtml(await pdfPages(pdf), row.content_html ?? ""),
+        headerHtml: null,
+        footerHtml: null,
+        updatedAt: row.updated_at,
+        isPdf: true,
+      },
+    };
+  }
 
   const supa = admin as unknown as SupabaseClient<any>;
   // `supa` is the service-role client, so every resolution here is scoped to

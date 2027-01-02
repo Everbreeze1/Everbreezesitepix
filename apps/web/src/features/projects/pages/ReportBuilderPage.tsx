@@ -56,10 +56,18 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { toast } from "sonner";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { ReportDocument, type ReportDocModel } from "@/components/ReportDocument";
-import { useSaveOrDiscard } from "@/features/projects/components/use-save-or-discard";
+import { savedMessage, useSaveOrDiscard } from "@/features/projects/components/use-save-or-discard";
 import { PhotosPerPagePicker } from "@/features/projects/components/PhotosPerPagePicker";
 import { ReviewAskStatus } from "@/features/projects/components/ReviewAskStatus";
-import { placeNewSection, sanitizeCaption } from "@everlumen/shared";
+import { PhotoInfoButton } from "@/components/PhotoInfoButton";
+import {
+  photoDatesZone,
+  photoTakenLabel,
+  placeNewSection,
+  ReportUndo,
+  sanitizeCaption,
+  withPhotoDates,
+} from "@everlumen/shared";
 
 // ---------- types ----------
 interface ReportRow {
@@ -110,9 +118,14 @@ interface PhotoRef {
   url: string;
   caption: string | null;
   taken_at: string | null;
+  latitude: number | null;
+  longitude: number | null;
   tags: string[];
   phase: string | null;
 }
+
+/** Turns a Supabase query, which only runs once awaited, into a real promise. */
+const same = <T,>(result: T): T => result;
 
 // ---------- page ----------
 export function ReportBuilderPage() {
@@ -204,9 +217,16 @@ export function ReportBuilderPage() {
    */
 
   // ----- autosave: report meta -----
+  /** What this visit has changed, for "Discard changes" on the way out. */
+  const [changed, setChanged] = useState(false);
+  const undoRef = useRef<ReportUndo | null>(null);
+  undoRef.current ??= new ReportUndo(() => setChanged(undoRef.current!.changed));
+  const undo = undoRef.current;
+
   const reportSaveTimer = useRef<number | null>(null);
   const reportPending = useRef<Partial<ReportRow>>({});
   function patchReport(patch: Partial<ReportRow>) {
+    if (report) undo.noteReport(report, patch);
     setReport((r) => (r ? { ...r, ...patch } : r));
     reportPending.current = { ...reportPending.current, ...patch };
     if (reportSaveTimer.current) window.clearTimeout(reportSaveTimer.current);
@@ -215,10 +235,9 @@ export function ReportBuilderPage() {
       reportPending.current = {};
       if (!Object.keys(payload).length) return;
       setSavingFlash("saving");
-      const { error } = await (supabase as any)
-        .from("project_reports")
-        .update(payload)
-        .eq("id", reportId);
+      const { error } = await undo.track<any>(
+        (supabase as any).from("project_reports").update(payload).eq("id", reportId).then(same),
+      );
       if (error) {
         // Put the fields back so the next edit retries them rather than
         // dropping them. Anything queued since wins the merge.
@@ -235,6 +254,8 @@ export function ReportBuilderPage() {
   const sectionTimers = useRef<Map<string, number>>(new Map());
   const sectionPending = useRef<Map<string, Partial<SectionRow>>>(new Map());
   function patchSection(id: string, patch: Partial<SectionRow>) {
+    const before = sections.find((s) => s.id === id);
+    if (before) undo.noteSection(before, patch);
     setSections((rows) => rows.map((s) => (s.id === id ? { ...s, ...patch } : s)));
     sectionPending.current.set(id, { ...(sectionPending.current.get(id) ?? {}), ...patch });
     const existing = sectionTimers.current.get(id);
@@ -244,10 +265,9 @@ export function ReportBuilderPage() {
       sectionPending.current.delete(id);
       if (!Object.keys(payload).length) return;
       setSavingFlash("saving");
-      const { error } = await (supabase as any)
-        .from("project_report_sections")
-        .update(payload)
-        .eq("id", id);
+      const { error } = await undo.track<any>(
+        (supabase as any).from("project_report_sections").update(payload).eq("id", id).then(same),
+      );
       if (error) {
         sectionPending.current.set(id, { ...payload, ...(sectionPending.current.get(id) ?? {}) });
         toast.error("Section save failed", { description: error.message });
@@ -285,6 +305,12 @@ export function ReportBuilderPage() {
   function dropTimers() {
     if (reportSaveTimer.current) window.clearTimeout(reportSaveTimer.current);
     for (const t of sectionTimers.current.values()) window.clearTimeout(t);
+  }
+
+  function dropPending() {
+    dropTimers();
+    reportPending.current = {};
+    sectionPending.current.clear();
   }
 
   /** Write everything still waiting now. False if any of it did not land. */
@@ -331,13 +357,17 @@ export function ReportBuilderPage() {
         .select("id");
       if (error) throw error;
       if (!data?.length) throw new Error("You can only discard a report you made.");
-      dropTimers();
-      reportPending.current = {};
-      sectionPending.current.clear();
+      dropPending();
     },
+    revert: async () => {
+      dropPending();
+      await undo.revert(supabase, reportId);
+    },
+    accept: () => undo.accept(),
   });
   useBlocker({
-    shouldBlockFn: () => (newReport.undecided && report ? newReport.shouldStay() : false),
+    shouldBlockFn: () =>
+      (newReport.undecided || undo.changed) && report ? newReport.shouldStay() : false,
     enableBeforeUnload: false,
   });
 
@@ -359,6 +389,8 @@ export function ReportBuilderPage() {
         toast.error("Couldn't add section", { description: error.message });
         return;
       }
+      const moved = sections.find((s) => s.id === moveDown.id);
+      if (moved) undo.noteSection(moved, { position: moveDown.position });
     }
     const { data, error } = await (supabase as any)
       .from("project_report_sections")
@@ -369,6 +401,7 @@ export function ReportBuilderPage() {
       toast.error("Couldn't add section", { description: error?.message });
       return;
     }
+    undo.noteAdded(data.id);
     setSections((rs) => {
       const rows = rs.map((s) =>
         s.id === moveDown?.id ? { ...s, position: moveDown.position } : s,
@@ -384,7 +417,10 @@ export function ReportBuilderPage() {
     if (error) {
       toast.error("Couldn't delete");
       setSections(prev);
+      return;
     }
+    const gone = prev.find((s) => s.id === id);
+    if (gone) undo.noteRemoved(gone);
   }
   async function moveSection(id: string, dir: -1 | 1) {
     const idx = sections.findIndex((s) => s.id === id);
@@ -416,6 +452,7 @@ export function ReportBuilderPage() {
   async function persistSectionOrder(next: SectionRow[]) {
     const renumbered = next.map((s, i) => ({ ...s, position: i }));
     const prev = sections;
+    for (const s of prev) undo.noteSection(s, { position: s.position });
     setSections(renumbered);
     const results = await Promise.all(
       renumbered.map((s) =>
@@ -546,6 +583,7 @@ export function ReportBuilderPage() {
   // ----- preview model -----
   const previewDoc: ReportDocModel | null = useMemo(() => {
     if (!report) return null;
+    const zone = photoDatesZone(report.summary);
     return {
       title: report.title,
       summary: report.summary,
@@ -585,11 +623,16 @@ export function ReportBuilderPage() {
         id: s.id,
         title: s.title,
         body: s.body,
-        photos: s.photos.map((p) => ({
-          photo_id: p.photo_id,
-          image_url: photoMap.get(p.photo_id)?.url ?? "",
-          caption: p.caption,
-        })),
+        photos: s.photos.map((p) => {
+          const photo = photoMap.get(p.photo_id);
+          return {
+            photo_id: p.photo_id,
+            image_url: photo?.url ?? "",
+            caption: p.caption,
+            taken: zone ? photoTakenLabel(photo?.taken_at, zone) : null,
+            info: photo && photoInfo(photo),
+          };
+        }),
       })),
     };
   }, [report, project, profile, sections, photoMap]);
@@ -620,15 +663,17 @@ export function ReportBuilderPage() {
                 ? "Saved"
                 : newReport.undecided
                   ? "New report"
-                  : "Auto-save on"}
+                  : changed
+                    ? "Changed"
+                    : "Auto-save on"}
           </span>
-          {newReport.undecided && (
+          {(newReport.undecided || changed) && (
             <Button
               size="sm"
               onClick={async () => {
                 if (!(await saveNow())) return;
+                toast.success(savedMessage(newReport.made));
                 newReport.keep();
-                toast.success("Report saved");
               }}
             >
               <Check className="mr-1 h-4 w-4" /> Save
@@ -703,6 +748,13 @@ export function ReportBuilderPage() {
               <PhotosPerPagePicker
                 value={Math.min(4, Math.max(1, report.photos_per_page ?? 2)) as 1 | 2 | 3 | 4}
                 onChange={(n) => patchReport({ photos_per_page: n })}
+              />
+            </div>
+            <div className="mt-4">
+              <CoverToggle
+                label="Show date and time on photos"
+                value={photoDatesZone(report.summary) !== null}
+                onChange={(v) => patchReport({ summary: withPhotoDates(report.summary, v) })}
               />
             </div>
           </Card>
@@ -896,6 +948,10 @@ export function ReportBuilderPage() {
 }
 
 // ---------- subcomponents ----------
+function photoInfo(p: PhotoRef) {
+  return { takenAt: p.taken_at, latitude: p.latitude, longitude: p.longitude };
+}
+
 function CoverToggle({
   label,
   value,
@@ -1137,6 +1193,7 @@ function SectionPhotoTile({
         >
           <X className="h-3.5 w-3.5" />
         </Button>
+        {photo && <PhotoInfoButton info={photoInfo(photo)} className="absolute right-9 top-1" />}
       </div>
       <div className="border-t" onPointerDown={(e) => e.stopPropagation()}>
         <RichTextEditor
@@ -1290,7 +1347,7 @@ function PhotoPickerDialog({ open, photos, existing, onClose, onPick }: PickerPr
 async function loadProjectPhotos(projectId: string): Promise<PhotoRef[]> {
   const { data } = await supabase
     .from("photos")
-    .select("id, storage_path, image_url, caption, taken_at, tags, phase")
+    .select("id, storage_path, image_url, caption, taken_at, latitude, longitude, tags, phase")
     .eq("project_id", projectId)
     // Trashed photos are soft-deleted and nothing enforces the filter at the
     // database level, so every read has to exclude them by hand. Without this
@@ -1321,6 +1378,8 @@ async function loadProjectPhotos(projectId: string): Promise<PhotoRef[]> {
     url: (r.image_url as string | null) ?? signedByPath[r.storage_path] ?? "",
     caption: sanitizeCaption(r.caption) || null,
     taken_at: r.taken_at ?? null,
+    latitude: r.latitude ?? null,
+    longitude: r.longitude ?? null,
     tags: r.tags ?? [],
     phase: r.phase ?? null,
   }));

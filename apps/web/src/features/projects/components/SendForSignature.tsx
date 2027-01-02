@@ -2,7 +2,15 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Check, Clock, Download, Loader2, Mail, PenLine } from "lucide-react";
 import { toast } from "sonner";
-import { documentSigners, missingSignatures } from "@everlumen/shared";
+import {
+  documentSigners,
+  isSigningLocked,
+  missingSignatures,
+  signerLine,
+  signerWithTurn,
+  signingHeading,
+  type PageSigning,
+} from "@everlumen/shared";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,8 +30,6 @@ import {
   getSignedPdf,
   remindSigner,
   sendForSignature,
-  type PageSigner,
-  type PageSigning,
 } from "@/lib/project-pages.functions";
 
 type PageSigningState = { available: boolean; signing: PageSigning | null };
@@ -40,13 +46,11 @@ export function usePageSigning(pageId: string) {
 }
 
 export function isPageLocked(state: PageSigningState | undefined): boolean {
-  return state?.signing?.status === "out" || state?.signing?.status === "completed";
+  return isSigningLocked(state?.signing);
 }
 
 const errorText = (e: unknown, fallback: string) =>
   e instanceof Error && e.message ? e.message : fallback;
-const day = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 type Draft = { role: string; name: string; email: string };
 
@@ -62,6 +66,7 @@ export function SendForSignatureDialog({
   pageId,
   title,
   html,
+  nowhereToSign = "This document has nowhere to sign yet. Add a signature from Form field, then send it.",
   onSent,
 }: {
   open: boolean;
@@ -69,6 +74,8 @@ export function SendForSignatureDialog({
   pageId: string;
   title: string;
   html: string;
+  /** Said instead of the form when nobody has an empty signature. */
+  nowhereToSign?: string;
   onSent: () => unknown;
 }) {
   const [signers, setSigners] = useState<Draft[]>([]);
@@ -120,7 +127,7 @@ export function SendForSignatureDialog({
           <DialogTitle>Send for signature</DialogTitle>
           <DialogDescription>
             {signers.length === 0
-              ? "This document has nowhere to sign yet. Add a signature from Form field, then send it."
+              ? nowhereToSign
               : `Each person gets a private link to "${title}" by email and signs on their phone or computer. The document is locked while it is out.`}
           </DialogDescription>
         </DialogHeader>
@@ -217,14 +224,6 @@ export function SendForSignatureDialog({
   );
 }
 
-function signerLine(s: PageSigner, turn: boolean): string {
-  if (s.status === "signed" && s.signedAt) return `Signed ${day(s.signedAt)}`;
-  if (s.status === "declined") return s.declineReason ? `Declined: ${s.declineReason}` : "Declined";
-  if (s.status === "viewed" && s.viewedAt) return `Opened ${day(s.viewedAt)}, not signed yet`;
-  if (s.status === "sent" && s.sentAt) return `Emailed ${day(s.sentAt)}, not opened yet`;
-  return turn ? "The email did not go out. Press Remind to send it." : "Waiting for their turn";
-}
-
 /** Above a document that has been sent: who has signed and who it is waiting on. */
 export function SigningStatus({
   signing,
@@ -237,7 +236,7 @@ export function SigningStatus({
   const [busy, setBusy] = useState(false);
   const maySend = useMyPermissions().can("send_contracts");
   if (!signing || signing.status === "cancelled") return null;
-  const turn = signing.status === "out" ? signing.signers.find((s) => s.status !== "signed") : null;
+  const turn = signerWithTurn(signing);
 
   async function run(work: () => Promise<unknown>, done: string, failed: string) {
     setBusy(true);
@@ -270,21 +269,12 @@ export function SigningStatus({
     }
   }
 
-  const heading =
-    signing.status === "completed"
-      ? "Signed by everyone"
-      : signing.status === "declined"
-        ? "Declined. You can change the document and send it again."
-        : turn
-          ? `Waiting for ${turn.name} to sign`
-          : "Everyone has signed. Finishing the signed copy.";
-
   return (
     <div className="mx-auto mt-6 max-w-[850px] px-4 sm:px-0">
       <div className="rounded-xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-center gap-2">
           <PenLine className="h-4 w-4 shrink-0 text-primary" />
-          <p className="min-w-0 flex-1 text-sm font-bold">{heading}</p>
+          <p className="min-w-0 flex-1 text-sm font-bold">{signingHeading(signing)}</p>
           {signing.status === "out" && maySend && (
             <>
               {turn && (

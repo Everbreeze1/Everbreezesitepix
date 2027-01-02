@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { PdfSheet } from "@/features/projects/pdf/PdfSheet";
+import { getDocumentTemplate } from "@/lib/project-pages.functions";
 import { supabase } from "@/integrations/everlumen/client";
 import { COMPANY_TEMPLATES, parseReportTemplateStructure, SAMPLES } from "@everlumen/shared";
 import { GENERAL_CATEGORY, makeCategoryRank } from "@/lib/template-categories";
@@ -36,7 +45,7 @@ import {
  */
 
 type SubTab = "documents" | "reports";
-type BadgeType = "Report" | "Invoice" | "Site log" | "Document";
+type BadgeType = "PDF" | "Report" | "Invoice" | "Site log" | "Document";
 
 interface DocTemplate {
   /** The stored row, handed to the editor as-is. */
@@ -50,6 +59,8 @@ interface DocTemplate {
   style: string;
   category: string | null;
   tokens: number;
+  /** Somebody's own PDF with boxes on it. */
+  isPdf: boolean;
   excerpt: string;
 }
 
@@ -68,6 +79,7 @@ const BADGE_STYLES: Record<BadgeType, { bg: string; color: string }> = {
   Report: { bg: "oklch(93% 0.03 55)", color: "oklch(40% 0.11 55)" },
   Invoice: { bg: "oklch(90% 0.05 150)", color: "oklch(35% 0.1 150)" },
   "Site log": { bg: "oklch(93% 0.025 200)", color: "oklch(38% 0.1 200)" },
+  PDF: { bg: "oklch(91% 0.05 250)", color: "oklch(38% 0.12 250)" },
   Document: { bg: "oklch(90% 0.05 30)", color: "oklch(40% 0.13 30)" },
 };
 
@@ -77,15 +89,17 @@ function parseDocBody(body: unknown): {
   html: string;
   description: string;
   category: string | null;
+  isPdf: boolean;
 } {
   if (!body || typeof body !== "object")
-    return { style: "report", html: "", description: "", category: null };
+    return { style: "report", html: "", description: "", category: null, isPdf: false };
   const b = body as Record<string, unknown>;
   return {
     style: typeof b.style === "string" ? b.style : "report",
     html: typeof b.html === "string" ? b.html : "",
     description: typeof b.description === "string" ? b.description : "",
     category: typeof b.category === "string" ? b.category : null,
+    isPdf: !!b.pdf,
   };
 }
 
@@ -205,8 +219,10 @@ function DocumentsGrid({
       className="flex cursor-pointer flex-col gap-[11px] rounded-[13px] border border-border bg-card p-[18px] transition-colors hover:border-primary"
     >
       <div className="flex items-center justify-between">
-        <TypeBadge type={badgeForStyle(doc.style)} />
-        <span className="font-mono text-[11px] text-faint">{doc.tokens} tokens</span>
+        <TypeBadge type={doc.isPdf ? "PDF" : badgeForStyle(doc.style)} />
+        {!doc.isPdf && (
+          <span className="font-mono text-[11px] text-faint">{doc.tokens} tokens</span>
+        )}
       </div>
       <div className="text-[14.5px] font-semibold text-foreground">{doc.name}</div>
       {doc.excerpt && <div className="text-xs leading-[1.5] text-faint">{doc.excerpt}</div>}
@@ -532,7 +548,10 @@ export function DocumentLibraryContent({
           style: body.style,
           category: body.category ?? null,
           tokens: countTokens(body.html),
-          excerpt: cardExcerpt(body.html, body.description),
+          isPdf: body.isPdf,
+          excerpt: body.isPdf
+            ? "Your own PDF, with its boxes in place."
+            : cardExcerpt(body.html, body.description),
         } as DocTemplate;
       });
   }, [docRows]);
@@ -552,9 +571,21 @@ export function DocumentLibraryContent({
   }
 
   function editDoc(doc: DocTemplate) {
+    // A PDF has no words to edit here, so this only shows it.
+    if (doc.isPdf) return void openPdf(doc);
     if (cannotEdit()) return;
     if (editorNeedsDesktop()) return;
     void editing.edit(doc.row);
+  }
+
+  const [pdf, setPdf] = useState<{ doc: DocTemplate; html: string } | null>(null);
+  async function openPdf(doc: DocTemplate) {
+    try {
+      const { html } = await getDocumentTemplate({ data: { templateId: doc.id } });
+      setPdf({ doc, html });
+    } catch (e: any) {
+      toast.error("Couldn't open that template", { description: e?.message });
+    }
   }
 
   /** Company templates only: the samples are shared, and always stay. */
@@ -610,6 +641,20 @@ export function DocumentLibraryContent({
       )}
 
       {editing.dialogs}
+
+      <Dialog open={!!pdf} onOpenChange={(open) => !open && setPdf(null)}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{pdf?.doc.name}</DialogTitle>
+            <DialogDescription>
+              Start from it in any project folder with Add, then Use a template. To change its
+              boxes, change them on a document made from it, then press the ••• button and Update
+              that template.
+            </DialogDescription>
+          </DialogHeader>
+          {pdf && <PdfSheet html={pdf.html} />}
+        </DialogContent>
+      </Dialog>
 
       {reportWizard && (
         <ReportTemplateWizard

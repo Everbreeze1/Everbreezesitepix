@@ -1393,6 +1393,8 @@ describe("ProjectPageEditorPage photo slot click", () => {
 describe("ProjectPageEditorPage actions that read the stored row", () => {
   const editor = () => read("apps/web/src/features/projects/pages/ProjectPageEditorPage.tsx");
 
+  const component = (name: string) => read(`apps/web/src/features/projects/components/${name}.tsx`);
+
   /** Body of a component-scope `function name(` up to its closing 2-space brace. */
   function fnBody(src: string, name: string): string {
     const start = src.indexOf(`function ${name}(`);
@@ -1409,12 +1411,16 @@ describe("ProjectPageEditorPage actions that read the stored row", () => {
    * typing produced a PDF, or a template, of the document as it was BEFORE the
    * last edit. Nothing said so; you just got the wrong file.
    */
-  it.each(["handleExport", "handleSaveAsTemplate"])(
-    "%s flushes pending saves before reading the stored row",
-    (fn) => {
-      expect(fnBody(editor(), fn)).toMatch(/await flushPendingSave\(\)/);
-    },
-  );
+  it("handleExport flushes pending saves before reading the stored row", () => {
+    expect(fnBody(editor(), "handleExport")).toMatch(/await flushPendingSave\(\)/);
+  });
+  // Shared with the PDF editor, so each hands it its own way to save first.
+  it("handleSaveAsTemplate flushes pending saves before reading the stored row", () => {
+    expect(fnBody(component("PageTemplateMenu"), "handleSaveAsTemplate")).toMatch(
+      /await flush\(\)/,
+    );
+    expect(editor()).toContain("flush={flushPendingSave}");
+  });
 
   /*
    * The document autosaves, but with no Save button there was nothing to press
@@ -1456,7 +1462,7 @@ describe("ProjectPageEditorPage actions that read the stored row", () => {
    * unhandled rejection.
    */
   it("handles clipboard failure when copying the share link", () => {
-    expect(fnBody(editor(), "copyShareLink")).toMatch(/catch\s*\{/);
+    expect(fnBody(component("SharePageButton"), "copyShareLink")).toMatch(/catch\s*\{/);
   });
 });
 

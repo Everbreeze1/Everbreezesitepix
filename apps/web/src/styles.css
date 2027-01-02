@@ -318,11 +318,7 @@
     oklch(0.23 0.035 265) 55%,
     oklch(0.19 0.03 265) 100%
   );
-  --gradient-subtle: linear-gradient(
-    180deg,
-    oklch(0.975 0.006 90) 0%,
-    oklch(0.94 0.01 90) 100%
-  );
+  --gradient-subtle: linear-gradient(180deg, oklch(0.975 0.006 90) 0%, oklch(0.94 0.01 90) 100%);
 }
 .landing.dark,
 .landing .dark {
@@ -345,9 +341,6 @@
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.76 0.16 78);
 }
-
-
-
 
 @layer base {
   * {
@@ -471,7 +464,6 @@
     background-color: rgba(255, 255, 255, 0.3);
   }
 }
-
 
 @layer base {
   html,
@@ -953,6 +945,83 @@ span.sign-here:not([data-kind="check"]) {
 span.sign-here[data-hint]:empty::before {
   content: attr(data-hint);
   color: var(--muted-foreground);
+}
+/* ---- A PDF with boxes on it -----
+   Its pages as pictures, with each box placed over them by percentage. Text in
+   a box is sized against the page's width (cqw), so it stays in step with the
+   print at any width. See packages/shared/src/pdf-boxes.ts. */
+.pdf-sheet {
+  display: grid;
+  gap: 1rem;
+}
+.pdf-page {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
+.pdf-page-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+.pdf-box {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  margin: 0;
+  color: #111827;
+  font-family: Helvetica, Arial, sans-serif;
+  line-height: 1.2;
+  white-space: pre-wrap;
+}
+img.pdf-box {
+  object-fit: contain;
+  object-position: left center;
+}
+.pdf-box-other {
+  justify-content: center;
+  border: 1px dashed #9ca3af;
+  color: #6b7280;
+}
+.pdf-sheet .pdf-box.sign-here {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  outline-offset: 0;
+  background: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+/* A ticked box holds an "X" for anyone reading the text, and is drawn as a tick. */
+.pdf-sheet .pdf-box[data-kind="check"] {
+  overflow: visible;
+  color: transparent;
+}
+.pdf-sheet .pdf-box[data-kind="check"]:not(:empty)::after {
+  content: "";
+  position: absolute;
+  inset: 8% 28% 20% 34%;
+  border: solid #111827;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+/* On a phone the box itself is smaller than a fingertip. */
+.pdf-sheet .pdf-box[data-kind="check"].sign-here::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+@media print {
+  .pdf-page {
+    border: 0;
+    box-shadow: none;
+    break-after: page;
+  }
 }
 /* ---- Template preview -----------------------------------------------------
    The "Use in a project" step renders the template with this project's values

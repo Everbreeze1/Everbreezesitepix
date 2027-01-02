@@ -1,5 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { AI_TIMEOUT_MS } from "@everlumen/api-client";
+import type { ListedSigning } from "@everlumen/shared";
 import { api } from "@/lib/api";
 import { fileGeneratedPdf } from "./pdf-export";
 
@@ -28,7 +29,12 @@ import { fileGeneratedPdf } from "./pdf-export";
  * does return the raw row. Two ops over the same table with two conventions is
  * the trap here, and converting both to match would have broken the editor.
  */
-export type DocumentFolder = { id: string; name: string; createdAt: string };
+export type DocumentFolder = {
+  id: string;
+  name: string;
+  createdAt: string;
+  parentId?: string | null;
+};
 
 export type DocumentPage = {
   id: string;
@@ -40,6 +46,10 @@ export type DocumentPage = {
   sourceTemplateId: string | null;
   /** Which list this page files under. Resolved server-side. */
   bucket: string;
+  /** Somebody's own PDF with boxes on it. Absent from an older API. */
+  isPdf?: boolean;
+  /** Sent for signature: who it waits on, or that it is signed. */
+  signing?: ListedSigning | null;
 };
 
 export type DocumentFile = {
@@ -56,6 +66,8 @@ export type DocumentTree = {
   folders: DocumentFolder[];
   pages: DocumentPage[];
   files: DocumentFile[];
+  /** Whether the server and database can put boxes on a PDF yet. */
+  pdfBoxes: boolean;
 };
 
 export type PageDetail = {
@@ -70,6 +82,17 @@ export type PageDetail = {
   revoked_at: string | null;
   updated_at: string;
   source_template: string | null;
+  /**
+   * Set when this is somebody's own PDF. `content_html` then holds its boxes
+   * (packages/shared/src/pdf-boxes.ts), and these are pictures of its pages.
+   */
+  pdf?: PdfPages;
+};
+
+export type PdfPages = {
+  pages: { width: number; height: number; url: string }[];
+  /** Filed under Invoices: kept and shared, not signed. */
+  invoice: boolean;
 };
 
 export async function listDocumentTree(projectId: string): Promise<DocumentTree> {
@@ -78,6 +101,7 @@ export async function listDocumentTree(projectId: string): Promise<DocumentTree>
     folders: result?.folders ?? [],
     pages: result?.pages ?? [],
     files: result?.files ?? [],
+    pdfBoxes: result?.pdfBoxes ?? false,
   };
 }
 
@@ -117,17 +141,44 @@ export async function getPage(pageId: string): Promise<PageDetail> {
 export async function createPage(args: {
   projectId: string;
   title?: string;
+  folderId?: string | null;
   template?: "daily_log" | "summary" | "blank";
 }): Promise<{ id: string }> {
   // `{ page: row }`, like `getProjectPage`. Not `{ id }`.
   const result = await api.rpc<{ page?: { id?: string } }>("createProjectPage", {
     projectId: args.projectId,
     ...(args.title ? { title: args.title } : {}),
+    folderId: args.folderId ?? null,
     template: args.template ?? "blank",
   });
   const id = result?.page?.id;
   if (!id) throw new Error("The page was not created.");
   return { id };
+}
+
+/** A PDF already uploaded, or one of the project's files, made ready for boxes. */
+export async function createPdfPage(args: {
+  projectId: string;
+  folderId?: string | null;
+  fileName?: string;
+  uploadPath?: string;
+  documentId?: string;
+}): Promise<DocumentPageSummary> {
+  const result = await api.rpc<{ page?: DocumentPageSummary }>(
+    "createPdfPage",
+    {
+      projectId: args.projectId,
+      // Left out for a file already filed: it stays in the folder it is in.
+      ...(args.folderId !== undefined ? { folderId: args.folderId } : {}),
+      ...(args.fileName ? { fileName: args.fileName } : {}),
+      ...(args.uploadPath ? { uploadPath: args.uploadPath } : {}),
+      ...(args.documentId ? { documentId: args.documentId } : {}),
+    },
+    // Every page is drawn before it answers.
+    { timeoutMs: AI_TIMEOUT_MS },
+  );
+  if (!result?.page?.id) throw new Error("The PDF could not be added.");
+  return result.page;
 }
 
 /**
@@ -357,6 +408,7 @@ export type TemplatePreview = {
   id: string;
   name: string;
   html: string;
+  isPdf?: boolean;
   fields: TemplateField[];
   suggestedTitle: string;
 };
@@ -405,6 +457,7 @@ export async function createPageFromTemplate(args: {
   projectId: string;
   templateId: string;
   title?: string;
+  folderId?: string | null;
   /** Typed answers for the tokens the project could not resolve. */
   values?: Record<string, string>;
 }): Promise<DocumentPageSummary> {
@@ -412,9 +465,19 @@ export async function createPageFromTemplate(args: {
     projectId: args.projectId,
     templateId: args.templateId,
     ...(args.title ? { title: args.title } : {}),
+    folderId: args.folderId ?? null,
     values: args.values ?? {},
   });
   const page = result?.page;
   if (!page?.id) throw new Error("The document was not created.");
   return page;
+}
+
+/** Keep a document as one of the company's templates, without this job's answers. */
+export async function savePageAsTemplate(
+  pageId: string,
+  name: string,
+  replace: boolean,
+): Promise<void> {
+  await api.rpc("savePageAsTemplate", { pageId, name, replace });
 }
