@@ -1,7 +1,8 @@
 import Image from "@tiptap/extension-image";
-import { mergeAttributes } from "@tiptap/core";
+import { mergeAttributes, type Editor } from "@tiptap/core";
 import { isSignatureSlot, isSigned } from "@everlumen/shared";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { signatureResizeHandle } from "./signature-resize";
 
 /**
  * A bare HTML width/height attribute value ("48%", "280") is a valid
@@ -70,7 +71,15 @@ export const ProjectImage = Image.extend({
   addNodeView() {
     if (typeof document === "undefined") return null;
 
-    return ({ node }: { node: ProseMirrorNode }) => {
+    return ({
+      node,
+      editor,
+      getPos,
+    }: {
+      node: ProseMirrorNode;
+      editor: Editor;
+      getPos: () => number | undefined;
+    }) => {
       const wrapper = document.createElement("span");
       wrapper.className = "tiptap-photo";
 
@@ -82,6 +91,7 @@ export const ProjectImage = Image.extend({
       wrapper.appendChild(img);
 
       let overlay: HTMLSpanElement | null = null;
+      let handle: HTMLSpanElement | null = null;
 
       const sync = (n: ProseMirrorNode) => {
         if (n.attrs.src) img.setAttribute("src", n.attrs.src as string);
@@ -117,6 +127,18 @@ export const ProjectImage = Image.extend({
           img.style.objectFit = "";
         }
 
+        // A box to sign is sized by dragging its corner. Photos are not.
+        const signature = isSignature(n.attrs);
+        wrapper.style.position = signature ? "relative" : "";
+        wrapper.style.maxWidth = signature ? "100%" : "";
+        if (signature && !handle) {
+          handle = signatureResizeHandle(wrapper, editor, getPos);
+          wrapper.appendChild(handle);
+        } else if (!signature && handle) {
+          handle.remove();
+          handle = null;
+        }
+
         const photoId = n.attrs["data-photo-id"];
         if (photoId) img.setAttribute("data-photo-id", String(photoId));
         else img.removeAttribute("data-photo-id");
@@ -136,6 +158,8 @@ export const ProjectImage = Image.extend({
 
       return {
         dom: wrapper,
+        // The corner's own presses are not clicks on the document.
+        stopEvent: (event: Event) => !!handle && event.target === handle,
         update: (updatedNode: ProseMirrorNode) => {
           if (updatedNode.type !== node.type) return false;
           sync(updatedNode);

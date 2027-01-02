@@ -500,6 +500,102 @@ interface ImageBox {
   width: number;
 }
 
+/** Editor pixels to PDF points: the page on screen is laid out at 96 to the inch. */
+const PX_TO_PT = 0.75;
+const SIGNATURE_GAP = 6;
+
+interface PlacedImage {
+  img: PDFImage;
+  x: number;
+  /** Down from the top of the group. */
+  top: number;
+  width: number;
+  height: number;
+  /** Width left over on its line, for centred and right-aligned text. */
+  slack: number;
+}
+
+interface PlacedImages {
+  images: PlacedImage[];
+  height: number;
+}
+
+/** One side of a box as the document declares it: "100%", "280" or "280px". */
+function declaredLength(value: string | undefined, whole: number): number | null {
+  const m = /^\s*(\d+(?:\.\d+)?)(%|px)?\s*$/.exec(value ?? "");
+  if (!m || !Number(m[1])) return null;
+  return m[2] === "%" ? (whole * Number(m[1])) / 100 : Number(m[1]) * PX_TO_PT;
+}
+
+/**
+ * Signatures and initials at the size their box was given in the editor, each
+ * drawn whole inside its box. Null when any of the images is something else or
+ * has no size, and then they keep the layout photos get.
+ */
+async function placeSignatures(
+  layout: Layout,
+  els: ElementNode[],
+  width: number,
+): Promise<PlacedImages | null> {
+  if (!els.length) return null;
+  const boxes: { img: PDFImage; w: number; h: number }[] = [];
+  for (const el of els) {
+    const alt = (el.attrs.alt ?? "").trim();
+    if (el.attrs["data-photo-id"] || !/\b(?:signature|initials)$/i.test(alt)) return null;
+    const w = declaredLength(el.attrs.width, width);
+    const h = declaredLength(el.attrs.height, 0);
+    const [img] = await embedImages(layout, [el]);
+    if (!w || !h || !img) return null;
+    boxes.push({ img, w: Math.min(w, width), h: Math.min(h, 240) });
+  }
+
+  const images: PlacedImage[] = [];
+  let line: PlacedImage[] = [];
+  let x = 0;
+  let top = 0;
+  let lineH = 0;
+  const endLine = () => {
+    for (const p of line) p.slack = Math.max(0, width - (x - SIGNATURE_GAP));
+    top += lineH;
+    line = [];
+    x = 0;
+    lineH = 0;
+  };
+  for (const { img, w, h } of boxes) {
+    if (line.length && x + w > width) {
+      endLine();
+      top += SIGNATURE_GAP;
+    }
+    const scale = Math.min(w / img.width, h / img.height);
+    const drawn = { width: img.width * scale, height: img.height * scale };
+    const placed = {
+      img,
+      x: x + (w - drawn.width) / 2,
+      top: top + (h - drawn.height) / 2,
+      ...drawn,
+      slack: 0,
+    };
+    images.push(placed);
+    line.push(placed);
+    x += w + SIGNATURE_GAP;
+    lineH = Math.max(lineH, h);
+  }
+  endLine();
+  return { images, height: top };
+}
+
+/** `shift` is how much of the spare width goes on the left: 0, a half, or all. */
+function drawPlaced(page: PDFPage, placed: PlacedImages, x: number, top: number, shift = 0) {
+  for (const p of placed.images) {
+    page.drawImage(p.img, {
+      x: x + p.x + p.slack * shift,
+      y: top - p.top - p.height,
+      width: p.width,
+      height: p.height,
+    });
+  }
+}
+
 /**
  * Images are inline nodes, so a paragraph may hold several of them - a photo
  * strip. Render them side by side across `box`, mirroring the editor.
@@ -513,6 +609,15 @@ async function renderImageRow(
   align: "left" | "center" | "right" = "left",
   box: ImageBox = { x: MARGIN, width: CONTENT_W },
 ) {
+  const signatures = await placeSignatures(layout, imgs, box.width);
+  if (signatures) {
+    layout.ensureSpace(signatures.height + 12);
+    const shift = align === "center" ? 0.5 : align === "right" ? 1 : 0;
+    drawPlaced(layout.page, signatures, box.x, layout.y, shift);
+    layout.y -= signatures.height + 12;
+    return;
+  }
+
   const embedded = await embedImages(layout, imgs);
   if (!embedded.length) return;
 
@@ -735,6 +840,8 @@ interface MeasuredRow {
   cells: ElementNode[];
   cellLines: Word[][][];
   cellImages: PDFImage[][];
+  /** Set for a cell holding only signatures, which keep the size they were given. */
+  cellSignatures: (PlacedImages | null)[];
   height: number;
   /** Every cell is a `th`: the table's header row, repeated on each page it spans. */
   header: boolean;
@@ -806,16 +913,23 @@ async function measureTable(layout: Layout, table: ElementNode): Promise<Measure
       return lines;
     });
     const cellImages: PDFImage[][] = [];
-    for (const cell of cells) cellImages.push(await embedImages(layout, collectImages(cell)));
+    const cellSignatures: (PlacedImages | null)[] = [];
+    for (const cell of cells) {
+      const imgs = collectImages(cell);
+      cellImages.push(await embedImages(layout, imgs));
+      cellSignatures.push(await placeSignatures(layout, imgs, innerW));
+    }
 
     const maxLines = Math.max(1, ...cellLines.map((l) => l.length));
     const cellHeights = cells.map((_, i) => {
-      const imgH = cellImages[i].length ? cellImageRowHeight(cellImages[i], innerW) + 6 : 0;
+      const signed = cellSignatures[i];
+      const photosH = cellImages[i].length ? cellImageRowHeight(cellImages[i], innerW) + 6 : 0;
+      const imgH = signed ? signed.height + 6 : photosH;
       return cellLines[i].length * 14 + imgH;
     });
     const height = Math.max(maxLines * 14, ...cellHeights) + 8;
     const header = cells.length > 0 && cells.every((c) => c.tag === "th");
-    rows.push({ cells, cellLines, cellImages, height, header });
+    rows.push({ cells, cellLines, cellImages, cellSignatures, height, header });
   }
   const height = rows.reduce((sum, r) => sum + r.height, 0);
   return { rows, colCount, colWidth, height };
@@ -825,7 +939,7 @@ function drawTableRow(layout: Layout, m: MeasuredTable, row: MeasuredRow) {
   const size = TABLE_FONT_SIZE;
   const innerW = m.colWidth - CELL_PAD * 2;
   const rowTop = layout.y;
-  const { cells, cellLines, cellImages, height: rowHeight } = row;
+  const { cells, cellLines, cellImages, cellSignatures, height: rowHeight } = row;
 
   for (let i = 0; i < cells.length; i++) {
     const x = MARGIN + i * m.colWidth;
@@ -839,7 +953,9 @@ function drawTableRow(layout: Layout, m: MeasuredTable, row: MeasuredRow) {
       }
       cy -= size + 4;
     }
-    drawCellImageRow(layout.page, cellImages[i], x + CELL_PAD, cy - 2, innerW);
+    const signed = cellSignatures[i];
+    if (signed) drawPlaced(layout.page, signed, x + CELL_PAD, cy - 2);
+    else drawCellImageRow(layout.page, cellImages[i], x + CELL_PAD, cy - 2, innerW);
   }
   for (let i = 0; i <= cells.length; i++) {
     layout.page.drawLine({
