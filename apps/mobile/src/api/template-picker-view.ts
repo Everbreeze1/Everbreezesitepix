@@ -1,3 +1,4 @@
+import { COMPANY_TEMPLATES, SAMPLES } from "@everlumen/shared";
 import { parseDoc, rawLabel } from "./rich-doc";
 import type { DocumentTemplate, TemplateField } from "./pages";
 
@@ -25,11 +26,11 @@ export function groupTemplates(
   const groups = new Map<string, DocumentTemplate[]>();
   for (const t of templates) {
     /*
-     * A team's own saved templates carry no category. They go under "Your
-     * team's" rather than into an "Other" bucket, because on a phone the list
+     * A team's own saved templates carry no category. They go under
+     * "Company templates" rather than into an "Other" bucket, because on a phone the list
      * has to answer "which of these did we write" without opening any of them.
      */
-    const key = t.isExample ? t.category?.trim() || "Built-in" : "Your team's";
+    const key = t.isExample ? t.category?.trim() || SAMPLES : COMPANY_TEMPLATES;
     const list = groups.get(key);
     if (list) list.push(t);
     else groups.set(key, [t]);
@@ -42,8 +43,8 @@ export function groupTemplates(
 
   // The team's own first: they are the ones somebody is looking for by name.
   return ordered.sort((a, b) => {
-    if (a.category === "Your team's") return -1;
-    if (b.category === "Your team's") return 1;
+    if (a.category === COMPANY_TEMPLATES) return -1;
+    if (b.category === COMPANY_TEMPLATES) return 1;
     return a.category.localeCompare(b.category);
   });
 }

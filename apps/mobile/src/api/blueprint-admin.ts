@@ -1,4 +1,9 @@
-import { COMPANY_FEED_STATUS, REPORT_STARTERS, SHOW_WORKFLOWS } from "@everlumen/shared";
+import {
+  COMPANY_FEED_STATUS,
+  distinctTemplateNames,
+  REPORT_STARTERS,
+  SHOW_WORKFLOWS,
+} from "@everlumen/shared";
 import { supabase } from "@/lib/supabase";
 import type { BlueprintItemKind } from "./blueprints-view";
 import {
@@ -70,12 +75,7 @@ export async function loadBlueprintLibrary(): Promise<BlueprintLibrary> {
         .select("id, project_template_id, kind, ref_id, position")
         .order("position", { ascending: true }),
       db("checklist_templates").select("id, name").order("name"),
-      // `body->>copiedFrom`, not `body`: the bodies are tens of kilobytes of
-      // HTML each, and this only needs to know which built-ins are shadowed.
-      db("document_templates")
-        .select("id, name, copiedFrom:body->>copiedFrom")
-        .eq("archived", false)
-        .order("name"),
+      db("document_templates").select("id, team_id, name").eq("archived", false).order("name"),
       db("report_templates").select("id, name").eq("archived", false).order("name"),
       db("label_sets").select("id, name").eq("archived", false).order("name"),
       db("workflow_templates").select("id, name").eq("archived", false).order("name"),
@@ -132,19 +132,20 @@ export async function loadBlueprintLibrary(): Promise<BlueprintLibrary> {
   const names = (res: { data: unknown }) =>
     ((res.data as any[]) ?? []).map((x) => ({ id: String(x.id), name: String(x.name ?? "") }));
 
-  // A built-in the team has its own version of is dropped in favour of that
-  // version, the rule every document list applies.
   const docRows = (docRes.data as any[]) ?? [];
-  const shadowed = new Set(docRows.map((x) => x.copiedFrom).filter(Boolean));
 
   return {
     blueprints,
     links,
     libraries: {
       checklist: names(chkRes),
-      document: docRows
-        .filter((x) => !shadowed.has(x.id))
-        .map((x) => ({ id: String(x.id), name: String(x.name ?? "") })),
+      document: distinctTemplateNames(
+        docRows.map((x) => ({
+          id: String(x.id),
+          name: String(x.name ?? ""),
+          isSample: x.team_id === null,
+        })),
+      ),
       report: names(repRes),
       label_set: names(lsRes),
       workflow: names(wfRes),

@@ -289,7 +289,7 @@ export const createPageFromTemplate = rpcOp<
 >("createPageFromTemplate");
 
 export const savePageAsTemplate = rpcOp<
-  { pageId: string; name: string },
+  { pageId: string; name: string; replace?: boolean },
   { template: { id: string; name: string } }
 >("savePageAsTemplate");
 
