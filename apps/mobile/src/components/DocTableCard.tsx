@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { VoiceInputProvider } from "@/components/VoiceInput";
+import { VoiceInputProvider, useVoiceInput } from "@/components/VoiceInput";
 import {
   cellInputKind,
   cellPrompt,
   nextEditableCell,
   parseDocTable,
   setTableCellText,
+  type CellInput,
   type DocTable,
   type TableCell,
 } from "@/lib/doc-table";
@@ -115,50 +116,101 @@ export function DocTableCard({ html, editable, onChangeHtml }: Props) {
       )}
 
       <VoiceInputProvider>
-        <Sheet
+        <FillSheet
           visible={cell !== null}
-          onClose={() => {
+          prompt={prompt}
+          kind={kind}
+          draft={draft}
+          onChangeDraft={setDraft}
+          onDone={() => {
             save();
             setEditing(null);
           }}
-          title={prompt}
-          subtitle="Type it, or tap the mic and say it."
-        >
-          <View style={{ gap: spacing.lg }}>
-            <Field
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={prompt}
-              voice
-              multiline={kind === "long"}
-              rows={3}
-              keyboardType={
-                kind === "number" ? "decimal-pad" : kind === "phone" ? "phone-pad" : "default"
-              }
-              returnKeyType={following ? "next" : "done"}
-              onSubmitEditing={kind === "long" ? undefined : goNext}
-            />
-            {/* The primary action on the right, for a right-handed thumb. */}
-            <ButtonRow>
-              {draft ? (
-                <Button label="Clear" variant="ghost" size="sm" onPress={() => setDraft("")} />
-              ) : null}
-              <View style={{ flex: 1 }} />
-              <Button
-                label="Done"
-                variant="secondary"
-                size="sm"
-                onPress={() => {
-                  save();
-                  setEditing(null);
-                }}
-              />
-              {following ? <Button label="Next" size="sm" onPress={goNext} /> : null}
-            </ButtonRow>
-          </View>
-        </Sheet>
+          onNext={following ? goNext : null}
+        />
       </VoiceInputProvider>
     </View>
+  );
+}
+
+/**
+ * The sheet that fills one box, by typing or speaking.
+ *
+ * Leaving the box ends the mic: still listening, it would put this box's words
+ * in the next one. Live words are already in the box, so moving on keeps them.
+ * Words that only come back after Stop are not, so then Done and Next wait.
+ */
+function FillSheet({
+  visible,
+  prompt,
+  kind,
+  draft,
+  onChangeDraft,
+  onDone,
+  onNext,
+}: {
+  visible: boolean;
+  prompt: string;
+  kind: CellInput;
+  draft: string;
+  onChangeDraft: (next: string) => void;
+  onDone: () => void;
+  onNext: (() => void) | null;
+}) {
+  const voice = useVoiceInput();
+  const busy = voice?.activeId != null;
+  const waiting = busy && !voice?.live;
+
+  function leave(action: () => void) {
+    if (busy) voice?.cancel();
+    action();
+  }
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={() => leave(onDone)}
+      title={prompt}
+      subtitle="Type it, or tap the mic and say it."
+    >
+      <View style={{ gap: spacing.lg }}>
+        <Field
+          value={draft}
+          onChangeText={onChangeDraft}
+          placeholder={prompt}
+          voice
+          multiline={kind === "long"}
+          rows={3}
+          keyboardType={
+            kind === "number" ? "decimal-pad" : kind === "phone" ? "phone-pad" : "default"
+          }
+          returnKeyType={onNext ? "next" : "done"}
+          onSubmitEditing={kind === "long" || waiting ? undefined : () => leave(onNext ?? onDone)}
+        />
+        {/* The primary action on the right, for a right-handed thumb. */}
+        <ButtonRow>
+          {draft ? (
+            <Button
+              label="Clear"
+              variant="ghost"
+              size="sm"
+              onPress={() => leave(() => onChangeDraft(""))}
+            />
+          ) : null}
+          <View style={{ flex: 1 }} />
+          <Button
+            label="Done"
+            variant="secondary"
+            size="sm"
+            disabled={waiting}
+            onPress={() => leave(onDone)}
+          />
+          {onNext ? (
+            <Button label="Next" size="sm" disabled={waiting} onPress={() => leave(onNext)} />
+          ) : null}
+        </ButtonRow>
+      </View>
+    </Sheet>
   );
 }
 

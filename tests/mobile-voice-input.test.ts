@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyVoiceToField, spokenEmail, voiceFieldText } from "../apps/mobile/src/lib/voice-input";
+import { voiceLevel } from "../apps/mobile/src/lib/voice-note";
 
 /*
  * Speak-to-fill on New project.
@@ -72,5 +73,38 @@ describe("New project fields", () => {
     ]) {
       expect(screen, label).toMatch(new RegExp(`label="${label}"\\s+voice\\b`));
     }
+  });
+});
+
+describe("words shown in a field while they are spoken", () => {
+  // Each report holds everything said so far, and goes on what was there before.
+  const shown = (before: string, reports: string[], shape = {}) =>
+    reports.map((words) => applyVoiceToField(before, words, shape));
+
+  it("grows a one-line field, replacing what it held", () => {
+    expect(shown("Old", ["Diego", "Diego Ramirez."])).toEqual(["Diego", "Diego Ramirez"]);
+  });
+
+  it("adds to a note once, not once per report", () => {
+    expect(shown("Unit is old.", ["Belt", "Belt is worn."], { multiline: true })).toEqual([
+      "Unit is old.\nBelt",
+      "Unit is old.\nBelt is worn.",
+    ]);
+  });
+
+  it("leaves a number field alone until a number is said", () => {
+    expect(shown("", ["Um", "Um nine one six"], { keyboardType: "phone-pad" })).toEqual([
+      "",
+      "916",
+    ]);
+  });
+});
+
+describe("the mic's loudness bars", () => {
+  it("run from a quiet room to speaking up, and cope with no reading", () => {
+    expect(voiceLevel(undefined)).toBe(0);
+    expect(voiceLevel(-160)).toBe(0);
+    expect(voiceLevel(-30)).toBeCloseTo(0.5);
+    expect(voiceLevel(0)).toBe(1);
   });
 });

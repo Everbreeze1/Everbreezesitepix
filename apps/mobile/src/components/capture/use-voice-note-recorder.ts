@@ -7,6 +7,7 @@ import {
   useAudioRecorderState,
 } from "expo-audio";
 import { transcribeVoiceNote } from "@/api/voice-note";
+import { File } from "expo-file-system";
 import { allowLiveWords, startLiveWords } from "@/lib/live-words";
 import {
   NO_LIVE_WORDS,
@@ -14,6 +15,7 @@ import {
   addLiveWords,
   liveWordsText,
   transcriptionFailure,
+  voiceLevel,
   type LiveWords,
   type VoiceNoteFallback,
 } from "@/lib/voice-note";
@@ -23,7 +25,16 @@ import {
  * speech bitrate: a two minute note is about a megabyte to upload rather than
  * two, and a voice loses nothing.
  */
-const VOICE_PRESET = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64000 };
+const VOICE_PRESET = {
+  ...RecordingPresets.HIGH_QUALITY,
+  numberOfChannels: 1,
+  bitRate: 64000,
+  // How loud it is, for the bars that show the mic is hearing something.
+  isMeteringEnabled: true,
+};
+
+/** The phone is a beat behind the speaker: how long Stop waits for the last word. */
+const LAST_WORDS_MS = 400;
 
 export type VoiceNotePhase = "idle" | "starting" | "recording" | "transcribing";
 
@@ -42,15 +53,21 @@ export type VoiceNotePhase = "idle" | "starting" | "recording" | "transcribing";
  * With `live`, `liveText` is what the phone itself has heard so far, null when
  * it cannot listen (see `lib/live-words.ts`). The server's words still replace
  * it, being more accurate; the phone's are kept only if the server has none.
+ *
+ * With `keepLive` the phone's words are the answer, straight after Stop, and
+ * the recording is only sent when the phone heard nothing. For a form field,
+ * where waiting on the server is slower than correcting a word.
  */
 export function useVoiceNoteRecorder({
   onText,
   onFallback,
   live = false,
+  keepLive = false,
 }: {
   onText: (text: string) => void;
   onFallback: (reason: VoiceNoteFallback) => void;
   live?: boolean;
+  keepLive?: boolean;
 }) {
   const recorder = useAudioRecorder(VOICE_PRESET);
   const status = useAudioRecorderState(recorder, 250);
@@ -63,15 +80,17 @@ export function useVoiceNoteRecorder({
   const [liveText, setLiveText] = useState<string | null>(null);
   const liveWords = useRef<LiveWords>(NO_LIVE_WORDS);
   const stopLive = useRef<(() => Promise<void>) | null>(null);
+  /** Counts recordings and cancels, so a cancelled one's words are dropped. */
+  const take = useRef(0);
 
-  async function startListening() {
+  async function startListening(mine: number) {
     const stopListening = await startLiveWords((event) => {
       liveWords.current = addLiveWords(liveWords.current, event);
       if (mounted.current) setLiveText(liveWordsText(liveWords.current));
     });
     if (!stopListening) return;
     // Stopped or closed while it was starting.
-    if (phaseRef.current !== "recording") {
+    if (mine !== take.current || phaseRef.current !== "recording") {
       await stopListening();
       return;
     }
@@ -112,10 +131,12 @@ export function useVoiceNoteRecorder({
   async function start() {
     if (phaseRef.current !== "idle") return;
     move("starting");
+    const mine = ++take.current;
     liveWords.current = NO_LIVE_WORDS;
     setLiveText(null);
     try {
       const permission = await requestRecordingPermissionsAsync();
+      if (mine !== take.current) return;
       if (!permission.granted) {
         move("idle");
         callbacks.current.onFallback("permission");
@@ -126,11 +147,16 @@ export function useVoiceNoteRecorder({
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       // Closed while the permission prompt was up.
-      if ((phaseRef.current as VoiceNotePhase) !== "starting") return;
+      if (mine !== take.current || (phaseRef.current as VoiceNotePhase) !== "starting") {
+        // Unless a newer recording has the microphone by now.
+        if (phaseRef.current === "idle") void releaseAudio();
+        return;
+      }
       recorder.record();
       move("recording");
-      if (listen) void startListening();
+      if (listen) void startListening(mine);
     } catch {
+      if (mine !== take.current) return;
       void releaseAudio();
       move("idle");
       callbacks.current.onFallback("failed");
@@ -145,7 +171,13 @@ export function useVoiceNoteRecorder({
   async function stop() {
     if (phaseRef.current !== "recording") return;
     move("transcribing");
+    const mine = take.current;
     let uri: string | null = null;
+    if (keepLive && stopLive.current) {
+      await new Promise((resolve) => setTimeout(resolve, LAST_WORDS_MS));
+      // Cancelled meanwhile, which has already stopped everything.
+      if (mine !== take.current) return;
+    }
     await stopListening();
     try {
       await recorder.stop();
@@ -153,12 +185,40 @@ export function useVoiceNoteRecorder({
     } catch {
       uri = null;
     }
+    if (mine !== take.current) return;
     void releaseAudio();
-    const run = transcribe(uri);
+    const heard = keepLive ? liveWordsText(liveWords.current) : "";
+    if (heard) {
+      discard(uri);
+      callbacks.current.onText(heard);
+      if (mounted.current) setLiveText(null);
+      move("idle");
+      return;
+    }
+    const run = transcribe(uri, mine);
     pending.current = run;
     void run.finally(() => {
       if (pending.current === run) pending.current = null;
     });
+  }
+
+  /** Stop without an answer: no more words arrive, and none are sent for. */
+  async function cancel() {
+    if (phaseRef.current === "idle") return;
+    const mine = ++take.current;
+    liveWords.current = NO_LIVE_WORDS;
+    if (mounted.current) setLiveText(null);
+    // Not idle until the microphone is free, so a new recording cannot start early.
+    move("transcribing");
+    await stopListening();
+    try {
+      await recorder.stop();
+      discard(recorder.uri);
+    } catch {
+      // Was not recording yet, or had already stopped.
+    }
+    await releaseAudio();
+    if (mine === take.current) move("idle");
   }
 
   /** Resolves once the words from the last Stop have been handed over. */
@@ -166,8 +226,9 @@ export function useVoiceNoteRecorder({
     return pending.current ?? Promise.resolve();
   }
 
-  async function transcribe(uri: string | null) {
+  async function transcribe(uri: string | null, mine: number) {
     const fallBack = (reason: VoiceNoteFallback) => {
+      if (mine !== take.current) return;
       const heard = liveWordsText(liveWords.current);
       if (heard) callbacks.current.onText(heard);
       else callbacks.current.onFallback(reason);
@@ -178,17 +239,21 @@ export function useVoiceNoteRecorder({
         return;
       }
       const text = await transcribeVoiceNote(uri);
+      if (mine !== take.current) return;
       if (text) callbacks.current.onText(text);
       else fallBack("silent");
     } catch (e) {
       fallBack(transcriptionFailure(e));
     } finally {
-      if (mounted.current) setLiveText(null);
-      move("idle");
+      if (mine === take.current) {
+        if (mounted.current) setLiveText(null);
+        move("idle");
+      }
     }
   }
 
   const elapsedMs = phase === "recording" ? status.durationMillis : 0;
+  const level = phase === "recording" ? voiceLevel(status.metering) : 0;
 
   /* The longest note the API takes: stop there rather than lose the lot. */
   useEffect(() => {
@@ -196,7 +261,17 @@ export function useVoiceNoteRecorder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, elapsedMs]);
 
-  return { phase, elapsedMs, liveText, start, stop, settled };
+  return { phase, elapsedMs, level, liveText, start, stop, cancel, settled };
+}
+
+/** Deletes a recording nobody needs: the words are what is kept. */
+function discard(uri: string | null) {
+  if (!uri) return;
+  try {
+    new File(uri).delete();
+  } catch {
+    // Already gone, or the cache will clear it.
+  }
 }
 
 async function releaseAudio() {
