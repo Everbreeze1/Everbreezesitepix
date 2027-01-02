@@ -142,25 +142,6 @@ export function photoNoteError(note: string): string | null {
   return over > 0 ? `That caption is ${over} characters too long.` : null;
 }
 
-/**
- * Why these photos cannot be summarised, or null.
- *
- * The upper bound is the server's and it rejects rather than trimming, so
- * somebody who selected sixty photographs would otherwise get a refusal from a
- * server they cannot see, after the wait.
- */
-export function photoSelectionError(count: number): string | null {
-  if (count === 0) return "Pick at least one photo.";
-  if (count > MAX_SUMMARY_PHOTOS) {
-    return `That is ${count - MAX_SUMMARY_PHOTOS} too many. ${MAX_SUMMARY_PHOTOS} is the most that can go in one write-up.`;
-  }
-  return null;
-}
-
-/** What the confirmation says before a summary is regenerated. */
-export const REGENERATE_WARNING =
-  "This writes a new summary from the original recording. The one here now is kept, with any edits, under Earlier summaries on the walkthrough.";
-
 /** What the confirmation says before a summary is deleted. */
 export function deleteWarning(summary: { walkthroughId: string | null }): string {
   return summary.walkthroughId

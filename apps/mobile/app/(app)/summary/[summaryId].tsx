@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Alert, View } from "react-native";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { goBack } from "@/lib/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { relativeTime } from "@everlumen/shared";
@@ -15,7 +15,6 @@ import {
 import {
   bodyError,
   deleteWarning,
-  REGENERATE_WARNING,
   stateMessage,
   summaryOrigin,
   summaryState,
@@ -102,29 +101,16 @@ export default function SummaryScreen() {
       setFormError(error instanceof Error ? error.message : "That did not save."),
   });
 
-  /*
-   * Through `generateSummaryForWalkthrough` with `force`, the op the web uses.
-   * This called `regenerateWalkthroughSummary`, which the service refuses for
-   * any recorded walk ("use Regenerate report instead"), so the button could
-   * only ever fail. The forced op writes a NEW summary and keeps this one, so
-   * the screen moves to the new write-up once it exists.
-   */
-  const regenerate = useMutation({
-    mutationFn: () => generateSummaryForWalkthrough(summary?.walkthroughId ?? "", true),
-    onSuccess: (result) => {
+  /* Only after the AI failed. A summary that was written is edited instead. */
+  const tryAgain = useMutation({
+    mutationFn: () => generateSummaryForWalkthrough(summary?.walkthroughId ?? ""),
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["project-summaries"] });
-      if (result.summaryId && result.summaryId !== summaryId) {
-        router.replace({
-          pathname: "/summary/[summaryId]",
-          params: { summaryId: result.summaryId },
-        });
-      } else {
-        void queryClient.invalidateQueries({ queryKey });
-      }
+      void queryClient.invalidateQueries({ queryKey });
     },
     onError: (error: unknown) =>
       Alert.alert(
-        "Could not write it again",
+        "Could not write the summary",
         error instanceof Error ? error.message : "Please try again.",
       ),
   });
@@ -398,24 +384,15 @@ export default function SummaryScreen() {
             />
           ) : null}
 
-          {/*
-            Only offered on a summary that HAS a recording. Regenerating reads
-            the original walk, and there is no walk behind a summary written
-            from photographs, so the button would be a refusal waiting to happen.
-          */}
-          {summary.walkthroughId ? (
+          {summary.walkthroughId && state === "failed" ? (
             <Button
-              label={regenerate.isPending ? "Writing it again" : "Write it again"}
+              label={tryAgain.isPending ? "Writing the summary" : "Try again"}
               icon={RefreshCw}
               variant="secondary"
               fullWidth
-              disabled={regenerate.isPending}
-              onPress={() =>
-                Alert.alert("Write this again?", REGENERATE_WARNING, [
-                  { text: "Keep this one", style: "cancel" },
-                  { text: "Write again", onPress: () => regenerate.mutate() },
-                ])
-              }
+              loading={tryAgain.isPending}
+              disabled={tryAgain.isPending}
+              onPress={() => tryAgain.mutate()}
             />
           ) : null}
 

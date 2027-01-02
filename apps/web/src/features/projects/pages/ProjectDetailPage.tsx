@@ -75,11 +75,7 @@ import { ProjectReports, type BuiltReportRow } from "@/features/projects/compone
 import { ProjectDailyLog } from "@/features/projects/components/ProjectDailyLog";
 import { cn } from "@/lib/utils";
 import { ProjectSummaries } from "@/features/walkthroughs/components/ProjectSummaries";
-import {
-  generateSummaryFromPhotos,
-  listProjectSummaries,
-  type ProjectSummaryListItem,
-} from "@/lib/summaries.functions";
+import { listProjectSummaries, type ProjectSummaryListItem } from "@/lib/summaries.functions";
 import { listProjectDocumentTree, type DocumentTreePage } from "@/lib/project-pages.functions";
 import { GenerateDocumentMenu } from "@/features/projects/components/GenerateDocumentMenu";
 import { ProjectCrew } from "@/features/projects/components/ProjectCrew";
@@ -148,7 +144,6 @@ import {
   transcribeWalkthrough,
   updateWalkthroughVideoPath,
 } from "@/lib/walkthroughs.functions";
-import { SelectPhotosForPageDialog } from "@/features/projects/components/SelectPhotosForPageDialog";
 
 import { CameraCapture, compressImageFile } from "@/features/photos/components/CameraCapture";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
@@ -342,8 +337,6 @@ export function ProjectDetailPage() {
   const [retryingVideo, setRetryingVideo] = useState(false);
   /** 0-100 while a walkthrough video is transferring, null when idle. */
   const [videoUploadProgress, setVideoUploadProgress] = useState<number | null>(null);
-  const [summaryPickerOpen, setSummaryPickerOpen] = useState(false);
-  const [generatingSummary, setGeneratingSummary] = useState(false);
   const [videos, setVideos] = useState<
     Array<{
       id: string;
@@ -1661,33 +1654,6 @@ export function ProjectDetailPage() {
     if (!wid) return;
     setWalkthroughOpen(true);
     setPanel("walkthroughs");
-  };
-
-  /**
-   * A Summary is a walkthrough with no walk - the AI's notes on photos the user
-   * already has. It lands in this tab, counts toward this tab's badge, and
-   * opens at /walkthroughs/$id.
-   *
-   * Note the gate: Summary keeps the plan gate it has always had (any active
-   * subscription, enforced server-side by requireActiveSub) rather than the
-   * Pro-only canUseWalkthroughs that guards recording. Moving where the output
-   * is filed must not quietly take the feature away from Starter.
-   */
-  const generateSummaryWalkthrough = async (photoIds: string[]) => {
-    setGeneratingSummary(true);
-    try {
-      const res = await generateSummaryFromPhotos({ data: { projectId, photoIds } });
-      if (res.aiFailed) toast.warning("Saved without AI text", { description: res.aiFailed });
-      else toast.success("Summary saved under Walkthroughs");
-      setSummaryPickerOpen(false);
-      // Its own route, with its own title. This used to open
-      // /walkthroughs/$id - a summary wearing a recording's URL.
-      navigate({ to: "/summaries/$summaryId", params: { summaryId: res.summary.id } });
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not generate summary");
-    } finally {
-      setGeneratingSummary(false);
-    }
   };
 
   const onWalkthroughCapture = async (
@@ -3051,27 +3017,6 @@ export function ProjectDetailPage() {
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {/*
-                Summary keeps its original gate - any active plan - so filing it
-                here does not take it away from Starter. Recording stays Pro-only
-                via canUseWalkthroughs.
-              */}
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={generatingSummary}
-                onClick={() =>
-                  guard(() => setSummaryPickerOpen(true), "Subscribe to generate summaries.")
-                }
-                className="h-8 rounded-lg px-4 text-xs font-bold"
-              >
-                {generatingSummary ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                Generate summary
-              </Button>
               <Button
                 size="sm"
                 className="h-8 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90"
@@ -3184,20 +3129,12 @@ export function ProjectDetailPage() {
           )}
 
           {walkSection === "summaries" ? (
-            <ProjectSummaries
-              summaries={summaries}
-              loading={summariesLoading}
-              generating={generatingSummary}
-              onGenerateFromPhotos={() =>
-                guard(() => setSummaryPickerOpen(true), "Subscribe to generate summaries.")
-              }
-            />
+            <ProjectSummaries summaries={summaries} loading={summariesLoading} />
           ) : walkthroughs.length === 0 ? (
             <div className="mt-6 flex flex-col items-center rounded-3xl border border-dashed border-border bg-card/60 p-12 text-center">
               <Mic className="h-10 w-10 text-muted-foreground" />
               <p className="mt-3 max-w-sm text-sm text-muted-foreground">
-                No walkthroughs yet. Record one and you get the video plus an AI Summary that
-                narrates it, or generate an AI Summary from photos you already have.
+                No walkthroughs yet. Record one and you get the video plus a short AI Summary of it.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <Button
@@ -3209,22 +3146,6 @@ export function ProjectDetailPage() {
                 >
                   <Footprints className="mr-1.5 h-3.5 w-3.5" />
                   Start Walkthrough Note
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={generatingSummary}
-                  onClick={() =>
-                    guard(() => setSummaryPickerOpen(true), "Subscribe to generate summaries.")
-                  }
-                  className="rounded-lg px-4 text-xs font-bold"
-                >
-                  {generatingSummary ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                  )}
-                  Generate summary
                 </Button>
               </div>
             </div>
@@ -3367,16 +3288,6 @@ export function ProjectDetailPage() {
               })}
             </div>
           )}
-
-          <SelectPhotosForPageDialog
-            open={summaryPickerOpen}
-            projectId={projectId}
-            templateLabel="AI Summary"
-            outputNoun="summary"
-            generating={generatingSummary}
-            onCancel={() => setSummaryPickerOpen(false)}
-            onGenerate={(ids) => void generateSummaryWalkthrough(ids)}
-          />
         </>
       )}
 

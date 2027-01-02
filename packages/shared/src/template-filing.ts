@@ -29,7 +29,22 @@ export const REPORT_MAKING_LABEL: Record<ReportMaking, string> = {
   hand: "Written by hand",
 };
 
-/** A built report carries `wid:<walkthrough id>` in its summary when a walkthrough wrote it. */
+/**
+ * An AI report carries a hidden note in its summary saying what wrote it:
+ * `wid:<walkthrough id>`, `ai:job` or `ai:photos`.
+ */
 export function builtReportMaking(summary: string | null | undefined): ReportMaking {
-  return /\bwid:[0-9a-f-]{8,}/i.test(summary ?? "") ? "walkthrough" : "hand";
+  const text = summary ?? "";
+  if (/\bwid:[0-9a-f-]{8,}/i.test(text)) return "walkthrough";
+  const source = /<!--\s*ai:(job|photos)\s*-->/.exec(text)?.[1];
+  return (source as "job" | "photos" | undefined) ?? "hand";
+}
+
+/** The summary's own words, and the hidden note to put back when they are saved. */
+export function splitReportMark(summary: string | null | undefined): {
+  text: string;
+  mark: string;
+} {
+  const mark = /<!--\s*(?:wid|ai):[^>]*-->/i.exec(summary ?? "")?.[0] ?? "";
+  return { text: (summary ?? "").replace(mark, "").trim(), mark };
 }

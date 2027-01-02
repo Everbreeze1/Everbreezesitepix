@@ -333,22 +333,13 @@ export const getPublicProjectPagePdf = rpcOp<
 >("getPublicProjectPagePdf");
 
 /**
- * The whole-job Report.
- *
- * Takes no photo selection, because it does not want one: it reads every photo
- * on the project, their labels and metadata, and the client fields off the
- * project itself. Idempotent so a double-click cannot bill twice.
+ * The AI report, from the whole job or from picked photos. Opens in the report
+ * builder, like one written from a walkthrough.
  */
-export const generateComprehensiveReport = rpcOp<
-  { projectId: string; title?: string; photosPerPage?: 1 | 2 | 3 | 4 },
-  {
-    page: { id: string; title: string; updated_at: string };
-    aiFailed: string | null;
-    photoCount: number;
-    /** Walkthrough write-ups folded into the document. */
-    summaryCount: number;
-  }
->("generateComprehensiveReport", { idempotent: true });
+export const generateFullReport = rpcOp<
+  { projectId: string; photoIds?: string[]; photosPerPage?: 1 | 2 | 3 | 4 },
+  { reportId: string; aiFailed: string | null; photoCount: number }
+>("generateFullReport", { idempotent: true });
 
 // ============================================================
 // Send for signature

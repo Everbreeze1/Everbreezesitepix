@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { FileText, ClipboardList, Layers, Footprints, Lock } from "lucide-react";
+import { FileText, ClipboardList, Layers, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
@@ -12,28 +12,23 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { createProjectPage } from "@/lib/project-pages.functions";
-import { generateSummaryFromPhotos } from "@/lib/summaries.functions";
-import { SelectPhotosForPageDialog } from "@/features/projects/components/SelectPhotosForPageDialog";
 import { ChoosePageTemplateDialog } from "@/features/projects/components/ChoosePageTemplateDialog";
 import { UseTemplateDialog } from "@/features/projects/components/UseTemplateDialog";
 import { NewReportDialog } from "@/features/projects/components/NewReportDialog";
 import { useTemplateGate } from "@/features/projects/components/use-template-gate";
 
 /**
- * The Create menu: a report, a short AI summary, or a document.
+ * The Create menu: a report or a document.
  *
  * A report is one entry here, and the New report window asks how to make it.
  *
  * This used to live only inside the Documents tab's "Create" dropdown, which
- * made generating a summary something you had to navigate *into storage* to
+ * made generating a report something you had to navigate *into storage* to
  * find. Documents is where finished work is filed; generating it is a primary
  * project action, so the same menu is now mounted in the project header too.
  * Both entry points share this component so the two can never drift apart.
  *
- * Not everything here lands in Documents. A Summary is the AI's notes on a set
- * of photos - the same object a walkthrough produces, minus the walk - so it is
- * filed under Walkthroughs. The menu says so at the point of click rather than
- * surprising the user with a document that isn't in Documents.
+ * No summaries: those are written from a walkthrough, on the walkthrough.
  */
 export function GenerateDocumentMenu({
   projectId,
@@ -41,7 +36,6 @@ export function GenerateDocumentMenu({
   folderId = null,
   trigger,
   align = "end",
-  photoIds,
   onCreated,
   scope = "all",
 }: {
@@ -52,21 +46,13 @@ export function GenerateDocumentMenu({
   folderId?: string | null;
   trigger: ReactNode;
   align?: "start" | "end";
-  /**
-   * Photos already chosen by the caller - the photo selection bar mounts this
-   * menu, and its user has picked their photos before the menu even opens. The
-   * picker still appears so they can see and adjust what will be read; it just
-   * opens with their selection ticked instead of blank.
-   */
-  photoIds?: string[];
   onCreated?: () => void;
   /**
    * Which kinds this trigger offers.
    *
-   * The project header has "all". Documents makes documents. "photos" is the
-   * photo selection bar, whose own Report menu already starts reports.
+   * The project header has "all". Documents makes documents.
    */
-  scope?: "all" | "photos" | "documents";
+  scope?: "all" | "documents";
 }) {
   const navigate = useNavigate();
   const { locked: templatesLocked, promptUpgrade } = useTemplateGate();
@@ -74,11 +60,8 @@ export function GenerateDocumentMenu({
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   /** Chosen template, waiting on the fill-in step before anything is created. */
   const [useTemplateId, setUseTemplateId] = useState<string | null>(null);
-  const [summaryPickerOpen, setSummaryPickerOpen] = useState(false);
-  const [generatingSummary, setGeneratingSummary] = useState(false);
 
   const showReport = scope === "all";
-  const showSummary = scope !== "documents";
 
   const openPage = (pageId: string) => {
     onCreated?.();
@@ -92,28 +75,6 @@ export function GenerateDocumentMenu({
       openPage(res.page.id);
     } catch (e: any) {
       toast.error(e?.message ?? "Could not create document");
-    }
-  }
-
-  /**
-   * Summary lands in the Walkthroughs tab, so this navigates there rather than
-   * to the page editor - `folderId` is meaningless for it.
-   */
-  async function handleGenerateSummary(photoIds: string[]) {
-    setGeneratingSummary(true);
-    try {
-      const res = await generateSummaryFromPhotos({ data: { projectId, photoIds } });
-      if (res.aiFailed) toast.warning("Saved without AI text", { description: res.aiFailed });
-      else toast.success("Summary saved under Walkthroughs");
-      setSummaryPickerOpen(false);
-      onCreated?.();
-      // Its own route now: a summary is not a walkthrough, and no longer opens
-      // at one's URL under a tab titled "Walkthrough".
-      navigate({ to: "/summaries/$summaryId", params: { summaryId: res.summary.id } });
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not generate summary");
-    } finally {
-      setGeneratingSummary(false);
     }
   }
 
@@ -143,23 +104,6 @@ export function GenerateDocumentMenu({
                   <span className="block font-bold">New report</span>
                   <span className="block text-xs text-muted-foreground">
                     Write it yourself or have AI write it
-                  </span>
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          {showSummary && (
-            <>
-              <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                Saved under Walkthroughs
-              </DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => setSummaryPickerOpen(true)}>
-                <Footprints className="mr-2 h-4 w-4 text-primary" />
-                <span>
-                  <span className="block font-bold">AI Summary</span>
-                  <span className="block text-xs text-muted-foreground">
-                    Short shareable brief from photos you already have
                   </span>
                 </span>
               </DropdownMenuItem>
@@ -221,17 +165,6 @@ export function GenerateDocumentMenu({
           onCreated={onCreated}
         />
       )}
-
-      <SelectPhotosForPageDialog
-        open={summaryPickerOpen}
-        projectId={projectId}
-        templateLabel="Summary"
-        outputNoun="summary"
-        generating={generatingSummary}
-        initialSelected={photoIds}
-        onCancel={() => setSummaryPickerOpen(false)}
-        onGenerate={handleGenerateSummary}
-      />
 
       <ChoosePageTemplateDialog
         open={templatePickerOpen}

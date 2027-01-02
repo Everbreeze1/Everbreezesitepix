@@ -139,43 +139,14 @@ export function photosPerPageError(value: number): string | null {
 }
 
 /**
- * What the report came out as, in one line.
- *
- * Counts rather than adjectives, because the number is the thing somebody
- * checks: a whole-job report built from four photographs means somebody is
- * about to send a client a document with four photographs in it.
- */
-export function reportBuiltSummary(result: { photoCount: number; summaryCount: number }): string {
-  const photos = `${result.photoCount} photo${result.photoCount === 1 ? "" : "s"}`;
-  if (result.summaryCount === 0) return `Built from ${photos}.`;
-  const walks = `${result.summaryCount} walkthrough write-up${result.summaryCount === 1 ? "" : "s"}`;
-  return `Built from ${photos} and ${walks}.`;
-}
-
-/**
  * What to warn about after a report is generated, or null.
  *
- * `aiFailed` is not a failure of the report - it is still produced, and still
- * carries the client details, the figures and the photographic record. What it
- * loses is the three WRITTEN sections, which the service omits rather than
- * printing empty headings. Somebody about to send this to a client needs to
- * know which half is missing, in those words.
+ * The report is still made, with the photos and client details. What is missing
+ * is the written text, and somebody about to send it needs to know that.
  */
 export function reportAiWarning(result: { aiFailed: string | null }): string | null {
   if (!result.aiFailed) return null;
-  return "The written sections could not be generated, so this report has the photos, figures and client details but no summary text. Generate it again when the AI service is reachable.";
-}
-
-/**
- * Whether a generated report is worth opening at all.
- *
- * A report over a job with no photographs is a cover page and a set of client
- * details. The service will produce one and it is not an error, but saying so
- * beforehand is kinder than letting somebody find out by sending it.
- */
-export function emptyJobWarning(photoCount: number): string | null {
-  if (photoCount > 0) return null;
-  return "There are no photos on this job yet, so the report will have no photographic record in it.";
+  return "AI could not write this one, so the report has your photos and the client details but no written text. It did not count toward your monthly AI reports. You can write it yourself, or discard it and try again later.";
 }
 
 /**

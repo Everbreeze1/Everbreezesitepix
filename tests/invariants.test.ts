@@ -177,7 +177,6 @@ describe("family: new DB positions come from max+1, never .length", () => {
     "apps/web/src/features/settings/pages/ChecklistTemplatesPage.tsx",
     "apps/web/src/features/settings/pages/WorkflowTemplatesPage.tsx",
     "apps/web/src/features/settings/components/LabelSetsManager.tsx",
-    "apps/web/src/features/projects/pages/ReportBuilderPage.tsx",
     "apps/web/src/features/settings/pages/TemplatesPage.tsx",
   ];
 

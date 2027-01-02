@@ -106,16 +106,6 @@ export {
   consolidateReportSections,
   type DraftReportSection,
 } from "./report-autostructure";
-export {
-  buildTaskReportSection,
-  buildTaskReportSections,
-  taskReportProgress,
-  type TaskForReport,
-  type TaskPhotoStateForReport,
-  type TaskReportOptions,
-  type TaskReportSection,
-  type TaskReportStatus,
-} from "./report-task-sections";
 export { placeNewSection, type SectionPlacement } from "./report-section-order";
 export {
   INDUSTRIES,
@@ -218,6 +208,7 @@ export {
 export {
   templateFiling,
   builtReportMaking,
+  splitReportMark,
   REPORT_MAKING_LABEL,
   type TemplateFiling,
   type ReportMaking,

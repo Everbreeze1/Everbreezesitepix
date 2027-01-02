@@ -324,7 +324,7 @@ describe("the bulk bar copes with a selection that spans projects", () => {
     // Download, tag, print, share, hide and trash are per-photo either way.
     // Reports and Generate file against a project, and a mixed set has none.
     expect(CODE).toMatch(/disabled=\{!projectId\}/);
-    expect(CODE).toMatch(/Narrow the selection to one to generate a document/);
+    expect(CODE).toMatch(/Narrow the selection to one to make a document/);
     expect(CODE).toMatch(/Narrow the selection to one to build a report/);
   });
 

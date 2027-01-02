@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Clapperboard, ImageOff, Loader2, Share2, Sparkles } from "lucide-react";
 import { relativeTime } from "@everlumen/shared";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ProjectSummaryListItem } from "@/lib/summaries.functions";
 
@@ -20,14 +19,9 @@ import type { ProjectSummaryListItem } from "@/lib/summaries.functions";
 export function ProjectSummaries({
   summaries,
   loading,
-  generating,
-  onGenerateFromPhotos,
 }: {
   summaries: ProjectSummaryListItem[];
   loading?: boolean;
-  generating?: boolean;
-  /** Opens the photo picker for a summary with no walk behind it. */
-  onGenerateFromPhotos: () => void;
 }) {
   if (loading && !summaries.length) {
     return (
@@ -43,23 +37,8 @@ export function ProjectSummaries({
       <div className="mt-6 flex flex-col items-center rounded-3xl border border-dashed border-border bg-card/60 p-12 text-center">
         <Sparkles className="h-10 w-10 text-muted-foreground" />
         <p className="mt-3 max-w-sm text-sm text-muted-foreground">
-          No summaries yet. Record a walkthrough and one is written for you automatically, or
-          generate one from photos you already have.
+          No summaries yet. Record a walkthrough and a short one is written for you.
         </p>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={generating}
-          onClick={onGenerateFromPhotos}
-          className="mt-4 rounded-lg px-4 text-xs font-bold"
-        >
-          {generating ? (
-            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-          )}
-          Generate from photos
-        </Button>
       </div>
     );
   }

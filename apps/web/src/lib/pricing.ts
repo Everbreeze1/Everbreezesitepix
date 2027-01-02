@@ -141,9 +141,8 @@ export const PLANS: PlanPricing[] = [
       // shares everything. What Pro actually adds is room for a crew, and that
       // is the seat line on the card, not a feature bullet.
       "Live site map",
-      // "Recorded", not just "Walkthroughs": generating an AI Summary also
-      // files into the Walkthroughs tab and is available on any active plan.
-      // Recording a narrated walkthrough is the part this tier unlocks.
+      // Recording a narrated walkthrough is what this tier unlocks. The short
+      // summary written from it comes with it and is not counted as a report.
       "Recorded walkthroughs",
       "Company watermark",
       "100 AI reports/mo per person",

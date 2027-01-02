@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Loader2,
@@ -38,7 +38,6 @@ import { useSubscription } from "@/hooks/use-subscription";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
 import {
   generateWalkthroughReport,
-  regenerateWalkthroughSummary,
   setWalkthroughShare,
   updateWalkthroughVideoPath,
 } from "@/features/walkthroughs/api";
@@ -103,6 +102,7 @@ export function WalkthroughDetailPage() {
    */
   const [ownSummaries, setOwnSummaries] = useState<ProjectSummaryListItem[]>([]);
   const [makingSummary, setMakingSummary] = useState(false);
+  const [addingLate, setAddingLate] = useState(false);
   const regenerate = generateWalkthroughReport;
   const setShare = setWalkthroughShare;
   const { can, canTrash } = useMyPermissions();
@@ -271,9 +271,7 @@ export function WalkthroughDetailPage() {
     void listProjectSummaries({ data: { projectId: walk.project_id } })
       .then((all) => {
         if (cancelled) return;
-        setOwnSummaries(
-          (all as ProjectSummaryListItem[]).filter((s) => s.walkthroughId === walk.id),
-        );
+        setOwnSummaries(all.filter((s) => s.walkthroughId === walk.id));
       })
       .catch((e) => console.warn("[walkthrough] summary list failed", e));
     return () => {
@@ -281,6 +279,32 @@ export function WalkthroughDetailPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walk?.id, walk?.project_id, walk?.status]);
+
+  const summary = ownSummaries[0];
+  /** Photos on the walk that its summary leaves out: they were still uploading. */
+  const latePhotos = summary
+    ? photoSteps.filter((p) => !summary.photoNotes.some((n) => n.photoId === p.photo_id)).length
+    : 0;
+  const caughtUp = useRef<string | null>(null);
+
+  // Written in once, on their own. The server leaves an edited summary alone,
+  // which is when the line under it says how many are missing.
+  useEffect(() => {
+    if (!summary || !latePhotos || walk?.status !== "ready") return;
+    if (caughtUp.current === summary.id) return;
+    caughtUp.current = summary.id;
+    setAddingLate(true);
+    void generateSummaryForWalkthrough({ data: { walkthroughId } })
+      .then(({ summary: fresh }) =>
+        setOwnSummaries((all) =>
+          all.map((s) =>
+            s.id === fresh.id ? { ...s, ...fresh, photoCount: fresh.photoNotes.length } : s,
+          ),
+        ),
+      )
+      .catch((e) => console.warn("[walkthrough] late photos not added to the summary", e))
+      .finally(() => setAddingLate(false));
+  }, [summary, latePhotos, walk?.status, walkthroughId]);
 
   // While the background pipeline is still working (transcription → report),
   // poll the row so the page flips to the finished report automatically
@@ -298,21 +322,18 @@ export function WalkthroughDetailPage() {
   }, [walk?.status]);
 
   /**
-   * Write (or rewrite) this walkthrough's summary.
-   *
-   * Without `force` the service hands back the existing one rather than a
-   * second copy, which is what makes the automatic publish after a recording
-   * safe to retry. Pressing "Regenerate" is the deliberate act that passes it.
+   * Write this walkthrough's summary. There is one per walkthrough: after this
+   * it is edited, not written again, unless the AI failed.
    */
-  const makeSummary = async (force: boolean) => {
+  const makeSummary = async () => {
     if (!walk) return;
     setMakingSummary(true);
     try {
       const res = await generateSummaryForWalkthrough({
-        data: { walkthroughId: walk.id, force },
+        data: { walkthroughId: walk.id },
       });
       if (res.aiFailed) toast.warning("Saved without AI text", { description: res.aiFailed });
-      else toast.success(force ? "Summary regenerated" : "Summary ready");
+      else toast.success("Summary ready");
       navigate({ to: "/summaries/$summaryId", params: { summaryId: res.summary.id } });
     } catch (e: any) {
       toast.error(e?.message ?? "Could not generate the summary");
@@ -340,29 +361,6 @@ export function WalkthroughDetailPage() {
 
   const onRegenerate = async () => {
     if (!walk) return;
-    /*
-     * A summary redraws from its linked photos and spends no Auto Report quota,
-     * so it must not pass through the quota gate below - that gate would show a
-     * Pro paywall to a Starter user for regenerating something they own and
-     * created on their current plan.
-     */
-    if (walk.source === "summary") {
-      setRegenerating(true);
-      try {
-        const { markdown: md, aiFailed } = await regenerateWalkthroughSummary({
-          data: { walkthroughId: walk.id },
-        });
-        setMarkdown(md);
-        if (aiFailed) toast.warning("Rebuilt without AI text", { description: aiFailed });
-        else toast.success("Summary regenerated");
-        void load();
-      } catch (e: any) {
-        toast.error(e?.message ?? "Failed to regenerate");
-      } finally {
-        setRegenerating(false);
-      }
-      return;
-    }
     // Client-side check is only for a fast, friendly upgrade prompt - the
     // server (assertAutoReportAllowed) is the actual enforcing authority.
     if (!canUseAutoReports || autoReportsRemaining <= 0) {
@@ -666,28 +664,39 @@ export function WalkthroughDetailPage() {
                 ? "Summary from this walkthrough"
                 : "Summaries from this walkthrough"}
           </p>
-          {/* Regenerating is a deliberate act, so the button says which it is. */}
-          <Button
-            size="sm"
-            variant={ownSummaries.length ? "outline" : "default"}
-            disabled={makingSummary}
-            onClick={() => void makeSummary(ownSummaries.length > 0)}
-            className="h-8 rounded-lg text-xs font-bold"
-          >
-            {makingSummary ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-            )}
-            {ownSummaries.length ? "Regenerate" : "Generate summary"}
-          </Button>
+          {(!ownSummaries.length || ownSummaries[0].status === "failed") && (
+            <Button
+              size="sm"
+              disabled={makingSummary}
+              onClick={() => void makeSummary()}
+              className="h-8 rounded-lg text-xs font-bold"
+            >
+              {makingSummary ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              {ownSummaries.length ? "Try again" : "Generate summary"}
+            </Button>
+          )}
         </div>
 
+        {ownSummaries[0]?.status === "failed" && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            AI could not write this one. What was captured is saved below.
+          </p>
+        )}
+        {latePhotos > 0 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {addingLate
+              ? "Adding photos that uploaded late…"
+              : `${latePhotos} ${latePhotos === 1 ? "photo" : "photos"} uploaded after this summary was edited, so your words were left alone. Delete it to have a new one written with every photo.`}
+          </p>
+        )}
         {ownSummaries.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            AI writes this walk up as a report from what you said and the photos you took. It gets
-            its own page and its own share link, so a client can be sent the report without the
-            footage.
+            AI writes a short summary of this walk from what you said and the photos you took. You
+            can edit it, and share it without the footage.
           </p>
         ) : (
           <ul className="mt-2 space-y-1.5">

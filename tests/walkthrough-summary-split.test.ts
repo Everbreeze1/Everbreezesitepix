@@ -866,13 +866,11 @@ describe("the Report takes only the current summary per walkthrough", () => {
      * "Summary should also remain independently viewable and generatable as its
      * own report, separate from being embedded in a Report's body." A Report
      * drawing on one must not become the only way to reach it: it keeps its own
-     * route and its own generate calls.
+     * route and its own generate call.
      */
     expect(read("apps/web/src/routeTree.gen.ts")).toContain("/summaries/$summaryId");
     const wt = read("apps/web/src/features/walkthroughs/pages/WalkthroughDetailPage.tsx");
     expect(wt).toContain("generateSummaryForWalkthrough");
-    const menu = read("apps/web/src/features/projects/components/GenerateDocumentMenu.tsx");
-    expect(menu).toContain("generateSummaryFromPhotos");
   });
 });
 

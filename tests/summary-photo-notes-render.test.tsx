@@ -146,18 +146,12 @@ const item = (over: Record<string, unknown> = {}) => ({
 
 describe("ProjectSummaries", () => {
   const show = (summaries: unknown[], props: Record<string, unknown> = {}) =>
-    renderToStaticMarkup(
-      <ProjectSummaries
-        summaries={summaries as never}
-        onGenerateFromPhotos={() => {}}
-        {...(props as never)}
-      />,
-    );
+    renderToStaticMarkup(<ProjectSummaries summaries={summaries as never} {...(props as never)} />);
 
-  it("offers a way in when the project has none", () => {
+  it("says where summaries come from when the project has none", () => {
     const html = show([]);
     expect(html).toContain("No summaries yet");
-    expect(html).toContain("Generate from photos");
+    expect(html).toContain("Record a walkthrough");
   });
 
   it("links a row to the summary route, never to a walkthrough", () => {

@@ -1,11 +1,10 @@
-import { builtReportMaking, placeNewSection } from "@everlumen/shared";
+import { placeNewSection, splitReportMark } from "@everlumen/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, useWindowDimensions, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   addReportSection,
-  addTaskSections,
   builtReportPdfUrl,
   deleteReportSection,
   getBuiltReport,
@@ -54,7 +53,6 @@ import {
   Eye,
   FileText,
   Images,
-  ListTodo,
   Plus,
   Send,
   Share2,
@@ -84,7 +82,6 @@ import {
 } from "@/ui";
 import { PhotosPerPagePicker, ToggleRow } from "./ReportControls";
 import { ReportPhotoPickerSheet, useReportPhotos } from "./ReportPhotoPickerSheet";
-import { ReportTaskPickerSheet } from "./ReportTaskPickerSheet";
 
 type PickerTarget =
   | { kind: "cover" }
@@ -142,7 +139,6 @@ export function ReportEditor({
   const [seeded, setSeeded] = useState(false);
   const [sectionsSeeded, setSectionsSeeded] = useState(false);
   const [picker, setPicker] = useState<PickerTarget>(null);
-  const [taskPickerOpen, setTaskPickerOpen] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -156,7 +152,7 @@ export function ReportEditor({
     if (seeded || !report) return;
     setTitle(report.title);
     setSubtitle(report.subtitle ?? "");
-    setSummary(report.summary ?? "");
+    setSummary(splitReportMark(report.summary).text);
     setSeeded(true);
   }, [report, seeded]);
   useEffect(() => {
@@ -245,26 +241,6 @@ export function ReportEditor({
       );
     },
     onError: onError("Could not add a section."),
-  });
-
-  /*
-   * The web's "Add work from tasks": one section per task, after the ones
-   * already here, then the list is read back so the new sections carry ids.
-   */
-  const addTasks = useMutation({
-    mutationFn: async (
-      args: Omit<Parameters<typeof addTaskSections>[0], "reportId" | "afterPosition">,
-    ) => {
-      const afterPosition = sections.reduce((max, s) => Math.max(max, s.position), -1);
-      const added = await addTaskSections({ ...args, reportId, afterPosition });
-      return { added, fresh: await listReportSections(reportId) };
-    },
-    onSuccess: ({ fresh }) => {
-      setFailure(null);
-      setSections(fresh);
-      setTaskPickerOpen(false);
-    },
-    onError: onError("Could not add the task sections."),
   });
 
   const removeSection = useMutation({
@@ -549,7 +525,8 @@ export function ReportEditor({
           value={summary}
           onChangeText={setSummary}
           onBlur={() => {
-            const next = summary.trim() || null;
+            const { mark } = splitReportMark(report.summary);
+            const next = [summary.trim(), mark].filter(Boolean).join("\n\n") || null;
             if (next !== (report.summary ?? null)) save.mutate({ summary: next });
           }}
           placeholder="What was done, what was found, what happens next"
@@ -635,16 +612,6 @@ export function ReportEditor({
           disabled={addSection.isPending}
           onPress={() => addSection.mutate()}
         />
-        {/* A walkthrough's report is the walk's own photos and words (Aj, 2027-01-02). */}
-        {builtReportMaking(report.summary) === "walkthrough" ? null : (
-          <Button
-            label="Add work from tasks"
-            icon={ListTodo}
-            variant="outline"
-            fullWidth
-            onPress={() => setTaskPickerOpen(true)}
-          />
-        )}
       </ScrollView>
 
       <Sheet
@@ -733,14 +700,6 @@ export function ReportEditor({
             onPress: () => setTimeout(confirmDelete, 350),
           },
         ]}
-      />
-
-      <ReportTaskPickerSheet
-        visible={taskPickerOpen}
-        projectId={report.project_id}
-        busy={addTasks.isPending}
-        onClose={() => setTaskPickerOpen(false)}
-        onAdd={(args) => addTasks.mutate(args)}
       />
 
       <ReportPhotoPickerSheet

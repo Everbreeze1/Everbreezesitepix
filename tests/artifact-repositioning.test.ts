@@ -41,12 +41,13 @@ describe("Reports holds only the two outward-facing artefacts", () => {
     expect(src).not.toMatch(/>\s*Daily Log\s*</);
   });
 
-  it("offers one way into a report, and the summary", () => {
+  it("offers one way into a report, and no summary", () => {
     const src = read(GENERATE_MENU);
-    expect(src).toContain("AI Summary");
+    // A summary is written from a walkthrough, on the walkthrough.
+    expect(src).not.toContain("AI Summary");
     // How to make a report is the New report window's question, asked once.
     expect(src).toContain("<NewReportDialog");
-    expect(src).not.toContain("generateComprehensiveReport");
+    expect(src).not.toContain("generateFullReport");
   });
 
   it("has no daily-log row kind left in the Reports tab", () => {
