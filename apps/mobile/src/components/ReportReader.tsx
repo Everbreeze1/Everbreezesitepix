@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { photoDatesZone } from "@everlumen/shared";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +10,7 @@ import {
   getReportLetterhead,
   listReportSections,
   patchBuiltReport,
+  reportPhotoFacts,
   signReportPhotos,
 } from "@/api/report-builder";
 import { buildReportDocument } from "@/api/report-document";
@@ -19,6 +21,7 @@ import { spacing, useLayout, useTheme } from "@/theme";
 import { Download, EllipsisVertical, Link2, PenLine, Share2 } from "@/ui/icons";
 import { Button, ErrorState, Icon, IconButton, SkeletonList, Text } from "@/ui";
 import { useReportActions } from "./ReportActionsSheet";
+import { PhotoInfoSheet } from "./PhotoInfoSheet";
 import { ReportDocumentView } from "./ReportDocumentView";
 
 /**
@@ -85,6 +88,13 @@ export function ReportReader({
     staleTime: 45 * 60 * 1000,
   });
 
+  const factsQuery = useQuery({
+    queryKey: ["report-photo-facts", reportId, photoIds.join(",")],
+    queryFn: () => reportPhotoFacts(photoIds),
+    enabled: photoIds.length > 0 && photoDatesZone(report?.summary) !== null,
+  });
+  const [infoFor, setInfoFor] = useState<string | null>(null);
+
   const doc = useMemo(() => {
     if (!report) return null;
     const project = projectQuery.data;
@@ -92,6 +102,9 @@ export function ReportReader({
       report,
       sections: sectionsQuery.data ?? [],
       urls: urlsQuery.data ?? {},
+      takenAt: Object.fromEntries(
+        Object.entries(factsQuery.data ?? {}).map(([id, f]) => [id, f.taken_at]),
+      ),
       project: project
         ? {
             name: project.name,
@@ -104,7 +117,14 @@ export function ReportReader({
       company: letterheadQuery.data?.company ?? null,
       authorName: letterheadQuery.data?.authorName ?? null,
     });
-  }, [report, projectQuery.data, sectionsQuery.data, urlsQuery.data, letterheadQuery.data]);
+  }, [
+    report,
+    projectQuery.data,
+    sectionsQuery.data,
+    urlsQuery.data,
+    factsQuery.data,
+    letterheadQuery.data,
+  ]);
 
   /** Once only: a delete from the menu and the refetch that finds it gone both land here. */
   const closed = useRef(false);
@@ -282,10 +302,11 @@ export function ReportReader({
           />
         }
       >
-        <ReportDocumentView doc={doc} />
+        <ReportDocumentView doc={doc} onPhotoInfo={setInfoFor} />
       </ScrollView>
 
       {menu.sheet}
+      <PhotoInfoSheet photoId={infoFor} onClose={() => setInfoFor(null)} />
     </>
   );
 }

@@ -2,11 +2,13 @@ import { useCallback, useMemo, useState } from "react";
 import { ActionRail } from "@/components/ActionRail";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import type { File } from "expo-file-system";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { relativeTime, titleWithinProject } from "@everlumen/shared";
+import { isInvoiceFolder, relativeTime, signingChip, titleWithinProject } from "@everlumen/shared";
 import {
   createDocumentFolder,
   createPage,
+  createPdfPage,
   deleteDocumentFolder,
   deletePage,
   duplicatePage,
@@ -16,6 +18,7 @@ import {
   type DocumentFile,
   type DocumentPage,
 } from "@/api/pages";
+import { addPdf, pickPdf } from "@/api/pdf-files";
 import { getProject } from "@/api/projects";
 import {
   deleteFolderWarning,
@@ -26,6 +29,7 @@ import {
   moveTargets,
   type FolderGroup,
 } from "@/api/folders-view";
+import { markNewReport } from "@/lib/new-reports";
 import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
 import { TemplatePickerSheet } from "@/ui/TemplatePickerSheet";
 import { spacing, useTheme } from "@/theme";
@@ -40,7 +44,9 @@ import {
   PenLine,
   Plus,
   RefreshCw,
+  Signature,
   Trash2,
+  Upload,
 } from "@/ui/icons";
 import {
   ActionSheet,
@@ -54,6 +60,7 @@ import {
   Icon,
   ItemCard,
   KebabButton,
+  Sheet,
   SkeletonList,
   StatusChip,
   Text,
@@ -68,11 +75,15 @@ type MenuTarget =
   | { kind: "file"; file: DocumentFile }
   | { kind: "folder"; group: FolderGroup };
 
+/** Where something new goes: a folder, or null for outside any. */
+type AddTo = { id: string | null; name: string };
+
 /**
  * A project's documents.
  *
  * Pages are editable here, to the extent the block model allows (see
- * `doc-blocks.ts`). Uploaded files are listed but not opened: they are PDFs and
+ * `doc-blocks.ts`). Every folder has its own Add: a PDF of the company's own, a
+ * template or a blank document (Aj, 2027-01-02). Other uploaded files are listed but not opened: they are PDFs and
  * spreadsheets, and a viewer for them is a separate piece of work. Listing them
  * anyway matters, because a document list that silently omits half the
  * documents is worse than one that says "6 files, open them on the web".
@@ -86,7 +97,9 @@ export default function ProjectDocumentsScreen() {
   const [failure, setFailure] = useState<string | null>(null);
 
   const queryKey = useMemo(() => ["document-tree", id], [id]);
-  const [templatePicker, setTemplatePicker] = useState(false);
+  const [addTo, setAddTo] = useState<AddTo | null>(null);
+  /** The folder a template is being picked for. Undefined while none is. */
+  const [templateFor, setTemplateFor] = useState<string | null | undefined>();
 
   const query = useQuery({
     queryKey,
@@ -246,18 +259,57 @@ export default function ProjectDocumentsScreen() {
     [folders, move],
   );
 
+  /** Leaving a document just made asks whether to save or discard it. */
+  const openNew = (pageId: string) => {
+    markNewReport(pageId, "document");
+    router.push({ pathname: "/page/[pageId]", params: { pageId } });
+  };
+
   const create = useMutation({
     // Blank, deliberately. The seeded document templates produce HTML full of
     // tables, images and styled spans, which the phone editor correctly refuses
     // to touch: making one here would create a page that is read-only the
     // moment it exists.
-    mutationFn: () => createPage({ projectId: id!, template: "blank" }),
+    mutationFn: (folderId: string | null) =>
+      createPage({ projectId: id!, folderId, template: "blank" }),
     onSuccess: (page) => {
       void queryClient.invalidateQueries({ queryKey });
-      router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
+      openNew(page.id);
     },
     onError: (error: unknown) =>
       setFailure(error instanceof Error ? error.message : "Could not create that document."),
+  });
+
+  /** A PDF picked on the phone, filed in a folder and opened to have boxes put on it. */
+  const upload = useMutation({
+    mutationFn: async (args: { folderId: string | null; file: File }) =>
+      addPdf({ projectId: id!, folderId: args.folderId, file: args.file }),
+    onSuccess: (page) => {
+      refresh();
+      openNew(page.id);
+    },
+    onError: (error: unknown) =>
+      setFailure(error instanceof Error ? error.message : "Could not add that PDF."),
+  });
+  const choosePdf = async (folderId: string | null) => {
+    setFailure(null);
+    try {
+      const file = await pickPdf();
+      if (file) upload.mutate({ folderId, file });
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "Could not open that file.");
+    }
+  };
+
+  /** One of the job's uploaded PDFs, made ready for boxes. The file itself stays listed. */
+  const addBoxes = useMutation({
+    mutationFn: (documentId: string) => createPdfPage({ projectId: id!, documentId }),
+    onSuccess: (page) => {
+      refresh();
+      router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
+    },
+    onError: (error: unknown) =>
+      setFailure(error instanceof Error ? error.message : "Could not open that PDF."),
   });
 
   /**
@@ -272,7 +324,7 @@ export default function ProjectDocumentsScreen() {
     mutationFn: (pageId: string) => duplicatePage(pageId),
     onSuccess: (page) => {
       void queryClient.invalidateQueries({ queryKey });
-      router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
+      openNew(page.id);
     },
     onError: (error: unknown) =>
       setFailure(error instanceof Error ? error.message : "Could not copy that document."),
@@ -344,6 +396,16 @@ export default function ProjectDocumentsScreen() {
         ]
       : menu?.kind === "file"
         ? [
+            ...(tree?.pdfBoxes && /\.pdf$/i.test(menu.file.fileName)
+              ? [
+                  {
+                    label: "Add boxes to sign",
+                    icon: Signature,
+                    disabled: addBoxes.isPending,
+                    onPress: () => addBoxes.mutate(menu.file.id),
+                  },
+                ]
+              : []),
             {
               label: "Move to a folder",
               icon: FolderInput,
@@ -408,6 +470,11 @@ export default function ProjectDocumentsScreen() {
             />
           }
         >
+          {upload.isPending || addBoxes.isPending ? (
+            <Text variant="caption" tone="muted">
+              {upload.isPending ? "Uploading your PDF" : "Opening your PDF"}
+            </Text>
+          ) : null}
           {failure ? (
             <Text variant="caption" tone="destructive">
               {failure}
@@ -453,7 +520,7 @@ export default function ProjectDocumentsScreen() {
               message={query.error instanceof Error ? query.error.message : undefined}
               onRetry={() => void query.refetch()}
             />
-          ) : pages.length === 0 && files.length === 0 ? (
+          ) : pages.length + files.length + folders.length === 0 ? (
             <EmptyState
               icon={FileText}
               title="No documents yet"
@@ -461,13 +528,14 @@ export default function ProjectDocumentsScreen() {
               action={{
                 label: "New document",
                 onPress: () => {
-                  if (!create.isPending) create.mutate();
+                  if (!create.isPending) create.mutate(null);
                 },
                 icon: Plus,
               }}
               secondaryAction={{
-                label: "Use a template",
-                onPress: () => setTemplatePicker(true),
+                label: tree?.pdfBoxes ? "Upload a PDF or use a template" : "Use a template",
+                onPress: () =>
+                  tree?.pdfBoxes ? setAddTo({ id: null, name: "Documents" }) : setTemplateFor(null),
               }}
             />
           ) : (
@@ -510,11 +578,16 @@ export default function ProjectDocumentsScreen() {
                       <FolderHeading
                         name={group.name}
                         count={groupCount(group)}
+                        onAdd={() => setAddTo({ id: group.id, name: group.name })}
                         onMenu={() => setMenu({ kind: "folder", group })}
                       />
                     )
                   ) : groups.length > 1 ? (
-                    <FolderHeading name={group.name} count={groupCount(group)} />
+                    <FolderHeading
+                      name={group.name}
+                      count={groupCount(group)}
+                      onAdd={() => setAddTo({ id: null, name: "Documents" })}
+                    />
                   ) : null}
 
                   {group.pages.length === 0 && group.files.length === 0 ? (
@@ -534,10 +607,20 @@ export default function ProjectDocumentsScreen() {
                            */
                           title={titleWithinProject(page.title, projectQuery.data?.name)}
                           meta={`Edited ${relativeTime(page.updatedAt)}`}
+                          status={page.isPdf ? <StatusChip label="PDF" /> : null}
                           onPress={() => openPage(page.id)}
                           onMenu={() => setMenu({ kind: "page", page })}
                           menuLabel={`More actions for ${page.title}`}
-                        />
+                        >
+                          {page.signing ? (
+                            <View style={{ alignSelf: "flex-start" }}>
+                              <StatusChip
+                                label={signingChip(page.signing)}
+                                tone={SIGNING_TONES[page.signing.status]}
+                              />
+                            </View>
+                          ) : null}
+                        </ItemCard>
                       ))}
                       {group.files.map((file) => (
                         <ItemCard
@@ -578,7 +661,7 @@ export default function ProjectDocumentsScreen() {
         document goes straight to the editor. Hidden while the empty state
         offers the same two.
       */}
-      {query.isLoading || pages.length + files.length === 0 ? null : (
+      {query.isLoading || pages.length + files.length + folders.length === 0 ? null : (
         <ActionRail
           labelled
           actions={[
@@ -586,7 +669,7 @@ export default function ProjectDocumentsScreen() {
               key: "use-template",
               icon: LayoutTemplate,
               label: "Use a template",
-              onPress: () => setTemplatePicker(true),
+              onPress: () => setTemplateFor(null),
             },
             {
               key: "new-document",
@@ -594,7 +677,7 @@ export default function ProjectDocumentsScreen() {
               label: "New document",
               hint: "Opens a blank document to write in",
               disabled: create.isPending,
-              onPress: () => create.mutate(),
+              onPress: () => create.mutate(null),
             },
           ]}
         />
@@ -607,30 +690,111 @@ export default function ProjectDocumentsScreen() {
         actions={menuActions}
       />
 
+      <AddToFolderSheet
+        to={addTo}
+        invoices={isInvoiceFolder(addTo?.name)}
+        canUpload={tree?.pdfBoxes ?? false}
+        onClose={() => setAddTo(null)}
+        onUpload={(folderId) => void choosePdf(folderId)}
+        onTemplate={setTemplateFor}
+        onBlank={(folderId) => create.mutate(folderId)}
+      />
+
       <TemplatePickerSheet
-        visible={templatePicker}
+        visible={templateFor !== undefined}
         projectId={id!}
-        onClose={() => setTemplatePicker(false)}
+        folderId={templateFor ?? null}
+        onClose={() => setTemplateFor(undefined)}
         onCreated={(page) => {
-          setTemplatePicker(false);
+          setTemplateFor(undefined);
           // The tree has a new row in it, and the person expects to land on the
           // document they just made rather than back at the list.
           void queryClient.invalidateQueries({ queryKey });
-          router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });
+          openNew(page.id);
         }}
       />
     </>
   );
 }
 
-/** A folder's name over its cards, with its own kebab for rename and delete. */
+const SIGNING_TONES = { out: "warning", completed: "success", declined: "danger" } as const;
+
+/** What can be put in a folder. */
+function AddToFolderSheet({
+  to,
+  invoices,
+  canUpload,
+  onClose,
+  onUpload,
+  onTemplate,
+  onBlank,
+}: {
+  to: AddTo | null;
+  /** Invoices are kept and shared here. Billing stays in the billing app. */
+  invoices: boolean;
+  canUpload: boolean;
+  onClose: () => void;
+  onUpload: (folderId: string | null) => void;
+  onTemplate: (folderId: string | null) => void;
+  onBlank: (folderId: string | null) => void;
+}) {
+  const pick = (then: (folderId: string | null) => void) => () => {
+    const folderId = to?.id ?? null;
+    onClose();
+    then(folderId);
+  };
+  /*
+   * The phone's own file picker cannot open over a sheet that is still sliding
+   * away: iOS drops it without a word.
+   */
+  const afterClosing = (then: (folderId: string | null) => void) =>
+    pick((folderId) => setTimeout(() => then(folderId), 350));
+  return (
+    <Sheet visible={to !== null} onClose={onClose} title={`Add to ${to?.name ?? "Documents"}`}>
+      {canUpload ? (
+        <ItemCard
+          icon={Upload}
+          title="Upload a PDF"
+          meta={
+            invoices
+              ? "The invoice from your billing app"
+              : "Your own form or contract, from your phone or cloud files"
+          }
+          onPress={afterClosing(onUpload)}
+        />
+      ) : null}
+      <ItemCard
+        icon={LayoutTemplate}
+        title="Use a template"
+        meta="Yours and the samples"
+        onPress={afterClosing(onTemplate)}
+      />
+      {invoices ? (
+        <Text variant="caption" tone="muted">
+          Share it with a link. No payments, balances or reminders in Everlumen.
+        </Text>
+      ) : (
+        <ItemCard
+          icon={PenLine}
+          title="Blank document"
+          meta="Write it here"
+          onPress={pick(onBlank)}
+        />
+      )}
+    </Sheet>
+  );
+}
+
+/** A folder's name over its cards, with its own Add, and a kebab for rename and delete. */
 function FolderHeading({
   name,
   count,
+  onAdd,
   onMenu,
 }: {
   name: string;
   count: number;
+  onAdd: () => void;
   onMenu?: () => void;
 }) {
   return (
@@ -653,6 +817,15 @@ function FolderHeading({
         </Text>
       ) : null}
       <View style={{ flex: 1 }} />
+      <Button
+        label="Add"
+        icon={Plus}
+        variant="outline"
+        size="sm"
+        style={{ alignSelf: "center" }}
+        accessibilityLabel={`Add to ${name}`}
+        onPress={onAdd}
+      />
       {onMenu ? (
         <KebabButton
           accessibilityLabel={`Folder actions for ${name}`}

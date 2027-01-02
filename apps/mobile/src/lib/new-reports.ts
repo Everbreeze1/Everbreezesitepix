@@ -1,16 +1,24 @@
 /**
- * Reports made since the app opened that nobody has said yes or no to yet.
+ * Reports and documents made since the app opened that nobody has said yes or no to yet.
  *
  * A report is stored the moment it is made, so closing the app never loses
  * one. The mark only means "ask on the way out": Save or Discard (Aj,
  * 2027-01-02). It is kept in memory, so quitting leaves the report saved.
  *
- * Import-free so a test can read it.
+ * Only a type is imported, so a test can read it.
  */
-const waiting = new Map<string, symbol | null>();
+import type { NewKind } from "@everlumen/shared";
 
-export function markNewReport(id: string): void {
+const waiting = new Map<string, symbol | null>();
+const kinds = new Map<string, NewKind>();
+
+export function markNewReport(id: string, kind: NewKind = "report"): void {
   waiting.set(id, null);
+  kinds.set(id, kind);
+}
+
+export function newReportKind(id: string): NewKind {
+  return kinds.get(id) ?? "report";
 }
 
 export function isNewReport(id: string): boolean {

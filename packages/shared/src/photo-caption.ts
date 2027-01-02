@@ -20,12 +20,21 @@ const FILENAME_RE = /\.(jpe?g|png|webp|heic|heif|gif|bmp|tiff?)$/i;
 const GENERATED_PREFIX_RE =
   /^(everlumen|sitepix|walkthrough|img|image|photo|dsc|pxl|screenshot|capture)[\s_-]?\d[\d\s_-]*$/i;
 
+/**
+ * "Photo 12/31/2026, 9:52:23 AM": what the camera writes when nobody typed a
+ * caption. In whatever order and punctuation the phone's own language uses, so
+ * it is matched as digits, separators and AM/PM, and it has to hold a time.
+ */
+const CAMERA_STAMP_RE =
+  /^photo\s+\d{1,4}[./-]\s?\d{1,2}[./-]\s?\d{1,4}\.?,?\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\s*(?:[ap]\.?\s?m\.?)?$/i;
+
 export function isFilenameLikeCaption(caption?: string | null): boolean {
   if (!caption) return true;
   const c = caption.trim();
   if (!c) return true;
   if (FILENAME_RE.test(c)) return true;
   if (GENERATED_PREFIX_RE.test(c)) return true;
+  if (CAMERA_STAMP_RE.test(c)) return true;
   // Pure long digit blobs (timestamps)
   if (/^\d{8,}$/.test(c)) return true;
   return false;

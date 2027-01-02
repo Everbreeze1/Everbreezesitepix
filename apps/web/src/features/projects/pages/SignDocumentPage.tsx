@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SignatureDialog } from "@/features/projects/components/SignatureDialog";
+import { PdfSheet } from "@/features/projects/pdf/PdfSheet";
 import { downloadBase64File } from "@/lib/download-file";
 import { todayForDocument } from "@/lib/fill-field-input";
 import {
@@ -123,6 +124,15 @@ export function SignDocumentPage({ token }: { token: string }) {
 }
 
 function Page({ view, children }: { view: SigningView; children?: React.ReactNode }) {
+  // Somebody's own PDF: its pages are the whole thing, with no margins of ours.
+  if (view.isPdf) {
+    return (
+      <div>
+        <h1 className="font-display mb-3 text-xl font-bold text-foreground">{view.title}</h1>
+        {children ?? <PdfSheet html={view.contentHtml ?? ""} />}
+      </div>
+    );
+  }
   return (
     <div className="rounded-sm border border-border bg-card p-5 shadow-sm sm:p-14">
       {view.headerHtml && (
@@ -209,8 +219,8 @@ function SignForm({
   const mine = (view.fields ?? []).filter(
     (f) => !f.filled && f.who.toLowerCase() === view.role?.toLowerCase(),
   );
-  const toSign = mine.filter((f) => isDrawn(f) && !answers[f.index]);
-  const blank = mine.filter((f) => !isDrawn(f) && !answers[f.index]);
+  const toSign = mine.filter((f) => f.required && !answers[f.index]);
+  const blank = mine.filter((f) => !f.required && !answers[f.index]);
 
   const element = useCallback(
     (f: SigningField) =>
@@ -328,7 +338,11 @@ function SignForm({
               openField(f);
             }}
           >
-            <DocumentBody html={view.contentHtml ?? ""} />
+            {view.isPdf ? (
+              <PdfSheet html={view.contentHtml ?? ""} />
+            ) : (
+              <DocumentBody html={view.contentHtml ?? ""} />
+            )}
           </div>
         </Page>
       </div>
@@ -340,7 +354,7 @@ function SignForm({
           </Button>
           <p className="min-w-0 flex-1 text-right text-sm text-muted-foreground" aria-live="polite">
             {toSign.length > 0
-              ? `${toSign.length} ${toSign.length === 1 ? "place" : "places"} to sign`
+              ? `${toSign.length} ${toSign.length === 1 ? "place" : "places"} to fill in`
               : "Ready to finish"}
           </p>
           {toSign.length > 0 ? (

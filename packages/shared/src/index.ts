@@ -107,6 +107,8 @@ export {
   type DraftReportSection,
 } from "./report-autostructure";
 export { placeNewSection, type SectionPlacement } from "./report-section-order";
+export { ReportUndo } from "./report-undo";
+export { saveQuestion, type NewKind, type SaveQuestion } from "./save-question";
 export {
   INDUSTRIES,
   INDUSTRY_IDS,
@@ -293,7 +295,39 @@ export {
   SIGNING_CONSENT,
   fillSigningFields,
   markSigningFields,
+  missingAnswers,
   missingSignatures,
   signingFields,
   type SigningField,
 } from "./document-signing";
+export { photoDatesZone, withPhotoDates, photoTakenLabel } from "./report-photo-dates";
+export {
+  dragPdfBox,
+  fitPdfBox,
+  isDrawnBox,
+  isInvoiceFolder,
+  MAX_PDF_BOXES,
+  MAX_PDF_BYTES,
+  MAX_PDF_PAGES,
+  newPdfBox,
+  PDF_BOX_NAMES,
+  pdfBoxesHtml,
+  pdfPeople,
+  pdfPersonColor,
+  pdfSheetHtml,
+  pdfTextSize,
+  readPdfBoxes,
+  type PdfBox,
+  type PdfFile,
+} from "./pdf-boxes";
+
+export {
+  isSigningLocked,
+  signerLine,
+  signerWithTurn,
+  signingChip,
+  signingHeading,
+  type ListedSigning,
+  type PageSigner,
+  type PageSigning,
+} from "./signing-status";

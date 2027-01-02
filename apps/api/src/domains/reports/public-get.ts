@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sanitizeCaption } from "@everlumen/shared";
+import { photoDatesZone, photoTakenLabel, sanitizeCaption } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { withTeamCompanyDetails } from "../../lib/company-details";
 import { selectIn } from "../../lib/chunked-in";
@@ -23,7 +23,13 @@ export interface PublicReportSection {
   position: number;
   title: string;
   body: string | null;
-  photos: Array<{ photo_id: string; caption: string; image_url: string }>;
+  photos: Array<{
+    photo_id: string;
+    caption: string;
+    image_url: string;
+    /** When it was taken. Sent only when the report shows it. */
+    taken: string | null;
+  }>;
 }
 
 export interface PublicProjectReport {
@@ -136,7 +142,8 @@ export async function getPublicProjectReportService(
 
   let reviewLinks: PublicProjectReport["reviewLinks"] = [];
   const team = (teamMembership as any)?.team as
-    { id: string; plan: string; is_internal: boolean } | undefined;
+    | { id: string; plan: string; is_internal: boolean }
+    | undefined;
   if (team && (team.plan === "team" || team.is_internal)) {
     const { data: linkRows } = await (supabaseAdmin as any)
       .from("team_review_links")
@@ -222,6 +229,7 @@ export async function getPublicProjectReportService(
     );
   }
 
+  const zone = photoDatesZone(report.summary);
   const sections: PublicReportSection[] = sectionList.map((s) => ({
     id: s.id,
     position: s.position,
@@ -231,6 +239,7 @@ export async function getPublicProjectReportService(
       photo_id: p.photo_id!,
       caption: sanitizeCaption(p.caption),
       image_url: urlById.get(p.photo_id!) ?? "",
+      taken: zone ? photoTakenLabel(metaById.get(p.photo_id!)?.taken_at, zone) : null,
     })),
   }));
 

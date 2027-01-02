@@ -22,6 +22,8 @@ import {
   FileDown,
   Search,
   Globe,
+  PenLine,
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,7 +55,7 @@ import { toast } from "sonner";
 import { formatBytes } from "@/hooks/use-storage-usage";
 import { MAX_UPLOAD_BYTES, isOverUploadLimit } from "@/lib/upload-limits";
 import { uploadWithResume } from "@/lib/resumable-upload";
-import { relativeTime } from "@everlumen/shared";
+import { isInvoiceFolder, relativeTime, signingChip } from "@everlumen/shared";
 import { BlueprintItemBadge } from "./BlueprintItemBadge";
 import type { ItemOrigin } from "@/hooks/use-project-blueprint-origin";
 import { downloadBase64File } from "@/lib/download-file";
@@ -72,6 +74,7 @@ import {
   moveDocument,
   type DocumentTree,
   type DocumentTreeFolder,
+  type DocumentTreePage,
 } from "@/lib/project-pages.functions";
 import {
   childFolders,
@@ -82,6 +85,7 @@ import {
   type FolderTarget,
 } from "@/lib/document-folders";
 import { GenerateDocumentMenu } from "@/features/projects/components/GenerateDocumentMenu";
+import { usePdfUpload } from "@/features/projects/pdf/use-pdf-upload";
 
 /**
  * A project photo as the document screens need it.
@@ -190,6 +194,21 @@ function MoveToFolderSubmenu({
   );
 }
 
+/** The only thing said about a document that was sent: who it waits on, or that it is done. */
+function SigningChip({ signing }: { signing: DocumentTreePage["signing"] }) {
+  if (!signing) return null;
+  const look = {
+    completed: "bg-emerald-600/10 text-emerald-700",
+    declined: "bg-destructive/10 text-destructive",
+    out: "bg-amber-500/10 text-amber-700",
+  }[signing.status];
+  return (
+    <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${look}`}>
+      {signingChip(signing)}
+    </span>
+  );
+}
+
 export function ProjectDocuments({
   projectId,
   projectName,
@@ -227,6 +246,7 @@ export function ProjectDocuments({
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
   const [bulkExporting, setBulkExporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const pdf = usePdfUpload(projectId);
 
   /*
    * The open folder lives in the URL (?folder=), so the browser's back button,
@@ -839,8 +859,13 @@ export function ProjectDocuments({
     );
   }
 
+  /** Only once the server and database can put boxes on a PDF. */
+  const uploadPdfTo = (folderId: string | null) =>
+    tree?.pdfBoxes && !pdf.busy ? () => pdf.pick(folderId) : undefined;
+
   return (
     <div>
+      {pdf.input}
       {/* `accept` steers the picker toward paperwork and away from the camera
           roll, which is where the multi-GB files come from. It is a hint, not a
           guard - every platform lets you switch back to "All files" - so the
@@ -901,19 +926,21 @@ export function ProjectDocuments({
           <GenerateDocumentMenu
             projectId={projectId}
             folderId={currentFolderId}
+            folderName={trail.at(-1)?.name}
+            onUploadPdf={uploadPdfTo(currentFolderId)}
             scope="documents"
             onCreated={() => void load()}
             trigger={
               <Button
-                disabled={creating}
+                disabled={creating || !!pdf.busy}
                 className="h-8 gap-2 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90"
               >
-                {creating ? (
+                {creating || pdf.busy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <FilePlus2 className="h-4 w-4" />
                 )}
-                New document
+                {pdf.busy ?? (currentFolderId ? "Add" : "New document")}
               </Button>
             }
           />
@@ -1028,7 +1055,7 @@ export function ProjectDocuments({
               {q
                 ? "No documents match your search."
                 : currentFolderId
-                  ? "This folder is empty. Write a new document or upload a file to keep it here."
+                  ? "This folder is empty. Press Add to upload a PDF, use a template or write a document here."
                   : "Write a new document, or upload plans, permits and other files."}
             </p>
           </div>
@@ -1153,6 +1180,24 @@ export function ProjectDocuments({
                     </p>
                   </div>
                 </button>
+                <GenerateDocumentMenu
+                  projectId={projectId}
+                  folderId={f.id}
+                  folderName={f.name}
+                  onUploadPdf={uploadPdfTo(f.id)}
+                  scope="documents"
+                  trigger={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!!pdf.busy}
+                      aria-label={`Add to ${f.name}`}
+                      className="h-8 shrink-0 gap-1.5 text-xs font-bold"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add
+                    </Button>
+                  }
+                />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -1226,6 +1271,7 @@ export function ProjectDocuments({
                             p.sourceTemplateId ? blueprintSources?.[p.sourceTemplateId] : null
                           }
                         />
+                        <SigningChip signing={p.signing} />
                         {p.bucket === "invoice" && (
                           <span className="shrink-0 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-600">
                             Invoice
@@ -1233,7 +1279,7 @@ export function ProjectDocuments({
                         )}
                       </p>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground sm:hidden">
-                        Document · Updated {relativeTime(p.updatedAt)}
+                        {p.isPdf ? "PDF" : "Document"} · Updated {relativeTime(p.updatedAt)}
                       </p>
                       {q && p.folderId && (
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -1244,7 +1290,7 @@ export function ProjectDocuments({
                   </button>
                 </div>
                 <span className="hidden w-28 shrink-0 text-xs text-muted-foreground transition-colors group-hover:text-foreground sm:inline">
-                  {p.bucket === "invoice" ? "Invoice" : "Document"}
+                  {p.isPdf ? "PDF" : p.bucket === "invoice" ? "Invoice" : "Document"}
                 </span>
                 <span className="hidden w-36 shrink-0 text-xs text-muted-foreground sm:inline">
                   {relativeTime(p.updatedAt)}
@@ -1356,6 +1402,16 @@ export function ProjectDocuments({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      {tree?.pdfBoxes &&
+                        fileTypeLabel(doc.mime_type, doc.file_name) === "PDF document" &&
+                        !isInvoiceFolder(allFolders.find((f) => f.id === doc.folder_id)?.name) && (
+                          <DropdownMenuItem
+                            disabled={!!pdf.busy}
+                            onClick={() => void pdf.openFile(doc.id)}
+                          >
+                            <PenLine className="mr-2 h-4 w-4" /> Add boxes to sign
+                          </DropdownMenuItem>
+                        )}
                       <DropdownMenuItem onClick={() => void downloadDocument(doc)}>
                         <Download className="mr-2 h-4 w-4" /> Download
                       </DropdownMenuItem>

@@ -7,7 +7,7 @@ import {
   type PDFPage,
 } from "pdf-lib";
 import { parseRich, planSectionPages, richIsEmpty } from "@everlumen/shared";
-import { sanitizeCaption } from "@everlumen/shared";
+import { photoDatesZone, photoTakenLabel, sanitizeCaption } from "@everlumen/shared";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { withTeamCompanyDetails } from "../../lib/company-details";
 import { selectIn } from "../../lib/chunked-in";
@@ -107,6 +107,19 @@ export async function handleReportPdf(token: string): Promise<Response> {
       }),
     );
   }
+
+  const zone = photoDatesZone(report.summary);
+  /** The caption, with when the photo was taken under it if the report shows that. */
+  const dated = (photoId: string, caption: string) => {
+    const taken = zone ? photoTakenLabel(metaById.get(photoId)?.taken_at, zone) : null;
+    if (!taken) return caption;
+    const words = richIsEmpty(caption)
+      ? ""
+      : caption.trim().startsWith("<")
+        ? caption
+        : `<p>${caption.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`;
+    return `${words}<p>${taken}</p>`;
+  };
 
   const pdf = await PDFDocument.create();
   const safeTitle = String(report.title ?? "Project report").slice(0, 200);
@@ -397,7 +410,7 @@ export async function handleReportPdf(token: string): Promise<Response> {
     for (const [secIdx, sec] of sectionList.entries()) {
       const secPhotos: any[] = (sec.photos ?? []).map((p: any) => ({
         ...p,
-        caption: sanitizeCaption(p?.caption),
+        caption: dated(p?.photo_id, sanitizeCaption(p?.caption)),
       }));
       const sectionLabel = sec.title || `Section ${secIdx + 1}`;
       const plan = planSectionPages<any>({

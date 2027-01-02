@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
-import { relativeTime } from "@everlumen/shared";
+import { relativeTime, type NewKind } from "@everlumen/shared";
 import { createPage } from "@/api/pages";
 import {
   generateFullReport,
@@ -154,7 +154,8 @@ export function GenerateReportSheet({
     router.push({ pathname: "/report/[reportId]", params: { reportId, projectId } });
   };
 
-  const openPage = (pageId: string) => {
+  const openPage = (pageId: string, kind: NewKind) => {
+    markNewReport(pageId, kind);
     refresh();
     onClose();
     router.push({ pathname: "/page/[pageId]", params: { pageId } });
@@ -182,7 +183,7 @@ export function GenerateReportSheet({
 
   const blank = useMutation({
     mutationFn: () => createPage({ projectId, template: "blank" }),
-    onSuccess: (page) => openPage(page.id),
+    onSuccess: (page) => openPage(page.id, "document"),
     onError: fail("Could not create the page."),
   });
 
@@ -463,14 +464,14 @@ export function GenerateReportSheet({
           goTo("built_report");
         }}
         onClose={onClose}
-        onCreated={(page) => openPage(page.id)}
+        onCreated={(page) => openPage(page.id, "report")}
       />
 
       <TemplatePickerSheet
         visible={step === "template"}
         projectId={projectId}
         onClose={onClose}
-        onCreated={(page) => openPage(page.id)}
+        onCreated={(page) => openPage(page.id, "document")}
       />
     </>
   );

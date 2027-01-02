@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { clearSignatures } from "@everlumen/shared";
+import {
+  clearSignatures,
+  pdfBoxesHtml,
+  pdfSheetHtml,
+  readPdfBoxes,
+  type PdfFile,
+} from "@everlumen/shared";
 import type { AuthedContext } from "../../lib/user-context";
 import {
   resolvePageTokens,
@@ -12,6 +18,8 @@ import {
 } from "./pages";
 import { classifyPage, parseFilesUnder, type TemplateFilingBucket } from "./page-filing";
 import { sanitizePageHtml } from "./sanitize-page-html";
+import { copyPdf, pdfPages, readPdfFile, removePdf } from "./pdf-file";
+import { pagePdf } from "./pdf-pages";
 import { projectDocumentTitle, titleContext, uniqueDocumentTitle } from "./page-title";
 
 const REAL_PHOTO_IMG_RE = /<img\b[^>]*\bdata-photo-id="[0-9a-fA-F-]{36}"[^>]*>/g;
@@ -149,6 +157,8 @@ export interface DocumentTemplateSummary {
   filesUnder: TemplateFilingBucket;
   fields: string[];
   updatedAt: string;
+  /** A PDF with boxes on it, rather than a written document. */
+  isPdf: boolean;
 }
 
 /** `document_templates.body` is `{ style, html, description, category, copiedFrom }` (see DocumentTemplatesManager). */
@@ -194,6 +204,7 @@ export async function listDocumentTemplatesService(
     filesUnder: parseFilesUnder(row.body, row.name),
     fields: (row.fields as string[]) ?? [],
     updatedAt: row.updated_at,
+    isPdf: !!(row.body as { pdf?: unknown } | null)?.pdf,
   }));
 
   // The team's own templates first (most recently touched at the top), then
@@ -213,20 +224,39 @@ export async function listDocumentTemplatesService(
 
 export const getDocumentTemplateInputSchema = z.object({ templateId: z.string().uuid() });
 
+async function readTemplate(
+  ctx: AuthedContext,
+  templateId: string,
+): Promise<{ row: any; pdf: PdfFile | null }> {
+  const { data: row, error } = await (ctx.supabase as any)
+    .from("document_templates")
+    .select("id, name, body, fields")
+    .eq("id", templateId)
+    .single();
+  if (error || !row) throw new Error("Template not found");
+  return { row, pdf: readPdfFile((row.body as { pdf?: unknown } | null)?.pdf) };
+}
+
 /** Full body, for the "preview before Use Template" step. */
 export async function getDocumentTemplateService(
   ctx: AuthedContext,
   data: z.infer<typeof getDocumentTemplateInputSchema>,
-): Promise<{ id: string; name: string; html: string; fields: string[] }> {
-  const { data: row, error } = await (ctx.supabase as any)
-    .from("document_templates")
-    .select("id, name, body, fields")
-    .eq("id", data.templateId)
-    .single();
-  if (error || !row) throw new Error("Template not found");
+): Promise<{ id: string; name: string; html: string; fields: string[]; isPdf: boolean }> {
+  const { row, pdf } = await readTemplate(ctx, data.templateId);
+  if (pdf) {
+    return {
+      id: row.id,
+      name: row.name,
+      // Nobody is signing a template, so every box shows whose it is.
+      html: pdfSheetHtml(await pdfPages(pdf), parseBody(row.body).html, ""),
+      fields: [],
+      isPdf: true,
+    };
+  }
   return {
     id: row.id,
     name: row.name,
+    isPdf: false,
     /*
      * Sanitized on READ, not just on write.
      *
@@ -278,6 +308,7 @@ export async function previewDocumentTemplateService(
   id: string;
   name: string;
   html: string;
+  isPdf: boolean;
   fields: TemplateFieldPreview[];
   /** What the document will be called, so the dialog can show and edit it. */
   suggestedTitle: string;
@@ -312,6 +343,7 @@ export async function previewDocumentTemplateService(
   return {
     id: template.id,
     name: template.name,
+    isPdf: template.isPdf,
     suggestedTitle: uniqueDocumentTitle(projectDocumentTitle(project.name, template.name), taken),
     /*
      * Bracket blanks are converted here as well, so the preview is the document
@@ -357,15 +389,24 @@ export async function createPageFromTemplateService(
   ctx: AuthedContext,
   data: z.infer<typeof createPageFromTemplateInputSchema>,
 ) {
-  const template = await getDocumentTemplateService(ctx, { templateId: data.templateId });
+  const { row: stored, pdf: templatePdf } = await readTemplate(ctx, data.templateId);
+  const template = {
+    id: stored.id as string,
+    name: stored.name as string,
+    // A PDF's boxes are checked by being read and written back out.
+    html: templatePdf
+      ? pdfBoxesHtml(readPdfBoxes(parseBody(stored.body).html, templatePdf.pages))
+      : sanitizePageHtml(parseBody(stored.body).html),
+  };
 
-  const resolved = data.resolveTokens
-    ? ((await resolvePageTokens(template.html, data.projectId, ctx.userId, data.values)) ??
-      template.html)
-    : template.html;
+  const resolved =
+    data.resolveTokens && !templatePdf
+      ? ((await resolvePageTokens(template.html, data.projectId, ctx.userId, data.values)) ??
+        template.html)
+      : template.html;
   // `[Client Name]` style blanks become click-to-type fields at this point, so
   // the seeded SQL templates gain them without every migration being rewritten.
-  const contentHtml = bracketsToFillFields(resolved) ?? resolved;
+  const contentHtml = templatePdf ? resolved : (bracketsToFillFields(resolved) ?? resolved);
 
   /*
    * A title the caller typed is used exactly as typed, numbering included: two
@@ -378,6 +419,7 @@ export async function createPageFromTemplateService(
     const { project, taken } = await titleContext(ctx, data.projectId);
     title = uniqueDocumentTitle(projectDocumentTitle(project?.name, template.name), taken);
   }
+  const pdf = templatePdf && (await copyPdf(templatePdf));
 
   const { data: row, error } = await (ctx.supabase as any)
     .from("project_pages")
@@ -389,10 +431,14 @@ export async function createPageFromTemplateService(
       title,
       content_html: contentHtml,
       source_template: `document_template:${template.id}`,
+      ...(pdf ? { pdf } : {}),
     })
     .select("id, title, content_html, updated_at")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (pdf) await removePdf(pdf);
+    throw new Error(error.message);
+  }
   return { page: row };
 }
 
@@ -410,11 +456,15 @@ export async function createPageFromTemplateService(
  * the one it came from - so the two can never disagree about what a template is
  * allowed to contain.
  */
-async function templateBodyFromPage(page: {
-  content_html: string;
-  project_id: string;
-  created_by: string;
-}): Promise<{ html: string; fields: string[] }> {
+async function templateBodyFromPage(
+  ctx: AuthedContext,
+  page: { id: string; content_html: string; project_id: string; created_by: string },
+): Promise<{ body: { html: string; pdf?: PdfFile }; fields: string[] }> {
+  const pdf = await pagePdf(ctx.supabase, page.id);
+  if (pdf) {
+    const empty = readPdfBoxes(page.content_html, pdf.pages).map((b) => ({ ...b, value: "" }));
+    return { body: { html: pdfBoxesHtml(empty), pdf: await copyPdf(pdf) }, fields: [] };
+  }
   const sourceValues = await loadTokenValues(page.project_id, page.created_by);
   const html = sanitizePageHtml(
     valuesToTokens(
@@ -425,7 +475,14 @@ async function templateBodyFromPage(page: {
   const fields = Array.from(
     new Set(Array.from(html.matchAll(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi), (m) => m[1].toLowerCase())),
   ).sort();
-  return { html, fields };
+  return { body: { html }, fields };
+}
+
+/** What a template keeps when its contents are replaced. Its old PDF is not part of that. */
+function templateLook(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== "object") return {};
+  const { pdf: _old, ...rest } = body as Record<string, unknown>;
+  return rest;
 }
 
 export const savePageAsTemplateInputSchema = z.object({
@@ -448,7 +505,7 @@ export async function savePageAsTemplateService(
 ) {
   const { data: page, error: pageErr } = await (ctx.supabase as any)
     .from("project_pages")
-    .select("content_html, project_id, created_by, source_template")
+    .select("id, content_html, project_id, created_by, source_template")
     .eq("id", data.pageId)
     .single();
   if (pageErr || !page) throw new Error("Page not found");
@@ -483,10 +540,10 @@ export async function savePageAsTemplateService(
       { status: 409 },
     );
 
-  const { html, fields } = await templateBodyFromPage(page);
+  const { body: made, fields } = await templateBodyFromPage(ctx, page);
 
   if (same) {
-    const body = { ...(same.body && typeof same.body === "object" ? same.body : {}), html };
+    const body = { ...templateLook(same.body), ...made };
     const { data: row, error } = await db
       .from("document_templates")
       .update({ body, fields })
@@ -521,7 +578,7 @@ export async function savePageAsTemplateService(
       created_by: ctx.userId,
       body: {
         style: "report",
-        html,
+        ...made,
         description: "",
         ...(typeof category === "string" ? { category } : {}),
         ...(filesUnder === "daily_log" ? {} : { filesUnder }),
@@ -558,7 +615,7 @@ export async function updateTemplateFromPageService(
 ) {
   const { data: page, error: pageErr } = await (ctx.supabase as any)
     .from("project_pages")
-    .select("content_html, project_id, created_by, source_template")
+    .select("id, content_html, project_id, created_by, source_template")
     .eq("id", data.pageId)
     .single();
   if (pageErr || !page) throw new Error("Page not found");
@@ -580,16 +637,13 @@ export async function updateTemplateFromPageService(
       "Samples are shared with every company and can't be changed. Save this as a new template instead.",
     );
 
-  const { html, fields } = await templateBodyFromPage(page);
+  const { body: made, fields } = await templateBodyFromPage(ctx, page);
   /*
    * Spread rather than rebuilt: `body` carries the style, the trade the card is
    * filed under and the picker's description alongside the html, and none of
    * those are this page's to decide.
    */
-  const body = {
-    ...(template.body && typeof template.body === "object" ? template.body : {}),
-    html,
-  };
+  const body = { ...templateLook(template.body), ...made };
   const { error } = await (ctx.supabase as any)
     .from("document_templates")
     .update({ body, fields })

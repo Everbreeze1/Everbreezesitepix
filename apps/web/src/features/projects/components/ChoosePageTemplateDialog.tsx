@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { PdfSheet } from "@/features/projects/pdf/PdfSheet";
 import { cn } from "@/lib/utils";
 import {
   listDocumentTemplates,
@@ -80,7 +81,12 @@ export function ChoosePageTemplateDialog({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [openSections, setOpenSections] = useState<string[]>([]);
-  const [preview, setPreview] = useState<{ id: string; name: string; html: string } | null>(null);
+  const [preview, setPreview] = useState<{
+    id: string;
+    name: string;
+    html: string;
+    isPdf?: boolean;
+  } | null>(null);
   /** Per-row, not global: a slow preview must not blank the list behind it. */
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   /*
@@ -207,7 +213,13 @@ export function ChoosePageTemplateDialog({
     setPreviewingId(id);
     try {
       const t = await previewDocumentTemplate({ data: { templateId: id, projectId } });
-      setPreview({ id: t.id, name: t.name, html: fillTemplatePreview(t.html, t.fields, {}) });
+      setPreview({
+        id: t.id,
+        name: t.name,
+        // Already built from nothing but the boxes, with no fields of ours in it.
+        html: t.isPdf ? t.html : fillTemplatePreview(t.html, t.fields, {}),
+        isPdf: t.isPdf,
+      });
     } catch (e: any) {
       toast.error(e?.message ?? "Could not open template");
     } finally {
@@ -229,13 +241,19 @@ export function ChoosePageTemplateDialog({
               </Button>
             </div>
             <div className="flex-1 overflow-y-auto bg-muted/30 p-6">
-              <div className="mx-auto max-w-[720px] rounded-sm border border-border bg-card p-10 shadow-sm">
-                <h2 className="mb-4 text-2xl font-extrabold text-foreground">{preview.name}</h2>
-                <div
-                  className="tiptap prose prose-sm max-w-none"
-                  dangerouslySetInnerHTML={{ __html: preview.html }}
-                />
-              </div>
+              {preview.isPdf ? (
+                <div className="mx-auto max-w-[720px]">
+                  <PdfSheet html={preview.html} />
+                </div>
+              ) : (
+                <div className="mx-auto max-w-[720px] rounded-sm border border-border bg-card p-10 shadow-sm">
+                  <h2 className="mb-4 text-2xl font-extrabold text-foreground">{preview.name}</h2>
+                  <div
+                    className="tiptap prose prose-sm max-w-none"
+                    dangerouslySetInnerHTML={{ __html: preview.html }}
+                  />
+                </div>
+              )}
             </div>
           </>
         ) : (
@@ -375,9 +393,11 @@ export function ChoosePageTemplateDialog({
                                   </span>
                                   <span className="block truncate text-xs text-muted-foreground">
                                     {t.description ??
-                                      (t.fields.length > 0
-                                        ? `${t.fields.length} merge field${t.fields.length === 1 ? "" : "s"}`
-                                        : "No merge fields")}
+                                      (t.isPdf
+                                        ? "Your own PDF"
+                                        : t.fields.length > 0
+                                          ? `${t.fields.length} merge field${t.fields.length === 1 ? "" : "s"}`
+                                          : "No merge fields")}
                                   </span>
                                 </span>
                               </button>
