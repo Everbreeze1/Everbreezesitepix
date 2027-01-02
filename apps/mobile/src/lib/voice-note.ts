@@ -138,3 +138,14 @@ export function addLiveWords(words: LiveWords, event: LiveWordsEvent): LiveWords
 export function liveWordsText(words: LiveWords): string {
   return [words.settled, words.current].filter(Boolean).join(" ");
 }
+
+/** Quieter than this, in dBFS, is a room with nobody speaking. */
+const QUIET_DB = -50;
+/** As loud as someone talking into the phone gets. */
+const LOUD_DB = -10;
+
+/** The recorder's loudness as 0 (quiet) to 1 (speaking up), for the mic's bars. */
+export function voiceLevel(metering: number | undefined): number {
+  if (metering === undefined || !Number.isFinite(metering)) return 0;
+  return Math.min(1, Math.max(0, (metering - QUIET_DB) / (LOUD_DB - QUIET_DB)));
+}

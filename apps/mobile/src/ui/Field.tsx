@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { HIT_TARGET, radius, spacing, typography, useTheme } from "@/theme";
 import { useVoiceInput } from "@/components/VoiceInput";
-import { applyVoiceToField } from "@/lib/voice-input";
+import { applyVoiceToField, voiceFieldText } from "@/lib/voice-input";
 import { fallbackMessage, formatElapsed } from "@/lib/voice-note";
 import { Icon, type LucideIcon } from "./Icon";
 import { Mic, Square } from "./icons";
@@ -76,8 +76,9 @@ export type FieldProps = {
    */
   selection?: { start: number; end: number };
   /**
-   * Shows a mic button at the right end of the box: tap, say the value, tap
-   * again, and the words fill the field (a multi-line field is added to).
+   * Shows a mic button at the right end of the box: tap, say the value, and
+   * the words fill the field (a multi-line field is added to), as they are
+   * spoken where the phone can do that.
    * Only works inside a `VoiceInputProvider`; outside one no mic is shown.
    */
   voice?: boolean;
@@ -117,6 +118,8 @@ export function Field({
   // Read when the words arrive, which can be after several renders.
   const latest = useRef({ value, onChangeText });
   latest.current = { value, onChangeText };
+  /** What the field held before the words being spoken now, once some are in it. */
+  const beforeVoice = useRef<string | null>(null);
 
   const showMic = voice && editable && !secureTextEntry && voiceInput !== null;
   const phase = voiceInput?.phase ?? "idle";
@@ -125,14 +128,34 @@ export function Field({
   const transcribing = mine && phase === "transcribing";
   const micBusyElsewhere = showMic && voiceInput?.activeId != null && !mine;
 
+  /** Each report holds everything said, so it goes on top of what was there before. */
+  function putWords(words: string) {
+    const { value: current, onChangeText: change } = latest.current;
+    const before = beforeVoice.current ?? current;
+    const next = applyVoiceToField(before, words, { multiline, keyboardType, autoCapitalize });
+    if (next === current) return;
+    beforeVoice.current = before;
+    change(next);
+  }
+
+  /** Typing over live words takes over from the mic, which would undo it. */
+  function typed(next: string) {
+    if (mine && voiceInput?.live && next !== value) voiceInput.cancel();
+    onChangeText(next);
+  }
+
   function pressMic() {
     if (!voiceInput) return;
     setVoiceNote(null);
+    if (!mine) beforeVoice.current = null;
     voiceInput.toggle(voiceId, {
+      onLive: putWords,
       onText: (words) => {
-        const { value: current, onChangeText: change } = latest.current;
-        const next = applyVoiceToField(current, words, { multiline, keyboardType, autoCapitalize });
-        if (next !== current) change(next);
+        putWords(words);
+        // Only a number field turns real words down.
+        if (!voiceFieldText(words, { multiline, keyboardType, autoCapitalize })) {
+          setVoiceNote("No number was heard in that. Try again, or type it.");
+        }
       },
       onFallback: (reason) => {
         setVoiceNote(fallbackMessage(reason));
@@ -141,6 +164,11 @@ export function Field({
       },
     });
   }
+
+  // Taken off the screen while listening: its stop button went with it.
+  const stopMine = useRef<(() => void) | null>(null);
+  stopMine.current = listening ? pressMic : null;
+  useEffect(() => () => stopMine.current?.(), []);
 
   const borderColor = error
     ? theme.colors.destructive
@@ -180,8 +208,10 @@ export function Field({
         <TextInput
           ref={inputRef}
           value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
+          onChangeText={typed}
+          placeholder={
+            listening && phase === "recording" ? "Listening, start talking" : placeholder
+          }
           placeholderTextColor={theme.colors.mutedForeground}
           multiline={multiline}
           keyboardType={keyboardType}
@@ -268,11 +298,14 @@ export function Field({
           {error}
         </Text>
       ) : listening ? (
-        <Text variant="caption" tone="destructive">
-          {phase === "starting"
-            ? "Starting the mic..."
-            : `Listening ${formatElapsed(voiceInput?.elapsedMs ?? 0)}. Tap the square when done.`}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+          {phase === "recording" ? <VoiceBars level={voiceInput?.level ?? 0} /> : null}
+          <Text variant="caption" tone="destructive" style={{ flex: 1 }}>
+            {phase === "starting"
+              ? "Starting the mic..."
+              : `Listening ${formatElapsed(voiceInput?.elapsedMs ?? 0)}. Tap the square when done.`}
+          </Text>
+        </View>
       ) : transcribing ? (
         <Text variant="caption" tone="muted">
           Filling in what you said...
@@ -286,6 +319,33 @@ export function Field({
           {hint}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/** How tall each bar stands against the loudest one. */
+const BARS = [0.5, 0.8, 1, 0.7, 0.45];
+
+/** Bars that rise with the speaker's voice: proof that the mic hears them. */
+function VoiceBars({ level }: { level: number }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{ flexDirection: "row", alignItems: "center", gap: 2, height: 16 }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {BARS.map((share, i) => (
+        <View
+          key={i}
+          style={{
+            width: 3,
+            height: 3 + 13 * share * level,
+            borderRadius: 2,
+            backgroundColor: theme.colors.destructive,
+          }}
+        />
+      ))}
     </View>
   );
 }
