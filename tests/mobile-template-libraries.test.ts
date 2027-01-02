@@ -59,7 +59,6 @@ import {
   groupDocTemplates,
   newTemplateHtml,
   normaliseFiling,
-  shadowedExamples,
   withBody,
   type DocTemplateRow,
 } from "../apps/mobile/src/api/document-template-view";
@@ -354,21 +353,18 @@ const doc = (over: Partial<DocTemplateRow>): DocTemplateRow => ({
 });
 
 describe("document templates", () => {
-  it("hides a built-in behind the company's live version of it", () => {
+  it("keeps every sample listed, apart from the company's own", () => {
     const rows = [
       doc({ id: "ex", teamId: null, name: "HVAC Report", category: "HVAC" }),
       doc({ id: "own", name: "HVAC Report", category: "HVAC", copiedFrom: "ex" }),
       doc({ id: "ex2", teamId: null, name: "Invoice", category: "HVAC" }),
+      doc({ id: "old", name: "Old", archived: true }),
     ];
-    expect([...shadowedExamples(rows)]).toEqual(["ex"]);
     const groups = groupDocTemplates(rows, { showArchived: false, search: "" });
-    expect(groups).toHaveLength(1);
-    // The team's own first within a trade, then the built-ins.
-    expect(groups[0].rows.map((r) => r.id)).toEqual(["own", "ex2"]);
-
-    // Archiving the company's version brings the example back.
-    const archived = rows.map((r) => (r.id === "own" ? { ...r, archived: true } : r));
-    expect(shadowedExamples(archived).size).toBe(0);
+    expect(groups.map((g) => [g.trade, g.rows.map((r) => r.id)])).toEqual([
+      ["Company templates", ["own"]],
+      ["HVAC", ["ex", "ex2"]],
+    ]);
   });
 
   it("stores the fields the body uses, as the web does", () => {

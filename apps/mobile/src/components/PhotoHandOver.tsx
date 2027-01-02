@@ -32,7 +32,6 @@ import {
   Text,
 } from "@/ui";
 import { GenerateReportSheet } from "./GenerateReportSheet";
-import { NewBuiltReportSheet } from "./NewBuiltReportSheet";
 import { usePhotoTransfer } from "./PhotoTransfer";
 
 /**
@@ -328,16 +327,14 @@ function HandOverSheets({
       </Sheet>
 
       {sheet === "report-new" ? (
-        <NewBuiltReportSheet
-          visible
+        <GenerateReportSheet
           projectId={projectId}
           projectName={selection.projectName ?? ""}
-          templatesLocked={templatesLockedFor(gate.data)}
+          photoIds={selection.photos.map((p) => p.id)}
           attachPhotos={attach}
           onClose={() => setSheet(null)}
-          onCreated={(report) => {
+          onOpenBuiltReport={(report) => {
             refreshReports();
-            setSheet(null);
             selection.onFinished();
             router.push({
               pathname: "/report/edit/[reportId]",
@@ -351,7 +348,7 @@ function HandOverSheets({
         <GenerateReportSheet
           projectId={projectId}
           projectName={selection.projectName ?? ""}
-          scope="all"
+          scope="photos"
           title="Make a document"
           photoIds={selection.photos.map((p) => p.id)}
           onClose={() => setSheet(null)}

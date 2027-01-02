@@ -377,7 +377,7 @@ export function WalkthroughDetailPage() {
       toast.success("Report regenerated");
       void load();
     } catch (e: any) {
-      if (/Auto Reports/i.test(e?.message ?? "")) setAutoReportUpgradeOpen(true);
+      if (/AI reports|walkthroughs are on/i.test(e?.message ?? "")) setAutoReportUpgradeOpen(true);
       else toast.error(e?.message ?? "Failed to regenerate");
     } finally {
       setRegenerating(false);
@@ -768,11 +768,11 @@ export function WalkthroughDetailPage() {
       <UpgradeDialog
         open={autoReportUpgradeOpen}
         onOpenChange={setAutoReportUpgradeOpen}
-        feature="Auto Reports"
+        feature="AI reports"
         description={
           !canUseAutoReports
-            ? "Auto Reports (AI reports generated from a walkthrough's narration and photos) are a Pro and Team feature. Upgrade to generate reports from your walkthroughs."
-            : `You've used all ${autoReportsLimit} Auto Reports included with Pro this month. Upgrade to Team for unlimited Auto Reports, or wait until next month.`
+            ? "AI reports from walkthroughs are on Pro and Team. Upgrade to have a report written from what you said and the photos you took."
+            : `You've used all ${autoReportsLimit} AI reports included with Pro this month. Upgrade to Team for unlimited AI reports, or wait until next month.`
         }
         recommendedPlan={!canUseAutoReports ? "pro" : "team"}
       />

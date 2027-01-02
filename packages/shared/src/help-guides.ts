@@ -91,7 +91,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         steps: [
           "Photos: everything captured on the job. Select photos here to tag, share, or generate a document from them.",
           "Documents: paperwork produced from your document templates.",
-          "Reports: client-ready PDFs and AI summaries.",
+          "Reports: client-ready reports, written by you or by AI.",
           "Checklists: the work the crew runs on site.",
           "Tasks: who is doing what, by when.",
           "To see when the job was done, read the On site line at the top of the project. On the website, pick a day above the photos to see only that day; in the app, the days are in the dot menu beside Select.",
@@ -328,10 +328,12 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         title: "Turn a walkthrough into a report",
         summary: "Narration and photos in, structured write-up out.",
         steps: [
-          "Open a recorded walkthrough and generate its report. AI turns the narration and the photos into a structured document.",
+          "Open a project, go to the Reports tab, click New report and choose A walkthrough under Write it for me. AI turns the narration and the photos into a structured report.",
           "Edit any section, then share the link or download the PDF.",
         ],
-        tips: ["Auto Reports from walkthroughs are on the Pro and Team plans."],
+        tips: [
+          "Recorded walkthroughs, and the AI reports made from them, are on the Pro and Team plans.",
+        ],
       },
       {
         id: "share-walkthrough",
@@ -353,28 +355,30 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
     guides: [
       {
         id: "create-report",
-        title: "Build a report",
-        summary: "Turn project photos and notes into a branded PDF.",
+        title: "Make a report",
+        summary: "Write it yourself, or have AI write the first draft.",
         steps: [
           "Open a project, go to the Reports tab and click New report.",
-          "Choose a starting point: blank, one of the built-in starters, or one of your team's saved report templates.",
-          "Add photo sections, drag to reorder them, and set the cover page.",
-          "Preview, then save. Share it by link or download the PDF.",
+          "Write it myself starts blank or from a report template. The job's name, address and client are filled in for you.",
+          "Write it for me has AI write the first draft from the whole job, from photos you pick, or from a walkthrough you recorded.",
+          "Check it, edit anything you like, then share it by link or download the PDF.",
+          "Every report is in the Reports tab, marked with how it was made.",
+        ],
+        tips: [
+          "AI reports: 3 a month on Starter, 100 a month per person on Pro, unlimited on Team. Reports you write yourself are unlimited on every plan, and report templates are on Pro and Team.",
+          "If AI cannot finish a draft, the report is still saved without its text and tells you so. It does not count toward your month.",
         ],
       },
       {
         id: "generate-document",
-        title: "Generate a document from photos",
-        summary: "The two things you hand to a client, both AI-drafted.",
+        title: "Use selected photos in a report or summary",
+        summary: "Pick the photos first, then say what to make.",
         steps: [
-          "Select photos in a project or in the Gallery, then click Generate.",
-          "AI Summary writes a short shareable brief. It is saved under Walkthroughs and listed in Reports.",
-          "Report writes a client-ready document with a title page, summary, photo sections and conclusion. It is saved under Reports.",
-          'Your Daily Log is not in this menu, because you never have to ask for it: it writes itself when you finish adding photos. See "Your daily log, written for you".',
-          "Under the Documents heading of the same menu you can generate from one of your document templates instead, which fills the project's details in for you.",
-        ],
-        tips: [
-          "Generating from the document library needs the Pro or Team plan. If a draft fails, the item is still saved without the AI text and tells you so.",
+          "Select photos in a project or in the Gallery.",
+          "Click Report, then New report, to write one yourself with those photos in it or have AI write one from them. Add to existing report files them into one you already have.",
+          "Click Generate, then AI Summary, for a short shareable brief. It is saved under Walkthroughs.",
+          "Contracts, invoices, timesheets and forms are in the project's Documents tab, under New document.",
+          'Your Daily Log is not in either menu, because you never have to ask for it: it writes itself when you finish adding photos. See "Your daily log, written for you".',
         ],
       },
       {
@@ -388,7 +392,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
           "Open it to read or edit the whole day. Anything you type there is kept: later sessions are appended, never written over.",
         ],
         tips: [
-          "The Daily Log is internal only and is not shared with clients. It is deliberately not in the Reports tab, which holds the two things you do hand over: the AI Summary and the Report.",
+          "The Daily Log is internal only and is not shared with clients. It is deliberately not in the Reports tab, which holds the reports you hand over.",
         ],
       },
     ],

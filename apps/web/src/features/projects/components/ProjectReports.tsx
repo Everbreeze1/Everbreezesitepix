@@ -1,74 +1,81 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ClipboardList, Plus, Sparkles, FileSearch } from "lucide-react";
+import { ClipboardList, Plus, FileSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/EmptyState";
 import { SURFACE_CARD } from "@/components/ui/surface";
 import { cn } from "@/lib/utils";
-import { relativeTime } from "@everlumen/shared";
+import {
+  builtReportMaking,
+  relativeTime,
+  REPORT_MAKING_LABEL,
+  type ReportMaking,
+} from "@everlumen/shared";
 import { BlueprintItemBadge } from "./BlueprintItemBadge";
 import type { ItemOrigin } from "@/hooks/use-project-blueprint-origin";
-import { GenerateDocumentMenu } from "@/features/projects/components/GenerateDocumentMenu";
+import { NewReportDialog } from "@/features/projects/components/NewReportDialog";
 import type { DocumentTreePage } from "@/lib/project-pages.functions";
 
-/**
- * No walkthrough type here any more, and no summary rows.
- *
- * "The same AI Summary entries currently show up identically in both tabs."
- * They did, because a summary was a walkthrough row and this tab listed
- * walkthrough rows. Summaries are their own object now and they live under
- * Walkthroughs, in its Summaries section - one artefact, one home.
- *
- * What is left in this tab is pages: the generated Reports and anything a
- * document template filed here.
- */
+/** A report from the report builder: written by hand, or from a walkthrough. */
+export interface BuiltReportRow {
+  id: string;
+  title: string;
+  summary: string | null;
+  updated_at: string;
+}
 
 /**
- * "a reports tab for each project that lists the walkthrough Summeries, Daily
- * Log and any reports that have been generated for that project."
+ * Every report on the job, newest first, each marked with how it was made.
  *
- * That was the original brief, and it has since narrowed to the two artefacts a
- * user hands to somebody else: the AI Summary and the Report. The Daily Log
- * left, because it is written for the technician rather than for a client - it
- * is generated automatically at the end of a capture session and surfaced in
- * the Capture flow, which is where it is read. Putting it here meant a trip to
- * Reports to press a button for a document that should never have needed
- * asking for.
+ * Reports are stored two ways, and this tab used to list only one of them, so
+ * the ones built by hand and the ones a walkthrough wrote went missing from
+ * the website. AI Summaries stay under Walkthroughs and the Daily Log stays in
+ * the Capture flow: neither is a report.
  *
- * Deliberately not a copy of ProjectDocuments. Documents is a file manager -
- * folders, drag to move, upload, rename, multi-select. A report is finished
- * output you open, send, or regenerate; it is never filed into a folder,
- * because the whole point of this tab is that reports stopped being filed
- * among the paperwork. A flat list newest-first is the whole interaction.
+ * Deliberately not a copy of ProjectDocuments. A report is finished output you
+ * open and send; it is never filed into a folder.
  */
 export function ProjectReports({
   projectId,
+  projectName,
   pages,
+  built,
   loading,
   onChanged,
   originOf,
 }: {
   projectId: string;
+  projectName: string;
   /** Pages the server classified into the report bucket - see page-filing.ts. */
   pages: DocumentTreePage[];
+  built: BuiltReportRow[];
   loading?: boolean;
   onChanged?: () => void;
   /** Recorded blueprint origin for one row, by its own id. */
   originOf?: (itemId: string, sourceTemplateId?: string | null) => ItemOrigin;
 }) {
+  const [creating, setCreating] = useState(false);
   const rows = useMemo(
     () =>
-      pages
-        .map((p) => ({
-          key: `p-${p.id}`,
-          originId: p.id,
+      [
+        ...pages.map((p) => ({
+          id: p.id,
           title: p.title,
           at: p.updatedAt,
+          making: p.making,
           to: "/projects/$projectId/pages/$pageId",
           params: { projectId, pageId: p.id } as Record<string, string>,
-        }))
-        .sort((a, b) => (a.at < b.at ? 1 : -1)),
-    [pages, projectId],
+        })),
+        ...built.map((r) => ({
+          id: r.id,
+          title: r.title,
+          at: r.updated_at,
+          making: builtReportMaking(r.summary) as ReportMaking | undefined,
+          to: "/projects/$projectId/reports/$reportId",
+          params: { projectId, reportId: r.id } as Record<string, string>,
+        })),
+      ].sort((a, b) => (a.at < b.at ? 1 : -1)),
+    [pages, built, projectId],
   );
 
   return (
@@ -77,32 +84,14 @@ export function ProjectReports({
         <div className="min-w-0">
           <h2 className="font-display text-lg font-bold tracking-tight">Reports</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Generated reports for this job. AI Summaries live with their walkthrough, under{" "}
-            <span className="font-bold">Walkthroughs</span>; daily logs are internal and live in the
-            Capture flow; stored paperwork lives under Documents.
+            Every report for this job, written by hand or by AI.
           </p>
         </div>
-        {/* The tab's own create button, offering only what this tab holds. */}
-        <GenerateDocumentMenu
-          projectId={projectId}
-          scope="reports"
-          onCreated={onChanged}
-          trigger={
-            <Button size="sm" className="rounded-lg">
-              <Plus className="mr-1.5 h-4 w-4" />
-              New report
-            </Button>
-          }
-        />
+        <Button size="sm" className="rounded-lg" onClick={() => setCreating(true)}>
+          <Plus className="mr-1.5 h-4 w-4" />
+          New report
+        </Button>
       </div>
-
-      {/*
-        No filter chips.
-
-        There was one kind of row to narrow to and one to narrow away, and now
-        there is only one kind: a Report. A single chip reading "Reports 3" over
-        a list of three reports is furniture.
-      */}
 
       {loading && rows.length === 0 ? (
         <div className={cn(SURFACE_CARD, "p-10 text-center text-sm text-muted-foreground")}>
@@ -112,26 +101,19 @@ export function ProjectReports({
         <EmptyState
           icon={FileSearch}
           title="No reports yet"
-          description="Generated reports for this job will appear here, instead of being filed in among the paperwork."
+          description="Write one yourself from a template, or have AI write the first draft from your photos."
           action={
-            <GenerateDocumentMenu
-              projectId={projectId}
-              scope="reports"
-              onCreated={onChanged}
-              trigger={
-                <Button>
-                  <Plus className="mr-1.5 h-4 w-4" />
-                  Generate a report
-                </Button>
-              }
-            />
+            <Button onClick={() => setCreating(true)}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              New report
+            </Button>
           }
         />
       ) : (
         <ul className="space-y-1.5">
           {rows.map((r) => {
             return (
-              <li key={r.key}>
+              <li key={r.id}>
                 <Link
                   to={r.to}
                   params={r.params as never}
@@ -146,23 +128,39 @@ export function ProjectReports({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">{r.title}</span>
                     <span className="block truncate text-[11px] text-muted-foreground">
-                      Report · {relativeTime(r.at)}
+                      {relativeTime(r.at)}
                     </span>
                   </span>
-                  {/* Which blueprint put this report here, if any. Working that
-                      out used to mean cross-checking the blueprint panel
-                      against this tab by hand. */}
-                  {r.originId && (
-                    <span className="shrink-0">
-                      <BlueprintItemBadge origin={originOf?.(r.originId)} />
-                    </span>
-                  )}
+                  {/* Which project template put this report here, if any. */}
+                  <span className="flex shrink-0 items-center gap-2">
+                    <BlueprintItemBadge origin={originOf?.(r.id)} />
+                    {r.making && (
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                          r.making === "hand"
+                            ? "bg-muted text-muted-foreground"
+                            : "bg-primary/10 text-primary",
+                        )}
+                      >
+                        {REPORT_MAKING_LABEL[r.making]}
+                      </span>
+                    )}
+                  </span>
                 </Link>
               </li>
             );
           })}
         </ul>
       )}
+
+      <NewReportDialog
+        open={creating}
+        onOpenChange={setCreating}
+        projectId={projectId}
+        projectName={projectName}
+        onCreated={onChanged}
+      />
     </div>
   );
 }

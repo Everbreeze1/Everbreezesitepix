@@ -6,6 +6,8 @@ import { cleanCaption, markdownToHtml } from "@everlumen/shared";
 import { coverPageHtml, photoEvidenceHtml, type GeneratedPhoto } from "./page-generate";
 import { existingPageTitles, projectDocumentTitle, uniqueDocumentTitle } from "./page-title";
 import { panelRowHtml } from "./panel-labels";
+import { WHOLE_JOB_REPORT_LINE } from "./pages";
+import { releaseAutoReport, reserveAutoReport } from "../walkthroughs/auto-report-quota";
 import { stripPhotoGallery } from "../walkthroughs/summaries";
 
 /**
@@ -595,6 +597,9 @@ export async function generateComprehensiveReportService(
     }))
     .sort((a, b) => String(a.documentedAt ?? "").localeCompare(String(b.documentedAt ?? "")));
 
+  // Counted before the model is asked, and handed back below if it fails.
+  const { reservationId } = await reserveAutoReport(ctx.supabase, null, ctx.userId, "project");
+
   // One call, over the digest. See the note at the top about "in seconds".
   let summary = "";
   let work = "";
@@ -635,6 +640,7 @@ Write the three Markdown sections only.`,
     work = section(markdown, "Work Performed");
     conclusion = section(markdown, "Conclusion");
   } catch (e: any) {
+    await releaseAutoReport(reservationId);
     if (e?.status === 403) throw e;
     aiFailed = e?.message ?? "AI unavailable";
     console.error("[comprehensive-report] AI draft failed", { message: aiFailed });
@@ -700,7 +706,7 @@ Write the three Markdown sections only.`,
         day: "numeric",
       }),
       author: profile?.full_name ?? "",
-      subtitle: "Full Project Report",
+      subtitle: WHOLE_JOB_REPORT_LINE,
     }) +
     clientPanelHtml([
       ["Client", project.client_name ?? ""],

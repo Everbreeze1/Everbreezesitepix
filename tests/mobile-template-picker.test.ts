@@ -50,7 +50,7 @@ describe("grouping", () => {
       tpl({ id: "b", name: "Our snag list", category: null, isExample: false }),
       tpl({ id: "c", name: "Daily record", category: "Field Reports" }),
     ]);
-    expect(groups[0].category).toBe("Your team's");
+    expect(groups[0].category).toBe("Company templates");
     expect(groups[0].templates.map((t) => t.name)).toEqual(["Our snag list"]);
     expect(groups.slice(1).map((g) => g.category)).toEqual(["Field Reports", "Roofing"]);
   });
@@ -65,7 +65,7 @@ describe("grouping", () => {
 
   it("gives a built-in with no category somewhere to live", () => {
     const groups = groupTemplates([tpl({ category: null })]);
-    expect(groups[0].category).toBe("Built-in");
+    expect(groups[0].category).toBe("Samples");
   });
 });
 
@@ -147,7 +147,7 @@ describe("the screen", () => {
   it("warns before creating, not after", () => {
     const s = sheet();
     const warning = s.indexOf("editability.because");
-    const button = s.indexOf('label={create.isPending ? "Creating"');
+    const button = s.search(/create\.isPending\s*\?\s*"Creating"/);
     expect(warning).toBeGreaterThan(-1);
     expect(button).toBeGreaterThan(-1);
     expect(warning).toBeLessThan(button);

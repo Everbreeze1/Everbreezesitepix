@@ -1526,16 +1526,16 @@ function BillingSection({
   const heroCopy = isTeam
     ? {
         title: "Built for the whole crew.",
-        desc: "Shared workspaces, watermarks, collaboration, recorded walkthroughs, and unlimited Auto Reports.",
+        desc: "Shared workspaces, watermarks, collaboration, recorded walkthroughs, and unlimited AI reports.",
       }
     : isPro
       ? {
           title: "Everything a pro job site needs.",
-          desc: `Watermarks, unlimited projects, and ${PRO_AUTO_REPORTS_PER_MONTH} Auto Reports a month.`,
+          desc: `Watermarks, unlimited projects, and ${PRO_AUTO_REPORTS_PER_MONTH} AI reports a month per person.`,
         }
       : {
           title: "Upgrade when you're ready.",
-          desc: "Unlock Auto Reports, watermarks, and team collaboration.",
+          desc: "Unlock more AI reports, report templates, watermarks, and team collaboration.",
         };
 
   return (
@@ -1579,19 +1579,19 @@ function BillingSection({
           </p>
         </div>
         <div className="rounded-2xl border border-border bg-card/[0.55] p-5">
-          <p className={fieldLabelClass}>Auto Reports</p>
+          <p className={fieldLabelClass}>AI reports</p>
           <p className="mt-3 font-manrope text-lg font-extrabold text-foreground">
             {autoReportsLimit === Infinity
               ? "Unlimited"
               : autoReportsLimit === 0
-                ? "Pro & Team only"
+                ? "No active plan"
                 : `${autoReportsUsed} / ${autoReportsLimit}`}
           </p>
           <p className="mt-1 font-manrope text-[11px] text-muted-foreground">
             {autoReportsLimit === Infinity
-              ? "AI reports from your walkthroughs"
+              ? "From the whole job, photos or a walkthrough"
               : autoReportsLimit === 0
-                ? "Upgrade to generate reports from walkthroughs"
+                ? "Choose a plan to have AI write reports"
                 : `${autoReportsRemaining} remaining this month`}
           </p>
         </div>

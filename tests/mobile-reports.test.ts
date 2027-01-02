@@ -6,7 +6,6 @@ import {
   isReportEmpty,
   isReportShared,
   reportPhotoIds,
-  reportSummaryLine,
   reportTitleError,
   shareStatusLabel,
   shareTogglePatch,
@@ -128,29 +127,6 @@ describe("reportTitleError", () => {
   });
 });
 
-describe("reportSummaryLine", () => {
-  it("counts photos and flags what is missing", () => {
-    expect(reportSummaryLine(report({ share_token: null }))).toBe("2 photos");
-    expect(reportSummaryLine(report({ summary: null, share_token: null }))).toBe(
-      "2 photos · no write-up yet",
-    );
-  });
-
-  it("says when it is shared, because that is true outside this workspace", () => {
-    expect(reportSummaryLine(report())).toBe("2 photos · shared");
-  });
-
-  it("treats a whitespace summary as no write-up", () => {
-    expect(reportSummaryLine(report({ summary: "   ", share_token: null }))).toContain(
-      "no write-up",
-    );
-  });
-
-  it("gets the singular right", () => {
-    expect(reportSummaryLine(report({ photo_ids: ["a"], share_token: null }))).toBe("1 photo");
-  });
-});
-
 describe("isReportEmpty", () => {
   it("is true for a report with nothing in it", () => {
     // An empty page with a letterhead. The screen still lets somebody share it,
@@ -223,8 +199,7 @@ describe("two reports written on the same day", () => {
       join(process.cwd(), "apps/mobile/app/(app)/project/[id]/reports.tsx"),
       "utf8",
     );
-    expect(screen).toContain("ambiguous.has(report.id)");
-    // And still shows the relative time on every other row.
-    expect(screen).toContain("relativeTime(report.updated_at)");
+    expect(screen).toContain("ambiguous.has(item.id)");
+    expect(screen).toContain("reportClockTime(item.updatedAt)");
   });
 });

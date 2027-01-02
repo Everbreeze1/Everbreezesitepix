@@ -1,4 +1,4 @@
-import type { SigningField } from "@everlumen/shared";
+import type { ReportMaking, SigningField } from "@everlumen/shared";
 import { rpcOp } from "./everlumen-api";
 
 export interface DocumentTreeFolder {
@@ -36,6 +36,8 @@ export interface DocumentTreePage {
    * everything under Documents instead of emptying both lists.
    */
   bucket?: FilingBucket;
+  /** How it was written. Absent from an older API. */
+  making?: ReportMaking;
 }
 export interface DocumentTreeFile {
   id: string;
@@ -234,6 +236,8 @@ export interface DocumentTemplateSummary {
   /** Trade grouping for built-ins ("Field Reports", …); null for team templates. */
   category: string | null;
   isExample: boolean;
+  /** The project tab its documents land in. Absent from an older API. */
+  filesUnder?: "report" | "invoice" | "document";
   fields: string[];
   updatedAt: string;
 }
@@ -289,7 +293,7 @@ export const createPageFromTemplate = rpcOp<
 >("createPageFromTemplate");
 
 export const savePageAsTemplate = rpcOp<
-  { pageId: string; name: string },
+  { pageId: string; name: string; replace?: boolean },
   { template: { id: string; name: string } }
 >("savePageAsTemplate");
 

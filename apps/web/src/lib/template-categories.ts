@@ -15,7 +15,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { recommendedCategories } from "@everlumen/shared";
+import { COMPANY_TEMPLATES, recommendedCategories } from "@everlumen/shared";
 
 /**
  * The trade a document template belongs to.
@@ -46,7 +46,7 @@ export const CATEGORY_ORDER = [
 ];
 
 /** Section heading for the picker's "templates this team wrote" group. */
-export const TEAM_SECTION = "Your Company";
+export const TEAM_SECTION = COMPANY_TEMPLATES;
 
 /**
  * Where a template with no trade on it lands.

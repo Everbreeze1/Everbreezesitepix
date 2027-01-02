@@ -1,3 +1,5 @@
+import { templateFiling } from "@everlumen/shared";
+
 /**
  * Where a project page files: Reports, Daily Logs, Invoices, or Documents.
  *
@@ -16,13 +18,10 @@
  *    for to work.
  *
  * 2. Otherwise the page came from a document template, and the template says
- *    where its pages file. `style` cannot answer this: every one of the 43
- *    seeded templates carries `style: 'report'`, so it is a constant and
- *    discriminates nothing. `filesUnder` is a separate field, set per template
- *    in Templates > Documents, and it defaults to "report" because in this
- *    product nearly every template is a field report - a site visit report, a
- *    punch list, a condition survey. The handful that are not (a timesheet, an
- *    invoice) get switched once and every page made from them follows.
+ *    where its pages file: `filesUnder`, set per template in Templates >
+ *    Documents, or its name when nobody has set that. `style` cannot answer
+ *    this: every seeded template carries `style: 'report'`. The rule is shared
+ *    with the website and the app, in packages/shared/src/template-filing.ts.
  *
  * A blank page belongs to nobody, so it files as a document.
  *
@@ -63,20 +62,11 @@ const AI_REPORT_SOURCES = new Set(["report", "summary"]);
 /** The one `source_template` value that means "internal daily log". */
 const AI_DAILY_LOG_SOURCE = "daily_log";
 
-/**
- * A document template's filing bucket, from its jsonb `body`.
- *
- * Defaults to "report" on anything unrecognised, including a body that has
- * never been given the field. That default is the migration: every existing
- * template starts filing under Reports, which is where all but a few of them
- * belong, and the exceptions are one click each.
- */
-export function parseFilesUnder(body: unknown): TemplateFilingBucket {
-  if (body && typeof body === "object") {
-    const raw = (body as Record<string, unknown>).filesUnder;
-    if (raw === "invoice" || raw === "document" || raw === "report") return raw;
-  }
-  return "report";
+/** A document template's filing bucket, from its jsonb `body` and its name. */
+export function parseFilesUnder(body: unknown, name?: string | null): TemplateFilingBucket {
+  const chosen =
+    body && typeof body === "object" ? (body as Record<string, unknown>).filesUnder : undefined;
+  return templateFiling(name, chosen);
 }
 
 /**

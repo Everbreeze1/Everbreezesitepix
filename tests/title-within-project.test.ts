@@ -126,7 +126,7 @@ describe("only the in-project lists use it", () => {
       "titleWithinProject(page.title",
     );
     expect(read("apps/mobile/app/(app)/project/[id]/reports.tsx")).toContain(
-      "titleWithinProject(report.title",
+      "titleWithinProject(item.title",
     );
   });
 

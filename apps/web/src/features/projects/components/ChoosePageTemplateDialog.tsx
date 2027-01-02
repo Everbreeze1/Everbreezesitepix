@@ -25,7 +25,7 @@ import {
 import { fillTemplatePreview } from "@/lib/template-preview";
 import { categoryIcon, makeCategoryRank, TEAM_SECTION } from "@/lib/template-categories";
 import { useCompanySetup } from "@/hooks/use-company-setup";
-import { tradeCategoryFor } from "@everlumen/shared";
+import { COMPANY_TEMPLATES, SAMPLES, tradeCategoryFor } from "@everlumen/shared";
 
 type Filter = "all" | "team" | "example";
 
@@ -104,7 +104,8 @@ export function ChoosePageTemplateDialog({
     (async () => {
       try {
         const res = await listDocumentTemplates();
-        if (!cancelled) setTemplates(res.templates);
+        // Report templates are offered by New report, in the Reports tab.
+        if (!cancelled) setTemplates(res.templates.filter((t) => t.filesUnder !== "report"));
       } catch (e: any) {
         if (!cancelled) toast.error(e?.message ?? "Could not load templates");
       } finally {
@@ -132,7 +133,7 @@ export function ChoosePageTemplateDialog({
   }, [templates, filter, search]);
 
   /**
-   * "Your Company" first, then the built-ins split by trade category - the
+   * Company templates first, then the built-ins split by trade category - the
    * category lives in the template's body rather than being spelled out in
    * every name, so the headings do that work instead.
    */
@@ -240,11 +241,12 @@ export function ChoosePageTemplateDialog({
         ) : (
           <>
             <DialogHeader className="border-b px-6 pb-4 pt-5 text-left">
-              <DialogTitle>Choose Page Template</DialogTitle>
+              <DialogTitle>Choose a document template</DialogTitle>
               <DialogDescription>
-                Open your trade to see its templates. Preview one to see it with this
-                project&rsquo;s details already in place. You get a document filed under this
-                project that you can edit freely; the template itself is left alone.
+                Contracts, invoices, timesheets and forms. Report templates are under New report.
+                Preview one to see it with this project&rsquo;s details already in place. You get a
+                document filed under this project that you can edit freely; the template itself is
+                left alone.
               </DialogDescription>
             </DialogHeader>
 
@@ -254,7 +256,7 @@ export function ChoosePageTemplateDialog({
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search every trade - “panel”, “water heater”, “invoice”"
+                  placeholder="Search every trade - “invoice”, “timesheet”"
                   className="h-9 pl-8"
                 />
               </div>
@@ -263,8 +265,8 @@ export function ChoosePageTemplateDialog({
                   {(
                     [
                       { key: "all", label: "All" },
-                      { key: "team", label: "Your Company" },
-                      { key: "example", label: "Example Templates" },
+                      { key: "team", label: COMPANY_TEMPLATES },
+                      { key: "example", label: SAMPLES },
                     ] as const
                   ).map((f) => (
                     <button

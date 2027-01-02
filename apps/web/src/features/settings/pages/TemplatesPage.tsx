@@ -1,5 +1,5 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { SHOW_WORKFLOWS } from "@everlumen/shared";
+import { distinctTemplateNames, SHOW_WORKFLOWS } from "@everlumen/shared";
 import { iCan } from "@everlumen/shared/team-permissions";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -499,8 +499,8 @@ export function TemplatesPage() {
   const [addKind, setAddKind] = useState<TemplateItemKind | "">("");
   const [addRefId, setAddRefId] = useState("");
   /**
-   * Names of every document and report template, archived ones and replaced
-   * built-ins included. The pickers leave those out, but a blueprint can still
+   * Names of every document and report template, archived ones
+   * included. The pickers leave those out, but a blueprint can still
    * hold one, and it still applies - so it must not be shown as deleted.
    */
   const [sectionNames, setSectionNames] = useState<Map<string, string>>(new Map());
@@ -647,9 +647,7 @@ export function TemplatesPage() {
         // bodies behind these rows are tens of kilobytes of document HTML each.
         // Selecting the whole column to read one key off it would pull the
         // entire built-in library down on every visit to this page.
-        // `copiedFrom` comes along for the same price and keeps this dropdown
-        // agreeing with the two screens that list the library - see `docTpls`.
-        .select("id, name, archived, category:body->>category, copiedFrom:body->>copiedFrom")
+        .select("id, name, archived, team_id, category:body->>category")
         .order("name"),
       supabase
         .from("report_templates" as any)
@@ -716,25 +714,19 @@ export function TemplatesPage() {
     setChecklistTemplates(((chkRes.data as any[]) ?? []) as ChecklistTemplate[]);
     setAttached(((attRes.data as any[]) ?? []) as AttachedChecklist[]);
     setTplItems(((itemsRes.data as any[]) ?? []) as TemplateItem[]);
-    /*
-     * A built-in the team has made their own version of is dropped in favour of
-     * that version, the same rule the Documents tab and the in-project picker
-     * apply. Without it this dropdown is the one place left offering both, and
-     * a blueprint could be built on the example a company has already replaced.
-     */
     const allDocRows = (docRes.data as any[]) ?? [];
     const allReportRows = (repRes.data as any[]) ?? [];
     setSectionNames(new Map([...allDocRows, ...allReportRows].map((x: any) => [x.id, x.name])));
     const docRows = allDocRows.filter((x: any) => !x.archived);
-    const shadowed = new Set(docRows.map((x: any) => x.copiedFrom).filter(Boolean));
     setDocTpls(
-      docRows
-        .filter((x: any) => !shadowed.has(x.id))
-        .map((x: any) => ({
-          id: x.id,
-          name: x.name,
-          category: x.category ?? null,
+      distinctTemplateNames(
+        docRows.map((x: any) => ({
+          id: x.id as string,
+          name: x.name as string,
+          category: (x.category as string | null) ?? null,
+          isSample: x.team_id === null,
         })),
+      ),
     );
     setReportTpls(
       allReportRows.filter((x: any) => !x.archived).map((x: any) => ({ id: x.id, name: x.name })),

@@ -41,13 +41,12 @@ describe("Reports holds only the two outward-facing artefacts", () => {
     expect(src).not.toMatch(/>\s*Daily Log\s*</);
   });
 
-  it("offers both report types and the summary", () => {
+  it("offers one way into a report, and the summary", () => {
     const src = read(GENERATE_MENU);
     expect(src).toContain("AI Summary");
-    // Two reports now, and the difference is what they read rather than how
-    // they look: the whole job, or the photos you pick.
-    expect(src).toContain("Full Project Report");
-    expect(src).toContain("Report from selected photos");
+    // How to make a report is the New report window's question, asked once.
+    expect(src).toContain("<NewReportDialog");
+    expect(src).not.toContain("generateComprehensiveReport");
   });
 
   it("has no daily-log row kind left in the Reports tab", () => {

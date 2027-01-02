@@ -43,7 +43,7 @@ export async function listDocTemplates(teamId: string | null): Promise<DocTempla
     name: String(r.name ?? "Untitled document"),
     description: (r.description as string | null) || null,
     category: (r.category as string | null) || null,
-    filesUnder: normaliseFiling(r.filesUnder),
+    filesUnder: normaliseFiling(r.filesUnder, r.name),
     copiedFrom: (r.copiedFrom as string | null) || null,
     fields: Array.isArray(r.fields) ? (r.fields as string[]) : [],
     archived: Boolean(r.archived),
@@ -106,7 +106,7 @@ export async function saveDocTemplate(id: string, name: string, html: string): P
 
 /**
  * Copy a template into the team. A copy of a built-in records `copiedFrom`
- * so the built-in steps aside behind it; a copy of the team's own is simply
+ * so editing that sample again opens it; a copy of the team's own is simply
  * a second template.
  */
 export async function copyDocTemplate(args: {

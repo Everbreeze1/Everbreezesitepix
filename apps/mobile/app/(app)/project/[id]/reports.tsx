@@ -2,12 +2,16 @@ import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { projectDisplayName, relativeTime, titleWithinProject } from "@everlumen/shared";
+import { projectDisplayName, titleWithinProject } from "@everlumen/shared";
 import { getProject } from "@/api/projects";
 import { listProjectReports } from "@/api/reports";
 import { listProjectReportPages, listReportCardExtras } from "@/api/report-index";
-import { builtReportStatus, reportIndexSubtitle } from "@/api/report-index-view";
-import { ambiguousReportIds, reportClockTime, reportSummaryLine } from "@/api/report-view";
+import {
+  mergeReportIndex,
+  projectReportSubtitle,
+  type ReportIndexItem,
+} from "@/api/report-index-view";
+import { ambiguousReportIds, reportClockTime } from "@/api/report-view";
 import { withMenu } from "@/components/AppMenu";
 import { GenerateReportSheet } from "@/components/GenerateReportSheet";
 import { useReportActions, type ReportMenuTarget } from "@/components/ReportActionsSheet";
@@ -19,14 +23,10 @@ import { FileText, Plus } from "@/ui/icons";
 import { EmptyState, ErrorState, Icon, SkeletonList, Text } from "@/ui";
 
 /**
- * A project's reports: every kind the web makes, and the ones already made.
+ * Every report on the job in one list, newest first, each saying how it was
+ * made: by AI from the whole job, photos or a walkthrough, or written by hand.
  *
- * Two lists, as the web files them. Generated reports (the whole-job report,
- * reports from selected photos, documents from report templates) are report
- * pages; hand-built reports are the cover-and-sections kind. Both are here so a
- * report written on the web is never missing on the phone.
- *
- * The + opens the same menu the web's New report button does. Tapping a
+ * The + asks the question the web's New report asks. Tapping a
  * hand-built report opens it ready to read; Edit on it opens the editor. On a
  * tablet the list stays on the left and the report reads beside it. Each row's
  * link, PDF and delete sit behind its kebab, as on the web's Reports list.
@@ -59,7 +59,20 @@ export default function ProjectReportsScreen() {
 
   const reports = useMemo(() => reportsQuery.data ?? [], [reportsQuery.data]);
   const pages = useMemo(() => pagesQuery.data ?? [], [pagesQuery.data]);
-  const ambiguous = useMemo(() => ambiguousReportIds(reports), [reports]);
+  const items = useMemo(
+    () =>
+      [...mergeReportIndex(reports, [], new Map()), ...pages].sort(
+        (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+      ),
+    [reports, pages],
+  );
+
+  const ambiguous = useMemo(() => ambiguousReportIds(items), [items]);
+  // Two with the same title would read as one row twice, so those show a time.
+  const subtitle = (item: ReportIndexItem) =>
+    ambiguous.has(item.id)
+      ? `${projectReportSubtitle(item)}, ${reportClockTime(item.updatedAt)}`
+      : projectReportSubtitle(item);
 
   const openBuilt = (reportId: string) => {
     if (twoPane) setOpenReport(reportId);
@@ -110,69 +123,42 @@ export default function ProjectReportsScreen() {
         <EmptyState
           icon={FileText}
           title="No reports yet"
-          body="Write a whole-job report, draft one from the photos you pick, start from a template, or build one by hand. It is the thing the client actually receives."
+          body="Write one yourself from a template, or have AI write the first draft from your photos."
           action={{ label: "New report", onPress: () => setGenerating(true), icon: Plus }}
         />
       ) : null}
 
-      {pages.length > 0 ? (
-        <View style={{ gap: spacing.sm }}>
-          <Text variant="overline" tone="muted" style={{ marginTop: spacing.sm }}>
-            GENERATED REPORTS
-          </Text>
-          {pages.map((page) => (
-            <ReportCard
-              key={page.id}
-              title={titleWithinProject(page.title, projectName)}
-              subtitle={reportIndexSubtitle({ ...page, projectName: null })}
-              status={page.status}
-              isPage
-              onPress={() =>
-                router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } })
-              }
-              onMenu={() => menu.open(page)}
-            />
-          ))}
-        </View>
-      ) : pagesQuery.error ? (
+      {pagesQuery.error ? (
         <Text variant="caption" tone="muted">
-          Generated reports could not be loaded just now. Pull to refresh.
+          Some reports could not be loaded just now. Pull to refresh.
         </Text>
       ) : null}
 
-      {reports.length > 0 ? (
-        <View style={{ gap: spacing.sm }}>
-          <Text variant="overline" tone="muted" style={{ marginTop: spacing.sm }}>
-            BUILT REPORTS
-          </Text>
-          {reports.map((report) => (
-            <ReportCard
-              key={report.id}
-              title={titleWithinProject(report.title, projectQuery.data?.name)}
-              subtitle={`${reportSummaryLine(report)} · ${
-                ambiguous.has(report.id)
-                  ? reportClockTime(report.created_at)
-                  : relativeTime(report.updated_at)
-              }`}
-              status={builtReportStatus(report)}
-              selected={twoPane && openReport === report.id}
-              thumbUri={extrasQuery.data?.thumbs[report.id]}
-              blueprint={extrasQuery.data?.blueprints[report.id]}
-              onPress={() => openBuilt(report.id)}
-              onMenu={() =>
-                menu.open({
-                  kind: "report",
-                  id: report.id,
-                  projectId: report.project_id,
-                  title: report.title,
-                  shareToken: report.share_token,
-                  revokedAt: report.revoked_at,
-                })
-              }
-            />
-          ))}
-        </View>
-      ) : null}
+      {items.map((item) =>
+        item.kind === "page" ? (
+          <ReportCard
+            key={item.id}
+            title={titleWithinProject(item.title, projectName)}
+            subtitle={subtitle(item)}
+            status={item.status}
+            isPage
+            onPress={() => router.push({ pathname: "/page/[pageId]", params: { pageId: item.id } })}
+            onMenu={() => menu.open(item)}
+          />
+        ) : (
+          <ReportCard
+            key={item.id}
+            title={titleWithinProject(item.title, projectQuery.data?.name)}
+            subtitle={subtitle(item)}
+            status={item.status}
+            selected={twoPane && openReport === item.id}
+            thumbUri={extrasQuery.data?.thumbs[item.id]}
+            blueprint={extrasQuery.data?.blueprints[item.id]}
+            onPress={() => openBuilt(item.id)}
+            onMenu={() => menu.open({ ...item, kind: "report" })}
+          />
+        ),
+      )}
     </View>
   );
 
@@ -225,7 +211,6 @@ export default function ProjectReportsScreen() {
         <GenerateReportSheet
           projectId={id}
           projectName={projectName}
-          scope="all"
           onClose={() => setGenerating(false)}
           onOpenBuiltReport={(report) => {
             // A new report is empty: straight to the editor, with it open

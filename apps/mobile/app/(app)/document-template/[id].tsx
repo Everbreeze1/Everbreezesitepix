@@ -11,6 +11,7 @@ import {
   setDocTemplateArchived,
   setDocTemplateFiling,
 } from "@/api/document-template-admin";
+import { companyVersionOf } from "@everlumen/shared";
 import { copyName, FILING_OPTIONS, isExample } from "@/api/document-template-view";
 import { docHtml, parseDoc, type DocBlock } from "@/api/rich-doc";
 import { storedCategory, tradeOf } from "@/api/template-library-view";
@@ -175,6 +176,17 @@ export default function DocumentTemplateScreen() {
     onError: (error) => setFailure(errorText(error, "Could not copy that template.")),
   });
 
+  /** One sample, one company version: open the one already made if there is one. */
+  const editSample = () => {
+    const existing = companyVersionOf(
+      id!,
+      rows.map((r) => ({ ...r, isSample: isExample(r) })),
+    );
+    if (existing)
+      router.replace({ pathname: "/document-template/[id]", params: { id: existing.id } });
+    else copy.mutate();
+  };
+
   const run = useMutation({
     mutationFn: async (work: () => Promise<unknown>) => work(),
     onSuccess: () => {
@@ -236,11 +248,11 @@ export default function DocumentTemplateScreen() {
             !canManage ? null : example ? (
               <IconButton
                 icon={Pencil}
-                accessibilityLabel="Edit a copy"
+                accessibilityLabel="Edit your company's version"
                 surface={false}
                 tone="primary"
                 disabled={copy.isPending}
-                onPress={() => copy.mutate()}
+                onPress={editSample}
               />
             ) : (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -283,14 +295,13 @@ export default function DocumentTemplateScreen() {
                 tone="neutral"
                 variant="soft"
               />
-              {example ? <Badge label="Example" tone="neutral" variant="soft" /> : null}
+              {example ? <Badge label="Sample" tone="neutral" variant="soft" /> : null}
               {row.archived ? <Badge label="Archived" tone="neutral" variant="outline" /> : null}
             </View>
             {example ? (
               <Text variant="caption" tone="muted">
-                This example is shared with every company, so it cannot be changed here. Edit a copy
-                to make your company&apos;s own version; it takes the example&apos;s place in your
-                library.
+                This sample is shared with every company and never changes. Edit it to make your
+                company&apos;s own version, kept in Company templates.
               </Text>
             ) : lockedParts ? (
               <Text variant="caption" tone="muted">
@@ -348,7 +359,7 @@ export default function DocumentTemplateScreen() {
               confirmDelete(
                 `Delete "${row.name}"?`,
                 row.copiedFrom
-                  ? "Pages already made from it are untouched, and the built-in example it replaced comes back. This cannot be undone."
+                  ? "Pages already made from it are untouched, and the sample it came from is unchanged. This cannot be undone."
                   : "Pages already made from it are untouched. Project templates using it will show the section as missing. This cannot be undone.",
                 "Delete template",
                 () => {

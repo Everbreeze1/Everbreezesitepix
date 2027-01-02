@@ -333,6 +333,8 @@ export type DocumentTemplate = {
   category: string | null;
   /** A built-in shared across every team, rather than one this team wrote. */
   isExample: boolean;
+  /** The project tab its documents land in. Absent from an older API. */
+  filesUnder?: "report" | "invoice" | "document";
   /** The merge tokens the body carries, before any are resolved. */
   fields: string[];
   updatedAt: string;

@@ -99,6 +99,7 @@ import {
   type DocumentTemplateSummary,
 } from "@/lib/project-pages.functions";
 import { nextCopyName } from "@/lib/duplicate-name";
+import { suggestedTemplateName } from "@everlumen/shared";
 import {
   listTextSnippets,
   createTextSnippet,
@@ -784,27 +785,45 @@ export function ProjectPageEditorPage() {
   );
 
   async function handleSaveAsTemplate() {
-    /*
-     * The library is read first so the prompt cannot offer a name that is
-     * already taken.
-     *
-     * This document's title is usually the exact name of the template it was
-     * created from, and that title was the default. Accepting it produced a
-     * second template with the same name as the first, holding this job's
-     * version of it - which is the "then another template is created" half of
-     * the duplication the client reported. `nextCopyName` numbers it instead,
-     * the same way the Templates page numbers a copy.
-     */
-    const taken = (await ensureLibrary()).map((t) => t.name);
-    const clash = taken.some((n) => n.trim().toLowerCase() === title.trim().toLowerCase());
-    const name = await prompt({
-      title: "Save as a new template",
-      description:
-        "Adds a reusable copy to your Documents library, blanked of this job's photos and answers. This document keeps its own edits either way - you only need a template if every future job should start from this layout.",
-      label: "Template name",
-      defaultValue: clash ? nextCopyName(title, taken) : title,
+    // Read fresh rather than from the menu's cache: the check below decides
+    // whether somebody's template gets replaced.
+    const templates = await listDocumentTemplates()
+      .then((res) => res.templates)
+      .catch(() => library ?? []);
+    const mine = templates.filter((t) => !t.isExample);
+    const source = templates.find((t) => t.id === sourceTemplateId) ?? null;
+    const suggested = suggestedTemplateName({
+      title,
+      projectName: tokenValues.project_name?.empty ? null : tokenValues.project_name?.label,
+      sourceName: source?.name,
     });
-    if (!name) return;
+    const name = await prompt({
+      title: "Save as a template",
+      description:
+        "Adds it to your company templates, without this job's photos and answers. Samples never change, and this document stays in its project either way.",
+      label: "Template name",
+      // Made from a company template: "Update that template" is the way to
+      // change that one, so this offers a name of its own.
+      defaultValue:
+        source && !source.isExample
+          ? nextCopyName(
+              source.name,
+              mine.map((t) => t.name),
+            )
+          : suggested,
+    });
+    if (!name?.trim()) return;
+    const same = mine.find((t) => t.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (
+      same &&
+      !(await confirm({
+        title: `Replace "${same.name}"?`,
+        description:
+          "You already have a company template with this name. Replacing it keeps one template instead of two. Documents already made from it don't change.",
+        confirmText: "Replace it",
+      }))
+    )
+      return;
     try {
       // The template is built from the stored row, so anything still in the
       // autosave debounce would be missing from it.
@@ -812,14 +831,14 @@ export function ProjectPageEditorPage() {
         toast.error("Couldn't save your latest changes - template not created");
         return;
       }
-      await savePageAsTemplate({ data: { pageId, name } });
+      await savePageAsTemplate({ data: { pageId, name: name.trim(), replace: !!same } });
       // The cached list no longer holds every name, and the next save would
       // offer this one back as a default. Dropped rather than appended so the
       // reload also picks up whatever a teammate added meanwhile.
       setLibrary(null);
       // It lands in the document library - say so, and offer the route there.
-      toast.success(`Saved "${name}" to your templates`, {
-        description: "Find it under Documents, or add it to a project template.",
+      toast.success(`Saved "${name.trim()}" to your company templates`, {
+        description: "The samples are unchanged.",
         action: {
           label: "Open Templates",
           onClick: () => void navigate({ to: "/templates", search: { tab: "documents" } }),
@@ -1189,14 +1208,15 @@ export function ProjectPageEditorPage() {
                 Send for signature
               </Button>
             )}
-            <DropdownMenu onOpenChange={(o) => o && void ensureLibrary()}>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="More actions">
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-80">
-                {/*
+            {can("manage_templates") && (
+              <DropdownMenu onOpenChange={(o) => o && void ensureLibrary()}>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="More actions">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-80">
+                  {/*
                   Both verbs, said plainly.
 
                   There used to be one, "Save as a New Template", and it reads
@@ -1207,34 +1227,36 @@ export function ProjectPageEditorPage() {
                   wanted to save their work added one by accident. Both are the
                   duplication the client reported.
                 */}
-                {sourceTemplate && (
-                  <>
-                    <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                      Made from {sourceTemplate.name}
-                    </DropdownMenuLabel>
-                    <DropdownMenuItem onClick={handleUpdateTemplate}>
-                      <Layers className="mr-2 h-4 w-4 text-primary" />
-                      <span>
-                        <span className="block font-bold">Update that template</span>
-                        <span className="block text-xs text-muted-foreground">
-                          Improves the one you already have instead of adding another.
+                  {sourceTemplate && (
+                    <>
+                      <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        Made from {sourceTemplate.name}
+                      </DropdownMenuLabel>
+                      <DropdownMenuItem onClick={handleUpdateTemplate}>
+                        <Layers className="mr-2 h-4 w-4 text-primary" />
+                        <span>
+                          <span className="block font-bold">Update that template</span>
+                          <span className="block text-xs text-muted-foreground">
+                            Improves the one you already have instead of adding another.
+                          </span>
                         </span>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
+                  <DropdownMenuItem onClick={handleSaveAsTemplate}>
+                    <LayoutTemplate className="mr-2 h-4 w-4" />
+                    <span>
+                      <span className="block font-bold">Save as a template</span>
+                      <span className="block text-xs text-muted-foreground">
+                        Goes in your company templates for future jobs. This document is already
+                        saved.
                       </span>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
-                )}
-                <DropdownMenuItem onClick={handleSaveAsTemplate}>
-                  <LayoutTemplate className="mr-2 h-4 w-4" />
-                  <span>
-                    <span className="block font-bold">Save as a new template</span>
-                    <span className="block text-xs text-muted-foreground">
-                      A separate template for future jobs. This document is already saved.
                     </span>
-                  </span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
 

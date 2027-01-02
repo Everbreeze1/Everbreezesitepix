@@ -283,8 +283,8 @@ const COMPARISON: { group: string; rows: { feature: string; cells: [Cell, Cell, 
   {
     group: "Reporting & AI",
     rows: [
-      { feature: "Manual reports", cells: [true, true, true] },
-      { feature: "AI-drafted reports", cells: [false, true, true] },
+      { feature: "Written reports", cells: ["Start blank", "With templates", "With templates"] },
+      { feature: "AI reports", cells: ["3 a month", "100 a month per person", "Unlimited"] },
       { feature: "Recorded walkthroughs", cells: [false, true, true] },
       { feature: "Company watermark on exports", cells: [false, true, true] },
     ],

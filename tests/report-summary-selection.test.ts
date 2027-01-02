@@ -145,6 +145,12 @@ let supabase = fakeSupabase();
  * built from it - a hand-copied stand-in would let the two drift and the voice
  * assertions below would then be testing the copy.
  */
+// The monthly count has its own tests: ai-report-quota.test.ts.
+vi.mock("../apps/api/src/domains/walkthroughs/auto-report-quota", () => ({
+  reserveAutoReport: async () => ({ reservationId: null }),
+  releaseAutoReport: async () => {},
+}));
+
 vi.mock("../apps/api/src/domains/ai/service", async (importOriginal) => ({
   ...((await importOriginal()) as object),
   chatComplete: async (system: string, prompt: string) => {

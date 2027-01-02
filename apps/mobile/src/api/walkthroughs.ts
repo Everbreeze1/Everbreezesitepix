@@ -96,6 +96,24 @@ export async function listProjectWalkthroughs(projectId: string): Promise<Walkth
   return result?.walkthroughs ?? [];
 }
 
+/** The walkthroughs this person recorded on a job, newest first, without AI summaries. */
+export async function listMyRecordedWalkthroughs(
+  projectId: string,
+): Promise<{ id: string; title: string | null; created_at: string }[]> {
+  const { data: session } = await supabase.auth.getSession();
+  const userId = session.session?.user.id;
+  if (!userId) return [];
+  const { data, error } = await supabase
+    .from("walkthroughs")
+    .select("id, title, created_at, source")
+    .eq("project_id", projectId)
+    .eq("created_by", userId)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  type Row = { id: string; title: string | null; created_at: string; source: string | null };
+  return ((data as Row[]) ?? []).filter((row) => row.source !== "summary");
+}
+
 /**
  * Who recorded each walkthrough on a job, keyed by walkthrough id.
  *

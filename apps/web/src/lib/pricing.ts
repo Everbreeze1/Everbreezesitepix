@@ -115,7 +115,8 @@ export const PLANS: PlanPricing[] = [
       // which is why Pro's line below says "AI-assisted".
       "Site logs",
       "Tags & labels",
-      "Manual reports & share links",
+      "Written reports & share links",
+      "3 AI reports/mo",
       "Offline mode",
     ],
   },
@@ -145,7 +146,8 @@ export const PLANS: PlanPricing[] = [
       // Recording a narrated walkthrough is the part this tier unlocks.
       "Recorded walkthroughs",
       "Company watermark",
-      "100 Auto Reports/mo",
+      "100 AI reports/mo per person",
+      "Report templates",
       "AI-assisted Site Logs",
       "Full checklists & templates",
       "Tasks on photos",
@@ -180,7 +182,7 @@ export const PLANS: PlanPricing[] = [
       // seat. Enforced in RLS (20260910000000_subcontractor_access.sql), not
       // just hidden in the UI.
       "Subcontractor access, no extra seat",
-      "Unlimited Auto Reports",
+      "Unlimited AI reports",
       // SSO used to be painted as an Enterprise-only ask. It is exactly what a
       // growing multi-crew operator asks the seller for, so it now belongs to
       // the tier that sells itself as the multi-crew tier, and the Enterprise
