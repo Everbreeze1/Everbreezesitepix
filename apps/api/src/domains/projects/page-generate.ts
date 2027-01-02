@@ -3,6 +3,7 @@ import type { AuthedContext } from "../../lib/user-context";
 import { summarizePhotosReportService, draftReportNarrativeService } from "../ai/service";
 import { cleanCaption, markdownToHtml } from "@everlumen/shared";
 import { existingPageTitles, projectDocumentTitle, uniqueDocumentTitle } from "./page-title";
+import { panelRowHtml } from "./panel-labels";
 import { DAILY_LOG_INTERNAL_NOTICE } from "./page-filing";
 
 /**
@@ -101,10 +102,7 @@ function panelHtml(variant: "meta" | "photo", inner: string): string {
 function metaPanelHtml(fields: Array<[string, string]>): string {
   const rows = fields
     .filter(([, value]) => value)
-    .map(
-      ([label, value]) =>
-        `<p><span class="panel-label">${escapeHtml(label)}</span>${escapeHtml(value)}</p>`,
-    )
+    .map(([label, value]) => panelRowHtml(escapeHtml(label), escapeHtml(value)))
     .join("");
   return rows ? panelHtml("meta", rows) : "";
 }
