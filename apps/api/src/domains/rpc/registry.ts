@@ -369,6 +369,7 @@ import {
   updateSummaryInputSchema,
   updateWalkthroughSummaryService,
 } from "../walkthroughs/summaries";
+import { fullReportInputSchema, generateFullReportService } from "../projects/full-report";
 import {
   comprehensiveReportInputSchema,
   generateComprehensiveReportService,
@@ -1666,6 +1667,12 @@ export const rpcRegistry: Record<string, RpcEntry> = {
   generateComprehensiveReport: authed(
     (d) => comprehensiveReportInputSchema.parse(d),
     generateComprehensiveReportService as (ctx: ServiceContext, data: never) => Promise<unknown>,
+    { idempotent: true },
+  ),
+  /** The AI report, from the whole job or from picked photos. */
+  generateFullReport: authed(
+    (d) => fullReportInputSchema.parse(d),
+    generateFullReportService as (ctx: ServiceContext, data: never) => Promise<unknown>,
     { idempotent: true },
   ),
   generateProjectPage: authed(

@@ -16,7 +16,6 @@ import {
   FolderInput,
   MapPin,
   Share2,
-  Sparkles,
   Tag,
   Trash2,
   X,
@@ -68,7 +67,6 @@ export type PhotoBulkAction =
    * selected - so it cannot be queued and it is not undone by selecting
    * differently afterwards.
    */
-  | { kind: "summarise" }
   | { kind: "trash" };
 
 export function PhotoBulkBar({
@@ -252,18 +250,11 @@ export function PhotoBulkBar({
               <ListRow
                 icon={FileText}
                 title="Make a document"
-                subtitle="A report, summary or document from these photos"
+                subtitle="Start blank or from a template"
                 onPress={() => afterMore(() => handOverFlow.start("document"))}
               />
             </>
           ) : null}
-          <RowDivider />
-          <ListRow
-            icon={Sparkles}
-            title="Write up"
-            subtitle="AI writes a summary from these photos"
-            onPress={() => afterMore(() => onAction({ kind: "summarise" }))}
-          />
         </ListGroup>
       </Sheet>
 

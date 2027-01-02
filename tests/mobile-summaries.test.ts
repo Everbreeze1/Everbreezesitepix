@@ -10,7 +10,6 @@ import {
   MAX_SUMMARY_TITLE,
   offsetLabel,
   orderedNotes,
-  photoSelectionError,
   plainBody,
   summaryOrigin,
   summaryState,
@@ -150,17 +149,6 @@ describe("validation mirrors the server", () => {
     expect(titleError("x".repeat(MAX_SUMMARY_TITLE))).toBeNull();
     expect(titleError("x".repeat(MAX_SUMMARY_TITLE + 4))).toContain("4 characters");
   });
-
-  it("refuses too many photos before the wait, not after it", () => {
-    /*
-     * The server rejects rather than trimming, so somebody who selected sixty
-     * photographs would otherwise sit through the request and then be refused
-     * by a server they cannot see.
-     */
-    expect(photoSelectionError(0)).toContain("at least one");
-    expect(photoSelectionError(MAX_SUMMARY_PHOTOS)).toBeNull();
-    expect(photoSelectionError(MAX_SUMMARY_PHOTOS + 10)).toContain("10 too many");
-  });
 });
 
 describe("deleteWarning", () => {
@@ -261,7 +249,7 @@ describe("the phone and the server agree", () => {
 
   it("spends an LLM call behind an idempotency key", () => {
     /*
-     * `generateSummaryFromPhotos` is registered idempotent precisely so a retry
+     * `generateSummaryForWalkthrough` is registered idempotent precisely so a retry
      * cannot bill twice. The key is per attempt rather than per photo set:
      * asking for a second summary of the same photos is legitimate, a retry
      * after a dropped response is not.
@@ -270,7 +258,7 @@ describe("the phone and the server agree", () => {
       join(process.cwd(), "apps/api/src/domains/rpc/registry.ts"),
       "utf8",
     );
-    const at = registry.indexOf("generateSummaryFromPhotos: authed(");
+    const at = registry.indexOf("generateSummaryForWalkthrough: authed(");
     expect(at).toBeGreaterThan(-1);
     expect(registry.slice(at, at + 400)).toContain("idempotent: true");
     expect(client()).toContain("idempotencyKey");
@@ -286,40 +274,6 @@ describe("the phone and the server agree", () => {
     const c = client();
     expect(c).toContain('publicUrl("summaries"');
     expect(c).not.toContain("`${webAppUrl}/share/");
-  });
-});
-
-describe("writing up a selection of photos", () => {
-  const screen = () =>
-    readFileSync(join(process.cwd(), "apps/mobile/app/(app)/project/[id]/index.tsx"), "utf8");
-
-  it("refuses an over-large selection before spending the call", () => {
-    /*
-     * The server rejects over its cap rather than trimming, so without this
-     * somebody who selected sixty photographs waits, spends a quota slot, and
-     * is refused by a server they cannot see.
-     */
-    expect(screen()).toContain("photoSelectionError(ids.length)");
-  });
-
-  it("leaves before the patch machinery, because it is not a patch", () => {
-    /*
-     * Every other bulk action is an offline-queued patch on the selected
-     * photographs. This one spends an LLM call and produces a new artefact, so
-     * it must not run the optimistic cache rewrite that follows.
-     */
-    const s = screen();
-    const branchAt = s.indexOf('if (action.kind === "summarise")');
-    const patchAt = s.indexOf("const basePatch: PhotoPatch");
-    expect(branchAt).toBeGreaterThan(-1);
-    expect(patchAt).toBeGreaterThan(-1);
-    expect(branchAt).toBeLessThan(patchAt);
-  });
-
-  it("carries a fresh idempotency key per tap", () => {
-    // A second write-up of the same photos is legitimate; a retry after a
-    // dropped response is not.
-    expect(screen()).toContain("idempotencyKey: randomUUID()");
   });
 });
 

@@ -38,11 +38,7 @@ import {
   type SavedReportTemplate,
 } from "@everlumen/shared";
 import { makeCategoryRank } from "@/lib/template-categories";
-import {
-  generateComprehensiveReport,
-  generateProjectPage,
-  listDocumentTemplates,
-} from "@/lib/project-pages.functions";
+import { generateFullReport, listDocumentTemplates } from "@/lib/project-pages.functions";
 import { markNewReport } from "@/features/projects/utils/new-report";
 import { createReportFromWalkthrough } from "@/lib/walkthroughs.functions";
 import { PhotosPerPagePicker } from "@/features/projects/components/PhotosPerPagePicker";
@@ -215,12 +211,12 @@ export function NewReportDialog({
   }
 
   /** Every AI report ends the same way, whatever it read. */
-  async function draft(run: () => Promise<{ to: "page" | "built"; id: string; isNew?: boolean }>) {
+  async function draft(run: () => Promise<{ id: string; isNew?: boolean }>) {
     setBusy("ai");
     try {
-      const { to, id, isNew } = await run();
+      const { id, isNew } = await run();
       void refresh();
-      finish(to, id, isNew);
+      finish("built", id, isNew);
     } catch (e: any) {
       toast.error(e?.message ?? "Could not write the report");
     } finally {
@@ -228,23 +224,30 @@ export function NewReportDialog({
     }
   }
 
+  /** The whole job, or the photos given. */
+  function writeFrom(photoIds?: string[]) {
+    void draft(async () => {
+      const res = await generateFullReport({ data: { projectId, photoIds, photosPerPage } });
+      if (res.aiFailed) toast.warning("Created without AI text", { description: res.aiFailed });
+      else
+        toast.success(
+          `Report written from ${res.photoCount} ${res.photoCount === 1 ? "photo" : "photos"}`,
+        );
+      return { id: res.reportId };
+    });
+  }
+
   function writeDraft() {
     if (source === "photos") return setPickingPhotos(true);
-    if (source === "job")
-      return void draft(async () => {
-        const res = await generateComprehensiveReport({ data: { projectId } });
-        if (res.aiFailed) toast.warning("Created without AI text", { description: res.aiFailed });
-        else toast.success(`Report written from ${res.photoCount} photos`);
-        return { to: "page", id: res.page.id };
-      });
+    if (source === "job") return writeFrom();
     if (!walkthroughId) return;
     void draft(async () => {
       const res = await createReportFromWalkthrough({
-        data: { walkthroughId, photosPerPage: savedDensity },
+        data: { walkthroughId, photosPerPage },
       });
       if (!res.reportId) throw new Error("Could not write the report");
       if (res.alreadyExisted) toast.message("This walkthrough already has a report");
-      return { to: "built", id: res.reportId, isNew: !res.alreadyExisted };
+      return { id: res.reportId, isNew: !res.alreadyExisted };
     });
   }
 
@@ -409,6 +412,15 @@ export function NewReportDialog({
                 </label>
               )}
 
+              <div className="mt-4">
+                <PhotosPerPagePicker
+                  label="Photos per page"
+                  hint={false}
+                  value={photosPerPage}
+                  onChange={setPhotosPerPage}
+                />
+              </div>
+
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <Button onClick={writeDraft} disabled={!canDraft}>
                   {busy === "ai" ? (
@@ -440,26 +452,8 @@ export function NewReportDialog({
         outputNoun="report"
         generating={busy === "ai"}
         initialSelected={attached.map((p) => p.id)}
-        options={
-          <PhotosPerPagePicker
-            label="Photos per page"
-            hint={false}
-            value={photosPerPage}
-            onChange={setPhotosPerPage}
-          />
-        }
         onCancel={() => setPickingPhotos(false)}
-        onGenerate={(photoIds) =>
-          void draft(async () => {
-            const res = await generateProjectPage({
-              data: { projectId, folderId: null, template: "report", photoIds, photosPerPage },
-            });
-            if (res.aiFailed)
-              toast.warning("Created without AI text", { description: res.aiFailed });
-            else toast.success("Report written");
-            return { to: "page", id: res.page.id };
-          })
-        }
+        onGenerate={writeFrom}
       />
 
       <UseTemplateDialog

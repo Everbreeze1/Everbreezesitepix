@@ -41,7 +41,7 @@ import {
   setSummaryShare,
   summaryShareUrl,
 } from "@/api/summaries";
-import { plainBody, REGENERATE_WARNING, stateMessage } from "@/api/summary-view";
+import { plainBody, stateMessage } from "@/api/summary-view";
 import {
   aiSummaryLabel,
   aiSummaryStatus,
@@ -53,6 +53,8 @@ import {
 import { goBack } from "@/lib/navigation";
 import { useMyPermissions } from "@/lib/use-access";
 import { openShareSheet } from "@/api/sharing";
+import { PhotosPerPagePicker } from "@/components/ReportControls";
+import type { PhotosPerPage } from "@/api/report-builder-view";
 import { SummaryReport } from "@/components/walkthrough/SummaryReport";
 import { markNewReport } from "@/lib/new-reports";
 import { radius, spacing, useLayout, useTheme } from "@/theme";
@@ -117,6 +119,8 @@ export default function WalkthroughDetailScreen() {
   const queryClient = useQueryClient();
   const scrollRef = useRef<ScrollView>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [askingPages, setAskingPages] = useState(false);
+  const [perPage, setPerPage] = useState<PhotosPerPage>(2);
   const [notice, setNotice] = useState<string | null>(null);
   /* The edit sheet's draft: null while closed. */
   const [draft, setDraft] = useState<{ title: string; notes: string } | null>(null);
@@ -176,7 +180,7 @@ export default function WalkthroughDetailScreen() {
    *
    * Found through the project's list rather than a per-walkthrough op, the way
    * the web page does it: the list is one call and already carries the link.
-   * The newest wins, because Regenerate writes a new one and keeps the old.
+   * The newest wins, from when a walkthrough could have several.
    */
   const summariesQuery = useQuery({
     queryKey: ["project-summaries", detail?.project_id],
@@ -208,6 +212,23 @@ export default function WalkthroughDetailScreen() {
           summaryQuery.data.summary.photoNotes.map((note) => note.photoId),
         )
       : 0;
+
+  /*
+   * Late snaps are written in once, on their own. The server leaves an edited
+   * summary alone, which is when the line on screen says how many are missing.
+   */
+  const caughtUp = useRef<string | null>(null);
+  const [addingLate, setAddingLate] = useState(false);
+  useEffect(() => {
+    if (!id || !current || !missingFromSummary || holdMessage || status !== "ready") return;
+    if (caughtUp.current === current.id) return;
+    caughtUp.current = current.id;
+    setAddingLate(true);
+    generateSummaryForWalkthrough(id)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["summary", current.id] }))
+      .catch(() => undefined)
+      .finally(() => setAddingLate(false));
+  }, [id, current, missingFromSummary, holdMessage, status, queryClient]);
 
   // Poll while the write-up is on its way, and stop as soon as it lands.
   useEffect(() => {
@@ -285,20 +306,13 @@ export default function WalkthroughDetailScreen() {
     if (current?.id) void summaryQuery.refetch();
   }
 
-  /**
-   * Write the AI Summary, or write it again.
-   *
-   * The op answers with the existing summary unless forced, so a first
-   * "Generate" tapped twice cannot bill twice. "Regenerate" forces, and the
-   * service writes a new row rather than overwriting, so edits to the old one
-   * survive under Earlier summaries.
-   */
-  async function makeSummary(force: boolean) {
+  /** Write the AI Summary. One per walkthrough: after this it is edited. */
+  async function makeSummary() {
     if (!id) return;
     setBusy("summary");
     setNotice(null);
     try {
-      const result = await generateSummaryForWalkthrough(id, force);
+      const result = await generateSummaryForWalkthrough(id);
       await queryClient.invalidateQueries({ queryKey: ["project-summaries"] });
       if (result.summaryId) {
         await queryClient.invalidateQueries({ queryKey: ["summary", result.summaryId] });
@@ -306,22 +320,13 @@ export default function WalkthroughDetailScreen() {
       setNotice(
         result.aiFailed
           ? "Saved without AI text. The AI service did not answer."
-          : force
-            ? "A new summary was written."
-            : "Summary ready.",
+          : "Summary ready.",
       );
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Could not write the summary");
     } finally {
       setBusy(null);
     }
-  }
-
-  function confirmRegenerate() {
-    Alert.alert("Write a new summary?", REGENERATE_WARNING, [
-      { text: "Keep this one", style: "cancel" },
-      { text: "Write new", onPress: () => void whenUploaded(() => makeSummary(true)) },
-    ]);
   }
 
   /**
@@ -378,7 +383,7 @@ export default function WalkthroughDetailScreen() {
     setBusy("clientReport");
     setNotice(null);
     try {
-      const result = await createReportFromWalkthrough(id);
+      const result = await createReportFromWalkthrough(id, perPage);
       setNotice(reportResultMessage(result));
       if (canOpenReport(result)) {
         if (!result.alreadyExisted) markNewReport(result.reportId!);
@@ -390,6 +395,7 @@ export default function WalkthroughDetailScreen() {
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Could not create the report");
     } finally {
+      setAskingPages(false);
       setBusy(null);
     }
   }
@@ -652,21 +658,21 @@ export default function WalkthroughDetailScreen() {
                         </View>
                         <View style={{ flex: 1 }}>
                           <Button
-                            label="Open report"
+                            label="Open summary"
                             icon={FileText}
                             variant="secondary"
                             size="sm"
                             fullWidth
-                            accessibilityHint="Opens the write-up to edit, rename or delete it"
+                            accessibilityHint="Opens the summary to edit, rename or delete it"
                             onPress={() => openSummary(summaryQuery.data!.summary.id)}
                           />
                         </View>
                       </View>
-                      {newPhotosMessage(missingFromSummary) ? (
+                      {newPhotosMessage(missingFromSummary, addingLate) ? (
                         <View style={{ flexDirection: "row", gap: spacing.sm }}>
                           <Icon icon={TriangleAlert} size="md" tone="safety" />
                           <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-                            {newPhotosMessage(missingFromSummary)}
+                            {newPhotosMessage(missingFromSummary, addingLate)}
                           </Text>
                         </View>
                       ) : null}
@@ -675,15 +681,17 @@ export default function WalkthroughDetailScreen() {
                         photos={summaryQuery.data.photos}
                         onSeek={videoQuery.data ? seekTo : undefined}
                       />
-                      <Button
-                        label="Regenerate summary"
-                        icon={RefreshCw}
-                        variant="outline"
-                        fullWidth
-                        loading={busy === "summary"}
-                        disabled={Boolean(busy)}
-                        onPress={confirmRegenerate}
-                      />
+                      {summaryQuery.data.summary.status === "failed" ? (
+                        <Button
+                          label="Try again"
+                          icon={RefreshCw}
+                          variant="outline"
+                          fullWidth
+                          loading={busy === "summary"}
+                          disabled={Boolean(busy)}
+                          onPress={() => whenUploaded(makeSummary)}
+                        />
+                      ) : null}
                     </>
                   ) : status === "ready" || (current && summaryQuery.isLoading) ? (
                     <SkeletonList rows={2} />
@@ -707,8 +715,8 @@ export default function WalkthroughDetailScreen() {
                         </View>
                       ) : (
                         <Text variant="body" tone="muted">
-                          Write this walk up as a report: an overview, the findings, and every photo
-                          you took with a note from what you said at that moment.
+                          AI writes a short summary of this walk from what you said and the photos
+                          you took. You can edit it afterwards.
                         </Text>
                       )}
                       {!detail.transcript ? (
@@ -723,7 +731,7 @@ export default function WalkthroughDetailScreen() {
                         fullWidth
                         loading={busy === "summary"}
                         disabled={Boolean(busy)}
-                        onPress={() => whenUploaded(() => makeSummary(false))}
+                        onPress={() => whenUploaded(makeSummary)}
                       />
                     </Card>
                   )}
@@ -781,7 +789,7 @@ export default function WalkthroughDetailScreen() {
                     fullWidth
                     loading={busy === "clientReport"}
                     disabled={Boolean(busy)}
-                    onPress={() => whenUploaded(onCreateClientReport)}
+                    onPress={() => whenUploaded(async () => setAskingPages(true))}
                   />
                   {/*
                     Not a refusal any more: the server builds from the photos
@@ -810,6 +818,27 @@ export default function WalkthroughDetailScreen() {
           </ScrollView>
         )}
       </View>
+
+      <Sheet
+        visible={askingPages}
+        onClose={() => (busy === "clientReport" ? undefined : setAskingPages(false))}
+        title="Make a client report"
+        subtitle="AI writes it from what you said and the photos you took"
+      >
+        <View style={{ gap: spacing.md }}>
+          <PhotosPerPagePicker value={perPage} onChange={setPerPage} />
+          <Button
+            label={
+              busy === "clientReport" ? "Writing. This can take a minute." : "Write the report"
+            }
+            icon={Sparkles}
+            fullWidth
+            loading={busy === "clientReport"}
+            disabled={Boolean(busy)}
+            onPress={() => void onCreateClientReport()}
+          />
+        </View>
+      </Sheet>
 
       <Sheet
         visible={draft !== null}

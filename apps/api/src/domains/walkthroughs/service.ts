@@ -41,12 +41,15 @@ import {
   type NarrationSource,
   type WalkthroughNarration,
 } from "./narration";
+import { normalizeDashes, normalizeDashesTrimmed } from "@everlumen/shared";
 import {
-  MAX_AUTO_REPORT_PHOTO_SECTIONS,
-  consolidateReportSections,
-  normalizeDashes,
-  normalizeDashesTrimmed,
-} from "@everlumen/shared";
+  insertAiReport,
+  parseAiReport,
+  photoSectionBudget,
+  reportSections,
+  type AiReportSection,
+  type AiReportShape,
+} from "../projects/report-writer";
 
 const MODEL = "google/gemini-2.5-flash";
 /**
@@ -613,19 +616,6 @@ function textToHtmlParagraphs(text: string) {
     .split(/\n{2,}/)
     .map((p) => `<p>${escapeHtml(p.trim()).replace(/\n/g, "<br/>")}</p>`)
     .join("");
-}
-
-interface AiReportSection {
-  title: string;
-  body: string;
-  photo_indices: number[];
-}
-interface AiReportShape {
-  title: string;
-  subtitle: string;
-  introduction: string;
-  sections: AiReportSection[];
-  conclusion: string;
 }
 
 function buildFallbackAiReport(args: {
@@ -3197,16 +3187,7 @@ export async function createReportFromWalkthroughService(
     caption: photoCaptions.get(l.photo_id) ?? null,
   }));
 
-  // Section budget. The report paginates one section per page and then
-  // batches that section's photos `photosPerPage` at a time, so the number of
-  // sections is the number of pages - and a section holding one photo is a
-  // page holding one photo no matter what density the author set. The model
-  // is told this number, and consolidateReportSections enforces it afterwards
-  // for the runs where it does not comply.
-  const maxPhotoSections = Math.max(
-    1,
-    Math.min(MAX_AUTO_REPORT_PHOTO_SECTIONS, Math.ceil(photoList.length / photosPerPage)),
-  );
+  const maxPhotoSections = photoSectionBudget(photoList.length, photosPerPage);
 
   // ---- AI structuring ----
   let ai: AiReportShape | null = null;
@@ -3238,34 +3219,7 @@ export async function createReportFromWalkthroughService(
       if (res.ok) {
         const json = await res.json();
         const raw = json.choices?.[0]?.message?.content ?? "";
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object" && Array.isArray(parsed.sections)) {
-          /*
-           * Every string the model returns is folded through
-           * `normalizeDashesTrimmed` here, at the one point model output
-           * becomes our data. Models write long dashes by reflex, and this
-           * text is stored verbatim: the title alone shows up on the reports
-           * index, the project screen, the builder, the share page and the
-           * PDF bookmark. CLAUDE.md forbids that character everywhere, and
-           * no lint over tracked files can catch text written at runtime.
-           */
-          ai = {
-            title:
-              normalizeDashesTrimmed(parsed.title) || `${projectName ?? "Site"} Walkthrough Report`,
-            subtitle: normalizeDashesTrimmed(parsed.subtitle),
-            introduction: normalizeDashesTrimmed(parsed.introduction),
-            sections: parsed.sections.map((s: any) => ({
-              title: normalizeDashesTrimmed(s?.title) || "Section",
-              body: normalizeDashesTrimmed(s?.body),
-              photo_indices: Array.isArray(s?.photo_indices)
-                ? s.photo_indices.filter(
-                    (n: any) => Number.isInteger(n) && n >= 0 && n < photoList.length,
-                  )
-                : [],
-            })),
-            conclusion: normalizeDashesTrimmed(parsed.conclusion),
-          };
-        }
+        ai = parseAiReport(raw, photoList.length, `${projectName ?? "Site"} Walkthrough Report`);
       } else {
         const txt = await res.text().catch(() => "");
         console.warn("[walkthrough→report] AI structuring failed", res.status, txt.slice(0, 200));
@@ -3284,115 +3238,26 @@ export async function createReportFromWalkthroughService(
     });
   }
 
-  // Distribute photos into sections; append any leftovers into a final gallery.
-  const usedIdx = new Set<number>();
-  const sectionsForDb: Array<{
-    title: string;
-    body: string;
-    photos: Array<{ photo_id: string; caption: string }>;
-  }> = [];
-
-  // Introduction section
-  if (ai.introduction?.trim()) {
-    sectionsForDb.push({ title: "Introduction", body: ai.introduction, photos: [] });
-  }
-
-  for (const s of ai.sections) {
-    const photoObjs = s.photo_indices
-      .filter((i) => !usedIdx.has(i))
-      .map((i) => {
-        usedIdx.add(i);
-        const p = photoList[i];
-        return { photo_id: p.photo_id, caption: p.spoken_note || p.caption || "" };
-      });
-    sectionsForDb.push({ title: s.title, body: s.body, photos: photoObjs });
-  }
-
-  const leftover = photoList.filter((p) => !usedIdx.has(p.index));
-  if (leftover.length) {
-    sectionsForDb.push({
-      title: sectionsForDb.some((s) => s.photos.length) ? "Additional photos" : "Photos",
-      body: "",
-      photos: leftover.map((p) => ({
-        photo_id: p.photo_id,
-        caption: p.spoken_note || p.caption || "",
-      })),
-    });
-  }
-
-  // Fold thin and surplus photo sections together before the Conclusion is
-  // appended, so the closing prose is never a merge target. Without this a
-  // model that ignored the section budget still produces one photo per page,
-  // whatever density the author chose.
-  const consolidated = consolidateReportSections(sectionsForDb, {
+  const photos = photoList.map((p) => ({
+    photo_id: p.photo_id,
+    caption: p.spoken_note || p.caption || "",
+  }));
+  const sections = reportSections(ai, photos, { photosPerPage, maxPhotoSections });
+  const reportId = await insertAiReport(supabaseAdmin, {
+    projectId,
+    userId,
+    title: ai.title,
+    subtitle: ai.subtitle,
+    marker,
+    photos,
     photosPerPage,
-    maxPhotoSections,
+    sections,
   });
-  if (consolidated.length !== sectionsForDb.length) {
-    console.log("[walkthrough→report] consolidated sections", {
-      walkthroughId: data.walkthroughId,
-      before: sectionsForDb.length,
-      after: consolidated.length,
-      photosPerPage,
-    });
-  }
-  sectionsForDb.length = 0;
-  sectionsForDb.push(...consolidated);
-
-  if (ai.conclusion?.trim()) {
-    sectionsForDb.push({ title: "Conclusion", body: ai.conclusion, photos: [] });
-  }
-
-  // Cover photos: first up to 3 captured photos, if any
-  const coverPhotoIds = photoList.slice(0, 3).map((p) => p.photo_id);
-
-  // Summary field carries the subtitle for cover rendering + hidden marker
-  // for idempotency lookups on re-run.
-  const summary = `${ai.subtitle || ""}\n\n<!-- ${marker} -->`.trim();
-
-  const { data: inserted, error: insErr } = await (supabaseAdmin as any)
-    .from("project_reports")
-    .insert({
-      project_id: projectId,
-      created_by: userId,
-      title: ai.title,
-      summary,
-      photo_ids: photoList.map((p) => p.photo_id),
-      include_project_info: true,
-      allow_download: true,
-      photos_per_page: photosPerPage,
-      cover_enabled: true,
-      cover_show_project_name: true,
-      cover_show_address: true,
-      cover_show_date: true,
-      cover_show_author: true,
-      cover_photo_ids: coverPhotoIds,
-    })
-    .select("id")
-    .single();
-  if (insErr || !inserted) throw new Error(insErr?.message ?? "Failed to create report");
-  const reportId = (inserted as any).id as string;
-
-  if (sectionsForDb.length) {
-    const rows = sectionsForDb.map((s, i) => ({
-      report_id: reportId,
-      position: i,
-      title: s.title,
-      body: s.body,
-      photos: s.photos,
-    }));
-    const { error: secErr } = await (supabaseAdmin as any)
-      .from("project_report_sections")
-      .insert(rows);
-    if (secErr) {
-      console.warn("[walkthrough→report] section insert failed", secErr);
-    }
-  }
 
   console.log("[walkthrough→report] created", {
     walkthroughId: data.walkthroughId,
     reportId,
-    sections: sectionsForDb.length,
+    sections: sections.length,
     photos: photoList.length,
   });
   return { reportId, alreadyExisted: false };

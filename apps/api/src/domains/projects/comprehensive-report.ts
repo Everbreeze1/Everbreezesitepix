@@ -88,7 +88,7 @@ interface PhotoRecord {
 }
 
 /** "3 August 2026", or "" when there is no date to print. */
-function longDate(iso: string | null): string {
+export function longDate(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
@@ -479,35 +479,43 @@ async function walkthroughVisitDates(
 }
 
 /**
- * Build the whole-job report and file it under Reports.
- *
- * Writes a `project_pages` row with `source_template: "report"`, which is what
- * puts it in the Reports tab - the same filing rule every other report follows,
- * so this needed no new bucket.
+ * Everything on file about a job, read once: the project, its photos, what they
+ * add up to, and the current write-up of each walkthrough, oldest first.
  */
-export async function generateComprehensiveReportService(
+export async function readJobMaterial(
   ctx: AuthedContext,
-  data: z.infer<typeof comprehensiveReportInputSchema>,
+  projectId: string,
+  /** Only these photos, in this order, and no write-ups: they cover other work too. */
+  photoIds?: string[],
 ) {
   const { data: project } = await (ctx.supabase as any)
     .from("projects")
     .select("*")
-    .eq("id", data.projectId)
+    .eq("id", projectId)
     .maybeSingle();
   if (!project) throw new Error("Project not found or access denied");
 
   // Every photo still on the job, newest last so the evidence reads forward.
-  const { data: photoRows, error: photoErr } = await (ctx.supabase as any)
+  let photoQuery = (ctx.supabase as any)
     .from("photos")
     .select("id, caption, phase, tags, taken_at, created_at")
-    .eq("project_id", data.projectId)
-    .is("deleted_at", null)
+    .eq("project_id", projectId)
+    .is("deleted_at", null);
+  if (photoIds) photoQuery = photoQuery.in("id", photoIds);
+  const { data: photoRows, error: photoErr } = await photoQuery
     .order("taken_at", { ascending: true, nullsFirst: false })
     .limit(MAX_PHOTOS_SCANNED);
   if (photoErr) throw new Error(photoErr.message);
 
   const rows = (photoRows as any[]) ?? [];
-  if (!rows.length) throw new Error("This job has no photos to report on yet");
+  if (!rows.length) {
+    throw new Error(
+      photoIds
+        ? "Those photos are no longer on this job"
+        : "This job has no photos to report on yet",
+    );
+  }
+  if (photoIds) rows.sort((a, b) => photoIds.indexOf(a.id) - photoIds.indexOf(b.id));
 
   /*
    * Labels live in two places: the `tags` array on the photo and the
@@ -545,6 +553,7 @@ export async function generateComprehensiveReportService(
   const address = [project.street, project.city, project.state, project.zip]
     .filter(Boolean)
     .join(", ");
+  if (photoIds) return { project, photos, digest, address, writeUps: [] };
 
   /*
    * The current write-up for each walkthrough on this job, oldest first so the
@@ -564,7 +573,7 @@ export async function generateComprehensiveReportService(
   const { data: summaryRows } = await (ctx.supabase as any)
     .from("walkthrough_summaries")
     .select("id, title, markdown, created_at, walkthrough_id, photo_notes")
-    .eq("project_id", data.projectId)
+    .eq("project_id", projectId)
     .order("created_at", { ascending: false })
     .limit(MAX_SUMMARY_ROWS_SCANNED);
   const current = currentSummaries(
@@ -596,6 +605,28 @@ export async function generateComprehensiveReportService(
       documentedAt: (r.walkthrough_id ? visitDates.get(r.walkthrough_id) : null) ?? r.created_at,
     }))
     .sort((a, b) => String(a.documentedAt ?? "").localeCompare(String(b.documentedAt ?? "")));
+
+  return { project, photos, digest, address, writeUps: dated };
+}
+
+/**
+ * Build the whole-job report and file it under Reports.
+ *
+ * Writes a `project_pages` row with `source_template: "report"`, which is what
+ * puts it in the Reports tab - the same filing rule every other report follows,
+ * so this needed no new bucket.
+ */
+export async function generateComprehensiveReportService(
+  ctx: AuthedContext,
+  data: z.infer<typeof comprehensiveReportInputSchema>,
+) {
+  const {
+    project,
+    photos,
+    digest,
+    address,
+    writeUps: dated,
+  } = await readJobMaterial(ctx, data.projectId);
 
   // Counted before the model is asked, and handed back below if it fails.
   const { reservationId } = await reserveAutoReport(ctx.supabase, null, ctx.userId, "project");
@@ -752,5 +783,5 @@ Write the three Markdown sections only.`,
     .single();
   if (error) throw new Error(error.message);
 
-  return { page, aiFailed, photoCount: digest.total, summaryCount: summaries.length };
+  return { page, aiFailed, photoCount: digest.total, summaryCount: dated.length };
 }

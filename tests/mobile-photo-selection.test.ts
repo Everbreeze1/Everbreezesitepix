@@ -105,9 +105,9 @@ describe("reports and documents from a selection", () => {
     expect(src).toMatch(/photos: s\.photos/);
   });
 
-  it("the document menu opens with the selection ticked", () => {
+  it("the photo report opens with the selection ticked", () => {
     const sheet = read("apps/mobile/src/components/GenerateReportSheet.tsx");
-    expect(sheet.match(/initial=\{photoIds\}/g)?.length).toBe(2);
+    expect(sheet.match(/initial=\{photoIds\}/g)?.length).toBe(1);
     const handOver = read("apps/mobile/src/components/PhotoHandOver.tsx");
     expect(handOver).toMatch(/photoIds=\{selection\.photos\.map/);
   });

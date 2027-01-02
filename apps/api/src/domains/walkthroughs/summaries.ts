@@ -132,6 +132,32 @@ export function parsePhotoNotes(value: unknown): SummaryPhotoNote[] {
 }
 
 /**
+ * Hidden at the end of a summary nobody has edited since the AI wrote it.
+ *
+ * Photos and narration that upload late may still be written into a summary
+ * like that. Any edit drops the mark, and from then on the words are somebody's
+ * own and the AI leaves them alone. Never leaves this file: `stripPhotoGallery`
+ * takes it off every read.
+ */
+const UNTOUCHED = "<!-- ai-draft -->";
+
+/**
+ * Whether the AI may write over this summary.
+ *
+ * Older rows carry no mark. One whose row has changed since it was written may
+ * have been edited, so it is left alone.
+ */
+export function summaryIsUntouched(row: {
+  markdown?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}): boolean {
+  if ((row.markdown ?? "").includes(UNTOUCHED)) return true;
+  const gap = Date.parse(row.updated_at ?? "") - Date.parse(row.created_at ?? "");
+  return Number.isFinite(gap) && gap < 5000;
+}
+
+/**
  * Strip a photo gallery out of prose the model may still have written.
  *
  * The prompts ask for text only, but a model that has seen the old format
@@ -141,6 +167,7 @@ export function parsePhotoNotes(value: unknown): SummaryPhotoNote[] {
 export function stripPhotoGallery(markdown: string): string {
   return normalizeDashesTrimmed(
     (markdown ?? "")
+      .replace(UNTOUCHED, "")
       // The whole trailing "## Photos" block, however it was titled.
       .replace(/\n#{1,3}\s*(?:Photos?|Photo\s+gallery|Photographic record)\s*\n[\s\S]*$/i, "\n")
       // Any stray inline photo ref that survived.
@@ -429,7 +456,7 @@ export function summaryCoversWalk(
 
 export const generateSummaryForWalkthroughInputSchema = z.object({
   walkthroughId: z.string().uuid(),
-  /** Rebuild even when this walkthrough already has a summary. */
+  /** Sent by older app versions. Ignored: a walkthrough has one summary. */
   force: z.boolean().optional(),
 });
 
@@ -446,10 +473,8 @@ export const generateSummaryForWalkthroughInputSchema = z.object({
  * from `walkthrough_photos`, each matched to what was said nearest the moment
  * it was taken.
  *
- * Returns the newest existing summary untouched unless `force` is set or that
- * summary is out of date (see `summaryCoversWalk`), so the auto publish after a
- * recording cannot produce a second copy on a retry, and a Generate after late
- * photos or a new transcript writes one that includes them.
+ * A walkthrough has one summary. Calling this again hands it back, unless the AI
+ * failed or late photos have landed in one nobody has edited.
  */
 export async function generateSummaryForWalkthroughService(
   ctx: AuthedContext,
@@ -480,27 +505,29 @@ export async function generateSummaryForWalkthroughService(
   const linkRows = ((links as any[]) ?? []).filter((l) => l.photo_id);
 
   /*
-   * The newest summary is reused only while it still describes the walk. Snaps
-   * queued on a phone with no signal land after the auto publish has written
-   * the first summary, and a transcript retried later arrives after it too;
-   * handing back the cached copy then left those photos and that narration out
-   * for good unless somebody knew to press Regenerate.
+   * One summary per walkthrough. Once there is one it is edited, not written
+   * again, with two exceptions: the AI failed last time, or snaps and narration
+   * that were still uploading have landed since and nobody has edited it. Both
+   * rewrite the same row, so its page and its share link stay the same.
+   *
+   * `force` is still accepted from app versions with a Regenerate button, and
+   * no longer does anything.
    */
-  if (!data.force) {
-    const { data: existing } = await supabaseAdmin
-      .from("walkthrough_summaries" as any)
-      .select("*")
-      .eq("walkthrough_id", data.walkthroughId)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    const latest = ((existing as any[]) ?? [])[0];
-    if (
-      latest &&
+  const { data: existing } = await supabaseAdmin
+    .from("walkthrough_summaries" as any)
+    .select("*")
+    .eq("walkthrough_id", data.walkthroughId)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const latest = ((existing as any[]) ?? [])[0];
+  if (latest) {
+    const current =
+      latest.status !== "failed" &&
       summaryCoversWalk(latest, {
         photoIds: linkRows.map((l) => l.photo_id as string),
         transcript: ((walk as any).transcript ?? "").trim(),
-      })
-    ) {
+      });
+    if (current || !summaryIsUntouched(latest)) {
       return { summary: toSummary(latest), aiFailed: null, created: false };
     }
   }
@@ -558,18 +585,33 @@ export async function generateSummaryForWalkthroughService(
     headline: narration.headline,
   });
 
-  const title = summaryTitleFor((walk as any).title, (walk as any).started_at);
-  const { data: row, error } = await supabaseAdmin
-    .from("walkthrough_summaries" as any)
+  const written = {
+    markdown: `${markdown}\n\n${UNTOUCHED}`,
+    // Failed is what offers Try again. The fallback text is still there to read.
+    status: aiFailed ? "failed" : "ready",
+    photo_notes: photoNotes as any,
+    transcript: transcript || null,
+  };
+  const table = supabaseAdmin.from("walkthrough_summaries" as any);
+  if (latest) {
+    // Only if it is still the row read above: writing takes a while, and an
+    // edit made meanwhile wins.
+    const { data: rows, error } = await table
+      .update(written)
+      .eq("id", latest.id)
+      .eq("updated_at", latest.updated_at)
+      .select("*");
+    if (error) throw new Error(error.message);
+    const row = ((rows as any[]) ?? [])[0];
+    return { summary: toSummary(row ?? latest), aiFailed: row ? aiFailed : null, created: false };
+  }
+  const { data: row, error } = await table
     .insert({
+      ...written,
       project_id: (walk as any).project_id,
       walkthrough_id: data.walkthroughId,
       created_by: (walk as any).created_by ?? ctx.userId,
-      title,
-      markdown,
-      status: "ready",
-      photo_notes: photoNotes as any,
-      transcript: transcript || null,
+      title: summaryTitleFor((walk as any).title, (walk as any).started_at),
     })
     .select("*")
     .single();
@@ -709,30 +751,36 @@ export async function updateWalkthroughSummaryService(
   ctx: AuthedContext,
   data: z.infer<typeof updateSummaryInputSchema>,
 ) {
+  const { data: row, error: readError } = await (ctx.supabase as any)
+    .from("walkthrough_summaries")
+    .select("title, markdown, photo_notes, status")
+    .eq("id", data.summaryId)
+    .maybeSingle();
+  if (readError) throw new Error(readError.message);
+  if (!row) throw new Error("Summary not found");
+
   const patch: Record<string, unknown> = {};
-  if (data.title !== undefined) patch.title = data.title;
+  const before = stripPhotoGallery(row.markdown ?? "");
+  if (data.title !== undefined && data.title !== row.title) patch.title = data.title;
   // Strip a gallery a user may have pasted in: the photos are rendered from
   // photo_notes, and a second copy in the prose is the duplication being fixed.
-  if (data.markdown !== undefined) patch.markdown = stripPhotoGallery(data.markdown);
+  if (data.markdown !== undefined) {
+    const next = stripPhotoGallery(data.markdown);
+    if (next !== before) patch.markdown = next;
+  }
   if (data.photoNote) {
-    /*
-     * One note in the jsonb array, rewritten in place. Read-modify-write rather
-     * than a jsonb_set: the array is small, and the photo is matched by id, not
-     * by a position that a regenerate could have shifted.
-     */
-    const { data: row, error: readError } = await (ctx.supabase as any)
-      .from("walkthrough_summaries")
-      .select("photo_notes")
-      .eq("id", data.summaryId)
-      .maybeSingle();
-    if (readError) throw new Error(readError.message);
-    if (!row) throw new Error("Summary not found");
+    // One note in the jsonb array, rewritten in place and matched by photo id.
     const notes = Array.isArray(row.photo_notes) ? [...row.photo_notes] : [];
     const { photoId, note } = data.photoNote;
     const index = notes.findIndex((n: any) => n && n.photoId === photoId);
     if (index === -1) throw new Error("That photo is not part of this summary");
     notes[index] = { ...notes[index], note: note.trim() };
     patch.photo_notes = notes;
+  }
+  if (Object.keys(patch).length) {
+    // Somebody's own words now, so the AI no longer writes over them.
+    if ((row.markdown ?? "").includes(UNTOUCHED)) patch.markdown ??= before;
+    if (row.status === "failed") patch.status = "ready";
   }
   if (!Object.keys(patch).length) return { ok: true as const };
 

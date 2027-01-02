@@ -16,7 +16,6 @@ import {
   Loader2,
   Plus,
   Check,
-  Sparkles,
   Copy,
   Link2,
   Globe,
@@ -525,17 +524,11 @@ export function PhotoBulkActionBar(props: Props) {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/*
-                The same menu the project header and the Documents tab mount,
-                so "generate something from these photos" means one thing
-                everywhere. It opens its own photo picker with this selection
-                already ticked rather than asking for the photos twice.
-              */}
+            {/* The Documents tab's own Create menu. */}
             {projectId ? (
               <GenerateDocumentMenu
                 projectId={projectId}
-                photoIds={selectedIds}
-                scope="photos"
+                scope="documents"
                 align="start"
                 trigger={
                   <Button
@@ -543,8 +536,8 @@ export function PhotoBulkActionBar(props: Props) {
                     variant="ghost"
                     className="h-11 gap-1.5 rounded-xl px-2.5 hover:bg-muted"
                   >
-                    <Sparkles className="h-[18px] w-[18px]" />
-                    <span className="hidden text-sm font-medium sm:inline">Generate</span>
+                    <FileText className="h-[18px] w-[18px]" />
+                    <span className="hidden text-sm font-medium sm:inline">Document</span>
                   </Button>
                 }
               />
@@ -553,11 +546,11 @@ export function PhotoBulkActionBar(props: Props) {
                 size="sm"
                 variant="ghost"
                 disabled
-                title="These photos are from more than one project. Narrow the selection to one to generate a document."
+                title="These photos are from more than one project. Narrow the selection to one to make a document."
                 className="h-11 gap-1.5 rounded-xl px-2.5 hover:bg-muted"
               >
-                <Sparkles className="h-[18px] w-[18px]" />
-                <span className="hidden text-sm font-medium sm:inline">Generate</span>
+                <FileText className="h-[18px] w-[18px]" />
+                <span className="hidden text-sm font-medium sm:inline">Document</span>
               </Button>
             )}
 

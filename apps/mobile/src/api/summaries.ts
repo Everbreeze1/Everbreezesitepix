@@ -68,65 +68,20 @@ export async function getSummary(summaryId: string): Promise<SummaryDetail> {
 }
 
 /**
- * Write a summary from photographs, with no walk behind it.
+ * Write the AI Summary of a recorded walk.
  *
- * The idempotency key is per attempt rather than per photo set, and that is the
- * right way round here: asking for a second summary of the same photos is a
- * legitimate thing to want (the first one read badly), whereas a retry after a
- * dropped response must not bill twice. A fresh key per tap, reused across the
- * retries of that one tap, gives both.
- */
-export async function generateSummaryFromPhotos(input: {
-  projectId: string;
-  photoIds: string[];
-  title?: string;
-  idempotencyKey: string;
-}): Promise<{ summaryId: string | null }> {
-  const result = await api.rpc<{ summary?: { id?: string }; summaryId?: string }>(
-    "generateSummaryFromPhotos",
-    {
-      projectId: input.projectId,
-      photoIds: input.photoIds,
-      ...(input.title ? { title: input.title } : {}),
-    },
-    { idempotencyKey: input.idempotencyKey, timeoutMs: AI_TIMEOUT_MS },
-  );
-  return { summaryId: result?.summary?.id ?? result?.summaryId ?? null };
-}
-
-/**
- * The AI Summary of a recorded walk: write it, or write it again.
- *
- * The op the web's Walkthroughs tab uses. Without `force` the service hands
- * back the summary the recording already has instead of a second copy, which
- * is what makes a double tap safe. With `force` it writes a NEW summary and
- * leaves the old one in place, so edits somebody made to it are not lost.
+ * There is one per walkthrough. Asking again hands back the one it has, unless
+ * the AI failed, or photos have uploaded since and nobody has edited it.
  */
 export async function generateSummaryForWalkthrough(
   walkthroughId: string,
-  force = false,
 ): Promise<{ summaryId: string | null; aiFailed: string | null }> {
   const result = await api.rpc<{ summary?: { id?: string }; aiFailed?: string | null }>(
     "generateSummaryForWalkthrough",
-    { walkthroughId, ...(force ? { force: true } : {}) },
+    { walkthroughId },
     { idempotencyKey: randomUUID(), timeoutMs: AI_TIMEOUT_MS },
   );
   return { summaryId: result?.summary?.id ?? null, aiFailed: result?.aiFailed ?? null };
-}
-
-/**
- * Write it again from the same source. Spends another LLM call.
- *
- * Only for a summary-type walkthrough row (written from photos). The service
- * refuses it for a recorded walk, which is what `generateSummaryForWalkthrough`
- * with `force` is for.
- */
-export async function regenerateSummary(walkthroughId: string): Promise<void> {
-  await api.rpc(
-    "regenerateWalkthroughSummary",
-    { walkthroughId },
-    { idempotencyKey: randomUUID() },
-  );
 }
 
 /** Edit the title, the body, or the caption on one photo by hand. */

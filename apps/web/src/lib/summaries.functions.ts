@@ -99,5 +99,6 @@ export interface ProjectSummaryListItem {
   createdAt: string;
   updatedAt: string;
   photoCount: number;
+  photoNotes: Array<{ photoId: string }>;
   thumbUrl: string | null;
 }

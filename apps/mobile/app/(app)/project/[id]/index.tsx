@@ -123,11 +123,8 @@ import { listDocumentTree } from "@/api/pages";
 import { PhotoBulkBar, type PhotoBulkAction } from "@/components/PhotoBulkBar";
 import { usePhotoTransfer } from "@/components/PhotoTransfer";
 import { projectZipLayout } from "@/api/photo-zip-view";
-import { generateSummaryFromPhotos } from "@/api/summaries";
 import { getProjectContributorLog } from "@/api/project-contributors";
 import { attributionText } from "@/api/project-contributors-view";
-import { photoSelectionError } from "@/api/summary-view";
-import { randomUUID } from "expo-crypto";
 import { ProjectEditorSheet } from "@/components/ProjectEditorSheet";
 import {
   photoPatchRowId,
@@ -306,7 +303,6 @@ export default function ProjectDetailScreen() {
    * one message showing up in the wrong half of the screen is how somebody
    * concludes the wrong thing failed.
    */
-  const [bulkError, setBulkError] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const selecting = selectMode || selected.size > 0;
@@ -651,42 +647,6 @@ export default function ProjectDetailScreen() {
       const ids = Array.from(selected);
       if (ids.length === 0) return;
 
-      /*
-       * The write-up leaves before the patch machinery below, because it is not
-       * a patch: it spends an LLM call and produces a new artefact rather than
-       * changing these photographs. Handled first so the optimistic cache
-       * rewrite never runs for it.
-       */
-      if (action.kind === "summarise") {
-        // The server rejects over its cap rather than trimming, so refusing
-        // here saves the wait and the quota slot.
-        const refusal = photoSelectionError(ids.length);
-        if (refusal) {
-          setBulkError(refusal);
-          return;
-        }
-        setBusy(true);
-        try {
-          const { summaryId } = await generateSummaryFromPhotos({
-            projectId: String(id),
-            photoIds: ids,
-            // Fresh per tap: asking for a second write-up of the same photos is
-            // legitimate, a retry after a dropped response is not.
-            idempotencyKey: randomUUID(),
-          });
-          endSelection();
-          setBulkError(null);
-          if (summaryId) {
-            router.push({ pathname: "/summary/[summaryId]", params: { summaryId } });
-          }
-        } catch (error) {
-          setBulkError(error instanceof Error ? error.message : "Could not write those photos up.");
-        } finally {
-          setBusy(false);
-        }
-        return;
-      }
-
       setBusy(true);
 
       const removesFromThisProject = action.kind === "trash" || action.kind === "move";
@@ -909,7 +869,7 @@ export default function ProjectDetailScreen() {
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel="Create"
-                            accessibilityHint="AI summary, reports, templates or a blank page for this job"
+                            accessibilityHint="A report, a template or a blank page for this job"
                             onPress={() => setCreateOpen(true)}
                             style={({ pressed }) => ({
                               flexDirection: "row",
@@ -1344,20 +1304,6 @@ export default function ProjectDetailScreen() {
           every other (Jon, 2026-09-27). The empty state carries no button of
           its own, so there is still one control for the intent.
         */}
-        {selecting && bulkError ? (
-          <View
-            style={{
-              paddingHorizontal: spacing.lg,
-              paddingBottom: spacing.xs,
-              backgroundColor: theme.colors.background,
-            }}
-          >
-            <UIText variant="caption" tone="destructive">
-              {bulkError}
-            </UIText>
-          </View>
-        ) : null}
-
         {selected.size > 0 ? (
           <PhotoBulkBar
             atScreenEdge

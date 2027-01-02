@@ -130,7 +130,7 @@ describe("the New report menu", () => {
 
   it("has one way into a report from the Create menu, and none from a photo's other menu", () => {
     const all = generateOptions("all").map((o) => o.kind);
-    expect(all).toEqual(["new_report", "summary", "template", "blank_page"]);
+    expect(all).toEqual(["new_report", "template", "blank_page"]);
     expect(generateOptions("photos").map((o) => o.kind)).toEqual(all.slice(1));
   });
 });

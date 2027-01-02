@@ -4,12 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   comprehensiveTitleError,
   DEFAULT_PHOTOS_PER_PAGE,
-  emptyJobWarning,
   MAX_REPORT_TITLE,
   PHOTOS_PER_PAGE_CHOICES,
   photosPerPageError,
   reportAiWarning,
-  reportBuiltSummary,
   reportTitleError,
 } from "../apps/mobile/src/api/report-view";
 
@@ -30,29 +28,6 @@ import {
  * document is still handed to a customer.
  */
 
-describe("reportBuiltSummary", () => {
-  it("counts what went in, because the number is what gets checked", () => {
-    // A whole-job report built from four photographs means somebody is about to
-    // send a client a document with four photographs in it.
-    expect(reportBuiltSummary({ photoCount: 4, summaryCount: 0 })).toBe("Built from 4 photos.");
-    expect(reportBuiltSummary({ photoCount: 1, summaryCount: 0 })).toBe("Built from 1 photo.");
-  });
-
-  it("names the walkthrough write-ups when there are any", () => {
-    expect(reportBuiltSummary({ photoCount: 9, summaryCount: 2 })).toBe(
-      "Built from 9 photos and 2 walkthrough write-ups.",
-    );
-    expect(reportBuiltSummary({ photoCount: 9, summaryCount: 1 })).toBe(
-      "Built from 9 photos and 1 walkthrough write-up.",
-    );
-  });
-
-  it("says nothing about write-ups when there were none", () => {
-    // "and 0 walkthrough write-ups" is noise on most jobs.
-    expect(reportBuiltSummary({ photoCount: 3, summaryCount: 0 })).not.toContain("walkthrough");
-  });
-});
-
 describe("reportAiWarning", () => {
   it("is silent on a complete report", () => {
     expect(reportAiWarning({ aiFailed: null })).toBeNull();
@@ -69,7 +44,7 @@ describe("reportAiWarning", () => {
      * Somebody about to send this to a customer needs to know exactly that.
      */
     const warning = reportAiWarning({ aiFailed: "provider unreachable" });
-    expect(warning).toContain("written sections");
+    expect(warning).toContain("no written text");
     expect(warning).toContain("photos");
     expect(warning).toContain("again");
   });
@@ -80,19 +55,6 @@ describe("reportAiWarning", () => {
     const warning = reportAiWarning({ aiFailed: "x" }) ?? "";
     expect(warning.toLowerCase()).not.toContain("failed to generate the report");
     expect(warning.toLowerCase()).not.toContain("could not be produced");
-  });
-});
-
-describe("emptyJobWarning", () => {
-  it("says nothing when there is a photographic record", () => {
-    expect(emptyJobWarning(1)).toBeNull();
-    expect(emptyJobWarning(40)).toBeNull();
-  });
-
-  it("warns when the report has no photos in it", () => {
-    // A cover page and a set of client details, which is not what somebody
-    // thinks they are sending.
-    expect(emptyJobWarning(0)).toContain("no photographic record");
   });
 });
 
@@ -137,29 +99,16 @@ describe("photosPerPage", () => {
 
 describe("the phone and the server agree", () => {
   const service = () =>
-    readFileSync(
-      join(process.cwd(), "apps/api/src/domains/projects/comprehensive-report.ts"),
-      "utf8",
-    );
-  const client = () => readFileSync(join(process.cwd(), "apps/mobile/src/api/reports.ts"), "utf8");
+    readFileSync(join(process.cwd(), "apps/api/src/domains/projects/full-report.ts"), "utf8");
+  const client = () =>
+    readFileSync(join(process.cwd(), "apps/mobile/src/api/report-builder.ts"), "utf8");
 
   it("mirrors the bounds the schema enforces", () => {
     const s = service();
-    expect(s).toContain(`max(${MAX_REPORT_TITLE})`);
     // 1 to 4 photos a page, which is what the choice list offers.
     expect(s).toContain("min(1).max(4)");
     expect(Math.min(...PHOTOS_PER_PAGE_CHOICES)).toBe(1);
     expect(Math.max(...PHOTOS_PER_PAGE_CHOICES)).toBe(4);
-  });
-
-  it("reads the four fields the service returns", () => {
-    expect(service()).toContain(
-      "return { page, aiFailed, photoCount: digest.total, summaryCount: summaries.length };",
-    );
-    const c = client();
-    for (const field of ["page", "aiFailed", "photoCount", "summaryCount"]) {
-      expect(c, field).toContain(field);
-    }
   });
 
   it("spends its LLM calls behind an idempotency key", () => {
@@ -172,24 +121,14 @@ describe("the phone and the server agree", () => {
       join(process.cwd(), "apps/api/src/domains/rpc/registry.ts"),
       "utf8",
     );
-    const at = registry.indexOf("generateComprehensiveReport: authed(");
+    const at = registry.indexOf("generateFullReport: authed(");
     expect(at).toBeGreaterThan(-1);
     expect(registry.slice(at, at + 300)).toContain("idempotent: true");
     expect(client()).toContain("idempotencyKey");
   });
 
-  it("files as a page, which is why the screen opens one", () => {
-    /*
-     * The trap: the phone's report list reads `project_reports`, and this lands
-     * in `project_pages`. A screen that invalidated the list and waited for the
-     * row to appear would wait forever.
-     */
-    expect(service()).toContain('source_template: "report"');
-    expect(service()).toContain('.from("project_pages")');
-    const screen = readFileSync(
-      join(process.cwd(), "apps/mobile/app/(app)/project/[id]/reports.tsx"),
-      "utf8",
-    );
-    expect(screen).toContain('pathname: "/page/[pageId]"');
+  it("opens in the report editor, whatever the AI read", () => {
+    expect(service()).toContain("insertAiReport(");
+    expect(client()).toContain("result.reportId");
   });
 });

@@ -161,10 +161,11 @@ describe("photos the summary leaves out", () => {
     expect(newPhotosSinceSummary(["a"], ["a", "b"])).toBe(0);
   });
 
-  it("offers Regenerate when there are some", () => {
+  it("says they are being added, or why they were not", () => {
     expect(newPhotosMessage(0)).toBeNull();
-    expect(newPhotosMessage(1)).toBe("1 new photo since this report. Regenerate to include it.");
-    expect(newPhotosMessage(4)).toContain("4 new photos");
+    expect(newPhotosMessage(1, true)).toContain("Adding");
+    expect(newPhotosMessage(1)).toContain("1 photo uploaded after");
+    expect(newPhotosMessage(4)).toContain("4 photos uploaded after");
   });
 });
 

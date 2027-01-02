@@ -131,7 +131,6 @@ export type GenerateKind =
   | "full_report"
   | "photo_report"
   | "walkthrough_report"
-  | "summary"
   | "template"
   | "blank_page";
 
@@ -190,13 +189,6 @@ const REPORT_OPTIONS: GenerateOption[] = [
 ];
 
 const OTHER_OPTIONS: GenerateOption[] = [
-  {
-    kind: "summary",
-    group: "Saved under Walkthroughs",
-    title: "AI Summary",
-    description: "Short shareable brief from photos you already have",
-    pro: false,
-  },
   {
     kind: "template",
     group: "Saved under Documents",

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Images, Search, SlidersHorizontal } from "@/ui/icons";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { randomUUID } from "expo-crypto";
 import { displayCaption, formatPhotoDateGroup } from "@everlumen/shared";
 import { listGalleryPhotoPage, type GalleryPage, type GalleryPhotoItem } from "@/api/photos";
 import {
@@ -18,8 +17,6 @@ import { ProjectSearchButton } from "@/components/ProjectSearchButton";
 import { GalleryFilterSheet } from "@/components/GalleryFilterSheet";
 import { PhotoViewer, ThumbTagBadge, TileCaption } from "@/components/photo-viewer";
 import { mergeTags, phasePatch, trashPhotos, type PhotoPatch } from "@/api/photo-edit";
-import { generateSummaryFromPhotos } from "@/api/summaries";
-import { photoSelectionError } from "@/api/summary-view";
 import { PhotoBulkBar, type PhotoBulkAction } from "@/components/PhotoBulkBar";
 import { GalleryFilterPills } from "@/components/GalleryFilterPills";
 import { photoPatchRowId, type PhotoPatchPayload } from "@/offline/handlers";
@@ -110,7 +107,6 @@ export default function GalleryScreen() {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [bulkError, setBulkError] = useState<string | null>(null);
   /*
    * The web gallery's refinements (projects, dates, tags, taken by, needs
    * review), applied at the database and edited in a sheet. Part of the query
@@ -254,7 +250,6 @@ export default function GalleryScreen() {
   const endSelection = useCallback(() => {
     setSelectMode(false);
     setSelected(new Set());
-    setBulkError(null);
   }, []);
 
   const selecting = selectMode || selected.size > 0;
@@ -266,49 +261,12 @@ export default function GalleryScreen() {
    * difference that matters: a library selection can span jobs. So the queued
    * rows are split per project (the outbox row carries one), and every job the
    * selection touched has its grid invalidated, not just one.
-   *
-   * The write-up is the exception that cannot span jobs - the service files it
-   * under one project - so it refuses a mixed selection rather than guessing
-   * which job the result belongs to.
    */
   const applyBulk = useCallback(
     async (action: PhotoBulkAction) => {
       const picked = photos.filter((photo) => selected.has(photo.id));
       if (picked.length === 0) return;
       const projectIds = Array.from(new Set(picked.map((photo) => photo.project_id)));
-
-      if (action.kind === "summarise") {
-        const refusal = photoSelectionError(picked.length);
-        if (refusal) {
-          setBulkError(refusal);
-          return;
-        }
-        if (feedId && projectIds.includes(feedId)) {
-          setBulkError("These photos are in the company feed. Move them to a project first.");
-          return;
-        }
-        if (projectIds.length !== 1) {
-          setBulkError("A write-up belongs to one job. Pick photos from a single project.");
-          return;
-        }
-        setBusy(true);
-        try {
-          const { summaryId } = await generateSummaryFromPhotos({
-            projectId: projectIds[0]!,
-            photoIds: picked.map((photo) => photo.id),
-            idempotencyKey: randomUUID(),
-          });
-          endSelection();
-          if (summaryId) {
-            router.push({ pathname: "/summary/[summaryId]", params: { summaryId } });
-          }
-        } catch (error) {
-          setBulkError(error instanceof Error ? error.message : "Could not write those photos up.");
-        } finally {
-          setBusy(false);
-        }
-        return;
-      }
 
       setBusy(true);
 
@@ -685,14 +643,6 @@ export default function GalleryScreen() {
           )}
         />
       )}
-
-      {selecting && bulkError ? (
-        <View style={{ paddingHorizontal: side, paddingBottom: spacing.xs }}>
-          <Text variant="caption" tone="destructive">
-            {bulkError}
-          </Text>
-        </View>
-      ) : null}
 
       {selected.size > 0 ? (
         <PhotoBulkBar

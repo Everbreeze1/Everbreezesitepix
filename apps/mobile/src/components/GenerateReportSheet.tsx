@@ -6,7 +6,7 @@ import { randomUUID } from "expo-crypto";
 import { relativeTime } from "@everlumen/shared";
 import { createPage } from "@/api/pages";
 import {
-  generatePhotoReportPage,
+  generateFullReport,
   getTemplateGateFacts,
   type BuiltReport,
   type BuiltReportStart,
@@ -20,10 +20,8 @@ import {
   type GenerateScope,
   type PhotosPerPage,
 } from "@/api/report-builder-view";
-import { generateComprehensiveReport } from "@/api/reports";
-import { emptyJobWarning, reportAiWarning, reportBuiltSummary } from "@/api/report-view";
+import { reportAiWarning } from "@/api/report-view";
 import type { AttachablePhoto } from "@/api/photo-selection-view";
-import { generateSummaryFromPhotos } from "@/api/summaries";
 import { createReportFromWalkthrough, listMyRecordedWalkthroughs } from "@/api/walkthroughs";
 import { markNewReport } from "@/lib/new-reports";
 import { radius, spacing, useTheme } from "@/theme";
@@ -39,6 +37,7 @@ import {
 } from "@/ui/icons";
 import {
   Badge,
+  Button,
   EmptyState,
   ErrorState,
   Icon,
@@ -62,14 +61,13 @@ const ICONS: Record<GenerateKind, LucideIcon> = {
   full_report: Sparkles,
   photo_report: Images,
   walkthrough_report: Video,
-  summary: Video,
   template: Library,
   blank_page: FileText,
 };
 
 type Step =
   | "menu"
-  | "summary"
+  | "full_report"
   | "photo_report"
   | "built_report"
   | "report_template"
@@ -148,8 +146,15 @@ export function GenerateReportSheet({
     void queryClient.invalidateQueries({ queryKey: ["document-tree", projectId] });
   };
 
-  const openPage = (pageId: string, isReport = false) => {
-    if (isReport) markNewReport(pageId);
+  /** Leaving a new report asks whether to save or discard it. */
+  const openReport = (reportId: string, isNew = true) => {
+    if (isNew) markNewReport(reportId);
+    refresh();
+    onClose();
+    router.push({ pathname: "/report/[reportId]", params: { reportId, projectId } });
+  };
+
+  const openPage = (pageId: string) => {
     refresh();
     onClose();
     router.push({ pathname: "/page/[pageId]", params: { pageId } });
@@ -158,63 +163,21 @@ export function GenerateReportSheet({
   const fail = (fallback: string) => (error: unknown) =>
     setFailure(error instanceof Error ? error.message : fallback);
 
-  /* The whole-job report reads every photo, so it asks for none. */
-  const full = useMutation({
-    mutationFn: () => generateComprehensiveReport({ projectId, idempotencyKey: randomUUID() }),
-    onSuccess: (result) => {
-      const detail = [
-        reportBuiltSummary(result),
-        emptyJobWarning(result.photoCount),
-        reportAiWarning(result),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-      // Straight into it, like every other report: leaving it asks whether to
-      // save or discard, and a "Later" here would skip the question.
-      Alert.alert("Report written", detail);
-      if (result.page) openPage(result.page.id, true);
-      else {
-        refresh();
-        onClose();
-      }
-    },
-    onError: fail("Could not write the report."),
-  });
-
-  const photoReport = useMutation({
-    mutationFn: (photoIds: string[]) =>
-      generatePhotoReportPage({
+  /* The whole job when no photos are given. */
+  const aiReport = useMutation({
+    mutationFn: (chosen?: string[]) =>
+      generateFullReport({
         projectId,
-        photoIds,
+        photoIds: chosen,
         photosPerPage: perPage,
         idempotencyKey: randomUUID(),
       }),
     onSuccess: (result) => {
-      if (result.aiFailed) {
-        Alert.alert(
-          "Created without AI text",
-          "The model could not be reached, so the report has its structure and photos but no written text yet.",
-        );
-      }
-      openPage(result.pageId, true);
+      const warning = reportAiWarning(result);
+      if (warning) Alert.alert("Created without AI text", warning);
+      openReport(result.reportId);
     },
-    onError: fail("Could not generate the report."),
-  });
-
-  const summary = useMutation({
-    mutationFn: (photoIds: string[]) =>
-      generateSummaryFromPhotos({ projectId, photoIds, idempotencyKey: randomUUID() }),
-    onSuccess: ({ summaryId }) => {
-      refresh();
-      void queryClient.invalidateQueries({ queryKey: ["project-summaries", projectId] });
-      onClose();
-      if (summaryId) {
-        router.push({ pathname: "/summary/[summaryId]", params: { summaryId } });
-      } else {
-        Alert.alert("Summary saved", "You will find it under Walkthroughs.");
-      }
-    },
-    onError: fail("Could not write the summary."),
+    onError: fail("Could not write the report."),
   });
 
   const blank = useMutation({
@@ -231,18 +194,15 @@ export function GenerateReportSheet({
   });
 
   const fromWalkthrough = useMutation({
-    mutationFn: (walkthroughId: string) => createReportFromWalkthrough(walkthroughId),
+    mutationFn: (walkthroughId: string) => createReportFromWalkthrough(walkthroughId, perPage),
     onSuccess: ({ reportId, alreadyExisted }) => {
       if (!reportId) return setFailure("Could not write the report.");
-      if (!alreadyExisted) markNewReport(reportId);
-      refresh();
-      onClose();
-      router.push({ pathname: "/report/[reportId]", params: { reportId, projectId } });
+      openReport(reportId, !alreadyExisted);
     },
     onError: fail("Could not write the report."),
   });
 
-  const busy = full.isPending || blank.isPending;
+  const busy = blank.isPending;
 
   const choose = (kind: GenerateKind) => {
     setFailure(null);
@@ -263,9 +223,6 @@ export function GenerateReportSheet({
           return;
         }
         goTo("walkthrough_report");
-        return;
-      case "full_report":
-        full.mutate();
         return;
       case "blank_page":
         blank.mutate();
@@ -305,9 +262,7 @@ export function GenerateReportSheet({
           {options.map((option, index) => {
             const newGroup = index === 0 || options[index - 1].group !== option.group;
             const lockedRow = option.pro && templatesLocked;
-            const running =
-              (option.kind === "full_report" && full.isPending) ||
-              (option.kind === "blank_page" && blank.isPending);
+            const running = option.kind === "blank_page" && blank.isPending;
             return (
               <View key={option.kind}>
                 {newGroup ? (
@@ -356,19 +311,11 @@ export function GenerateReportSheet({
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-                      <Text variant="bodyStrong">
-                        {running
-                          ? option.kind === "full_report"
-                            ? "Writing the report"
-                            : "Creating"
-                          : option.title}
-                      </Text>
+                      <Text variant="bodyStrong">{running ? "Creating" : option.title}</Text>
                       {lockedRow ? <Badge label="Pro" tone="neutral" variant="outline" /> : null}
                     </View>
                     <Text variant="caption" tone="muted">
-                      {running && option.kind === "full_report"
-                        ? "Reading every photo on the job. This can take a minute."
-                        : option.description}
+                      {option.description}
                     </Text>
                   </View>
                 </Pressable>
@@ -378,28 +325,32 @@ export function GenerateReportSheet({
         </View>
       </Sheet>
 
-      <ReportPhotoPickerSheet
-        visible={step === "summary"}
-        projectId={projectId}
-        title="Photos for the summary"
-        initial={photoIds}
-        max={MAX_GENERATE_PHOTOS}
-        confirmLabel={summary.isPending ? "Writing the summary" : "Write the summary"}
-        busy={summary.isPending}
-        options={
-          failure ? (
+      <Sheet
+        visible={step === "full_report"}
+        onClose={() => (aiReport.isPending ? undefined : onClose())}
+        title="The whole job"
+        subtitle="AI reads every photo, label and note on this project"
+      >
+        <View style={{ gap: spacing.md }}>
+          <PhotosPerPagePicker value={perPage} onChange={setPerPage} />
+          {failure ? (
             <Text variant="caption" tone="destructive">
               {failure}
             </Text>
-          ) : null
-        }
-        onClose={() => (summary.isPending ? undefined : onClose())}
-        onDone={(ids) => {
-          const bad = generatePhotoError(ids.length);
-          if (bad) setFailure(bad);
-          else summary.mutate(ids);
-        }}
-      />
+          ) : null}
+          <Button
+            label={aiReport.isPending ? "Writing. This can take a minute." : "Write the report"}
+            icon={Sparkles}
+            fullWidth
+            loading={aiReport.isPending}
+            disabled={aiReport.isPending}
+            onPress={() => {
+              setFailure(null);
+              aiReport.mutate(undefined);
+            }}
+          />
+        </View>
+      </Sheet>
 
       <ReportPhotoPickerSheet
         visible={step === "photo_report"}
@@ -407,8 +358,8 @@ export function GenerateReportSheet({
         title="Photos for the report"
         initial={photoIds}
         max={MAX_GENERATE_PHOTOS}
-        confirmLabel={photoReport.isPending ? "Writing the report" : "Generate report"}
-        busy={photoReport.isPending}
+        confirmLabel={aiReport.isPending ? "Writing the report" : "Write the report"}
+        busy={aiReport.isPending}
         options={
           <View style={{ gap: spacing.sm }}>
             <PhotosPerPagePicker value={perPage} onChange={setPerPage} />
@@ -419,11 +370,11 @@ export function GenerateReportSheet({
             ) : null}
           </View>
         }
-        onClose={() => (photoReport.isPending ? undefined : onClose())}
+        onClose={() => (aiReport.isPending ? undefined : onClose())}
         onDone={(ids) => {
           const bad = generatePhotoError(ids.length);
           if (bad) setFailure(bad);
-          else photoReport.mutate(ids);
+          else aiReport.mutate(ids);
         }}
       />
 
@@ -461,6 +412,9 @@ export function GenerateReportSheet({
             {failure}
           </Text>
         ) : null}
+        <View style={{ marginBottom: spacing.md }}>
+          <PhotosPerPagePicker value={perPage} onChange={setPerPage} />
+        </View>
         {walkthroughs.isLoading ? (
           <SkeletonList rows={3} />
         ) : walkthroughs.error ? (

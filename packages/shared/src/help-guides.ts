@@ -313,13 +313,16 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       {
         id: "walkthrough-ai-summary",
         title: "The AI Summary of a walkthrough",
-        summary: "A written report of the walk, with every photo described.",
+        summary: "A short recap of one walk, with every photo described.",
         steps: [
           "Open a finished walkthrough. You get the recording, with the photos you took along the way beneath it.",
-          "Open its Summary from the same page. It is a written report of the walk, drafted from what you said and the photos you took.",
+          "Open its Summary from the same page. It is a short recap of that one walk, written from what you said and the photos you took.",
           "Every photo in it has a note on what was being done in that shot. Click the text or a note to correct it.",
         ],
         tips: [
+          "Each walkthrough has one Summary. It is written once and you edit it from there. Try again shows only if AI could not write it, and if you delete it you can have a new one written.",
+          "Photos that finish uploading later are added on their own, unless you have already edited the Summary.",
+          "A Summary is not a report and does not count toward your monthly AI reports. For the full document with a title page, make a report from the walkthrough.",
           "A recording nobody spoke over still gets a Summary. It is written from the photos and their captions instead, and says so rather than inventing narration.",
         ],
       },
@@ -360,7 +363,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         steps: [
           "Open a project, go to the Reports tab and click New report.",
           "Write it myself starts blank or from a report template. The job's name, address and client are filled in for you.",
-          "Write it for me has AI write the first draft from the whole job, from photos you pick, or from a walkthrough you recorded.",
+          "Write it for me has AI write the first draft from the whole job, from photos you pick, or from a walkthrough you recorded. Choose how many photos go on a page first. All three give you the same report: a title page, sections with photos, and a conclusion.",
           "Check it, edit anything you like, then share it by link or download the PDF.",
           "Every report is in the Reports tab, marked with how it was made.",
         ],
@@ -371,12 +374,11 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
       },
       {
         id: "generate-document",
-        title: "Use selected photos in a report or summary",
+        title: "Use selected photos in a report",
         summary: "Pick the photos first, then say what to make.",
         steps: [
           "Select photos in a project or in the Gallery.",
           "Click Report, then New report, to write one yourself with those photos in it or have AI write one from them. Add to existing report files them into one you already have.",
-          "Click Generate, then AI Summary, for a short shareable brief. It is saved under Walkthroughs.",
           "Contracts, invoices, timesheets and forms are in the project's Documents tab, under New document.",
           'Your Daily Log is not in either menu, because you never have to ask for it: it writes itself when you finish adding photos. See "Your daily log, written for you".',
         ],

@@ -115,8 +115,8 @@ export function uploadHoldMessage(queued: QueuedWalkthroughPhotos): string | nul
  * Photos on the walk that the summary does not include.
  *
  * Snaps that land after the summary was written are the usual cause. Counted
- * so the screen can say so and offer Regenerate, rather than presenting a
- * report that is quietly missing pictures.
+ * so they can be written in, or the screen can say so, rather than presenting a
+ * summary that is quietly missing pictures.
  */
 export function newPhotosSinceSummary(
   walkPhotoIds: readonly string[],
@@ -127,7 +127,8 @@ export function newPhotosSinceSummary(
 }
 
 /** The line that goes with `newPhotosSinceSummary`, or null when there are none. */
-export function newPhotosMessage(count: number): string | null {
+export function newPhotosMessage(count: number, adding = false): string | null {
   if (count <= 0) return null;
-  return `${count === 1 ? "1 new photo" : `${count} new photos`} since this report. Regenerate to include ${count === 1 ? "it" : "them"}.`;
+  if (adding) return "Adding photos that uploaded late.";
+  return `${count === 1 ? "1 photo" : `${count} photos`} uploaded after this summary was edited, so your words were left alone. Delete it to have a new one written with every photo.`;
 }
