@@ -43,6 +43,7 @@ import {
   generateProjectPage,
   listDocumentTemplates,
 } from "@/lib/project-pages.functions";
+import { markNewReport } from "@/features/projects/utils/new-report";
 import { createReportFromWalkthrough } from "@/lib/walkthroughs.functions";
 import { PhotosPerPagePicker } from "@/features/projects/components/PhotosPerPagePicker";
 import { SelectPhotosForPageDialog } from "@/features/projects/components/SelectPhotosForPageDialog";
@@ -158,7 +159,9 @@ export function NewReportDialog({
     ? templates.filter((t) => `${t.name} ${t.group}`.toLowerCase().includes(query))
     : templates;
 
-  function finish(to: "page" | "built", id: string) {
+  function finish(to: "page" | "built", id: string, isNew = true) {
+    // Its editor asks "save or discard" on the way out.
+    if (isNew) markNewReport(id);
     setTemplateId(null);
     setPickingPhotos(false);
     onOpenChange(false);
@@ -212,12 +215,12 @@ export function NewReportDialog({
   }
 
   /** Every AI report ends the same way, whatever it read. */
-  async function draft(run: () => Promise<{ to: "page" | "built"; id: string }>) {
+  async function draft(run: () => Promise<{ to: "page" | "built"; id: string; isNew?: boolean }>) {
     setBusy("ai");
     try {
-      const { to, id } = await run();
+      const { to, id, isNew } = await run();
       void refresh();
-      finish(to, id);
+      finish(to, id, isNew);
     } catch (e: any) {
       toast.error(e?.message ?? "Could not write the report");
     } finally {
@@ -241,7 +244,7 @@ export function NewReportDialog({
       });
       if (!res.reportId) throw new Error("Could not write the report");
       if (res.alreadyExisted) toast.message("This walkthrough already has a report");
-      return { to: "built", id: res.reportId };
+      return { to: "built", id: res.reportId, isNew: !res.alreadyExisted };
     });
   }
 

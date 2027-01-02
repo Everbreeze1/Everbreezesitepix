@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate, useParams } from "@tanstack/react-router";
 import {
   DndContext,
   closestCenter,
@@ -57,6 +57,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { toast } from "sonner";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { ReportDocument, type ReportDocModel } from "@/components/ReportDocument";
+import { useSaveOrDiscard } from "@/features/projects/components/use-save-or-discard";
 import { PhotosPerPagePicker } from "@/features/projects/components/PhotosPerPagePicker";
 import { ReviewAskStatus } from "@/features/projects/components/ReviewAskStatus";
 import { sanitizeCaption, type TaskReportSection } from "@everlumen/shared";
@@ -172,7 +173,7 @@ export function ReportBuilderPage() {
         navigate({
           to: "/projects/$projectId",
           params: { projectId },
-          search: { panel: "documents" },
+          search: { panel: "reports" },
         });
         return;
       }
@@ -284,6 +285,65 @@ export function ReportBuilderPage() {
       }
     };
   }, [reportId]);
+  function dropTimers() {
+    if (reportSaveTimer.current) window.clearTimeout(reportSaveTimer.current);
+    for (const t of sectionTimers.current.values()) window.clearTimeout(t);
+  }
+
+  /** Write everything still waiting now. False if any of it did not land. */
+  async function saveNow(): Promise<boolean> {
+    dropTimers();
+    const meta = reportPending.current;
+    reportPending.current = {};
+    const waiting = new Map(sectionPending.current);
+    sectionPending.current.clear();
+    let failed: string | null = null;
+    if (Object.keys(meta).length) {
+      const { error } = await (supabase as any)
+        .from("project_reports")
+        .update(meta)
+        .eq("id", reportId);
+      if (error) {
+        reportPending.current = { ...meta, ...reportPending.current };
+        failed = error.message;
+      }
+    }
+    for (const [sid, payload] of waiting) {
+      const { error } = await (supabase as any)
+        .from("project_report_sections")
+        .update(payload)
+        .eq("id", sid);
+      if (error) {
+        sectionPending.current.set(sid, { ...payload, ...sectionPending.current.get(sid) });
+        failed = error.message;
+      }
+    }
+    if (failed) toast.error("Save failed", { description: failed });
+    return !failed;
+  }
+
+  /** A report made a moment ago: leaving asks whether to save or discard it. */
+  const newReport = useSaveOrDiscard({
+    reportId,
+    save: saveNow,
+    discard: async () => {
+      const { data, error } = await (supabase as any)
+        .from("project_reports")
+        .delete()
+        .eq("id", reportId)
+        .select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("You can only discard a report you made.");
+      dropTimers();
+      reportPending.current = {};
+      sectionPending.current.clear();
+    },
+  });
+  useBlocker({
+    shouldBlockFn: () => (newReport.undecided && report ? newReport.shouldStay() : false),
+    enableBeforeUnload: false,
+  });
+
   function flashSaved() {
     setSavingFlash("saved");
     window.setTimeout(() => setSavingFlash("idle"), 1200);
@@ -502,6 +562,7 @@ export function ReportBuilderPage() {
     if (!shareUrl) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
+      newReport.keep();
       toast.success("Link copied");
     } catch {
       toast.error("Couldn't copy");
@@ -569,10 +630,11 @@ export function ReportBuilderPage() {
 
   return (
     <div className="container mx-auto max-w-5xl px-4 py-6">
+      {newReport.dialog}
       {/* Top bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Button asChild variant="ghost" size="sm">
-          <Link to="/projects/$projectId" params={{ projectId }} search={{ panel: "documents" }}>
+          <Link to="/projects/$projectId" params={{ projectId }} search={{ panel: "reports" }}>
             <ArrowLeft className="mr-1 h-4 w-4" /> Back to project
           </Link>
         </Button>
@@ -582,8 +644,22 @@ export function ReportBuilderPage() {
               ? "Saving…"
               : savingFlash === "saved"
                 ? "Saved"
-                : "Auto-save on"}
+                : newReport.undecided
+                  ? "New report"
+                  : "Auto-save on"}
           </span>
+          {newReport.undecided && (
+            <Button
+              size="sm"
+              onClick={async () => {
+                if (!(await saveNow())) return;
+                newReport.keep();
+                toast.success("Report saved");
+              }}
+            >
+              <Check className="mr-1 h-4 w-4" /> Save
+            </Button>
+          )}
           <Button
             variant={preview ? "default" : "outline"}
             size="sm"

@@ -14,6 +14,7 @@ import {
 import { buildReportDocument } from "@/api/report-document";
 import { isReportShared, shareTogglePatch } from "@/api/report-view";
 import { openShareSheet, publicUrl } from "@/api/sharing";
+import { keepNewReport } from "@/lib/new-reports";
 import { spacing, useLayout, useTheme } from "@/theme";
 import { Download, EllipsisVertical, Link2, PenLine, Share2 } from "@/ui/icons";
 import { Button, ErrorState, Icon, IconButton, SkeletonList, Text } from "@/ui";
@@ -224,8 +225,10 @@ export function ReportReader({
           disabled={turnOn.isPending}
           onPress={() =>
             withLink("Sharing", () => {
-              if (link) void openShareSheet(link, report.title);
-              else Alert.alert("No link", "Sharing is not set up for this workspace.");
+              if (link) {
+                keepNewReport(report.id);
+                void openShareSheet(link, report.title);
+              } else Alert.alert("No link", "Sharing is not set up for this workspace.");
             })
           }
         />

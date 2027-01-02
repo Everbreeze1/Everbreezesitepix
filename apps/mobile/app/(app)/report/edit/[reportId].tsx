@@ -4,6 +4,8 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { FormattingDock } from "@/components/FormattingDock";
 import { ReportEditor } from "@/components/ReportEditor";
+import { keepNewReport } from "@/lib/new-reports";
+import { useSaveOrDiscard } from "@/lib/use-save-or-discard";
 import { HIT_TARGET, spacing } from "@/theme";
 import { Text } from "@/ui";
 
@@ -31,6 +33,8 @@ export default function EditReportScreen() {
     },
     [queryClient, reportId],
   );
+
+  useSaveOrDiscard({ kind: "report", id: reportId });
 
   const close = () => {
     if (router.canGoBack()) router.back();
@@ -68,6 +72,7 @@ export default function EditReportScreen() {
             reportId={reportId}
             projectId={projectId ?? null}
             onDeleted={() => {
+              keepNewReport(reportId);
               /*
                * Deleted from inside the editor. One step back: the reader under
                * this screen reads the row again, finds it gone and closes itself.

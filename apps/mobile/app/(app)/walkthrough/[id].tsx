@@ -54,6 +54,7 @@ import { goBack } from "@/lib/navigation";
 import { useMyPermissions } from "@/lib/use-access";
 import { openShareSheet } from "@/api/sharing";
 import { SummaryReport } from "@/components/walkthrough/SummaryReport";
+import { markNewReport } from "@/lib/new-reports";
 import { radius, spacing, useLayout, useTheme } from "@/theme";
 import {
   CloudUpload,
@@ -380,6 +381,7 @@ export default function WalkthroughDetailScreen() {
       const result = await createReportFromWalkthrough(id);
       setNotice(reportResultMessage(result));
       if (canOpenReport(result)) {
+        if (!result.alreadyExisted) markNewReport(result.reportId!);
         router.push({
           pathname: "/report/[reportId]",
           params: { reportId: result.reportId! },

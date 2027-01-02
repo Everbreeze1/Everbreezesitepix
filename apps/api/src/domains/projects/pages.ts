@@ -1011,16 +1011,45 @@ export async function updateProjectPageService(
   return { ok: true, updatedAt: updated[0].updated_at };
 }
 
+/** How long a page counts as one its maker has just made. */
+const DISCARD_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export const deleteProjectPageInputSchema = z.object({ pageId: z.string().uuid() });
 export async function deleteProjectPageService(
   ctx: AuthedContext,
   data: z.infer<typeof deleteProjectPageInputSchema>,
 ) {
-  const { error } = await (ctx.supabase as any)
+  const { data: removed, error } = await (ctx.supabase as any)
     .from("project_pages")
     .delete()
-    .eq("id", data.pageId);
+    .eq("id", data.pageId)
+    .select("id");
   if (error) throw new Error(error.message);
+  if (removed?.length) return { ok: true };
+
+  /*
+   * Nothing went, which the database reports as success. Restricted crew may
+   * not delete pages, but anyone may throw away a page they made themselves
+   * today: that is "Discard" on a new report, not removing a record.
+   */
+  const { data: page } = await (ctx.supabase as any)
+    .from("project_pages")
+    .select("created_by, created_at")
+    .eq("id", data.pageId)
+    .maybeSingle();
+  if (!page) return { ok: true };
+  const age = Date.now() - Date.parse(page.created_at);
+  if (page.created_by !== ctx.userId || !(age < DISCARD_WINDOW_MS)) {
+    throw Object.assign(new Error("You don't have permission to delete this page."), {
+      status: 403,
+    });
+  }
+  const { error: discardError } = await (getSupabaseAdmin() as any)
+    .from("project_pages")
+    .delete()
+    .eq("id", data.pageId)
+    .eq("created_by", ctx.userId);
+  if (discardError) throw new Error(discardError.message);
   return { ok: true };
 }
 

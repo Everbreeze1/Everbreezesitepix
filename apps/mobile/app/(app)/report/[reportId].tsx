@@ -1,4 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
+import { keepNewReport } from "@/lib/new-reports";
+import { useSaveOrDiscard } from "@/lib/use-save-or-discard";
 import { ReportReader } from "@/components/ReportReader";
 
 /**
@@ -17,6 +19,8 @@ export default function ReportScreen() {
     projectId?: string;
   }>();
 
+  useSaveOrDiscard({ kind: "report", id: reportId });
+
   return (
     <>
       <Stack.Screen options={{ title: "Report" }} />
@@ -31,6 +35,7 @@ export default function ReportScreen() {
             })
           }
           onDeleted={() => {
+            keepNewReport(reportId);
             if (router.canGoBack()) router.back();
           }}
         />

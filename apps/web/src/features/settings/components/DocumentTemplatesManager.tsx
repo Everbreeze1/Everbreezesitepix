@@ -1,3 +1,4 @@
+import { markNewReport } from "@/features/projects/utils/new-report";
 import {
   useEffect,
   useMemo,
@@ -1548,6 +1549,10 @@ export function DocumentTemplatesManager({ teamId, canManage, initialTab = "docu
             project={useIn?.project ?? null}
             onOpenChange={(o) => !o && setUseIn(null)}
             onCreated={(projectId, pageId) => {
+              const used = useIn?.template;
+              if (used && templateFiling(used.name, used.body?.filesUnder) === "report") {
+                markNewReport(pageId);
+              }
               setUseIn(null);
               // Straight into the new page: the point of "use" is to end up with the
               // document open, not back on a settings screen wondering if it worked.

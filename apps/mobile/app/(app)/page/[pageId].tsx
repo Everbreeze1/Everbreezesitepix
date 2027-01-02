@@ -15,6 +15,8 @@ import {
   type FormattedTextEditorHandle,
 } from "@/components/FormattedTextEditor";
 import { FormattingDock } from "@/components/FormattingDock";
+import { keepNewReport } from "@/lib/new-reports";
+import { useSaveOrDiscard } from "@/lib/use-save-or-discard";
 import { spacing, typography, useTheme } from "@/theme";
 import { FileText, Library, Link2, TriangleAlert } from "@/ui/icons";
 import {
@@ -161,7 +163,22 @@ export default function PageScreen() {
   // never blurs a field) is not lost to the back button.
   const commitRef = useRef<() => void>(() => {});
   commitRef.current = commit;
-  useFocusEffect(useCallback(() => () => commitRef.current(), []));
+  const discarded = useRef(false);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (!discarded.current) commitRef.current();
+      },
+      [],
+    ),
+  );
+  useSaveOrDiscard({
+    kind: "page",
+    id: pageId,
+    onDiscarded: () => {
+      discarded.current = true;
+    },
+  });
 
   const dirty =
     loaded &&
@@ -236,6 +253,7 @@ export default function PageScreen() {
       void queryClient.invalidateQueries({ queryKey });
       setFailure(null);
       if (!enable) return;
+      if (pageId) keepNewReport(pageId);
       const url = publicUrl("pages", token);
       if (!url) {
         setFailure("Sharing is not set up for this workspace, so there is no link to send.");
@@ -354,6 +372,7 @@ export default function PageScreen() {
                     disabled={askedToSave && !savedByHand}
                     onPress={() => {
                       setAskedToSave(true);
+                      if (pageId) keepNewReport(pageId);
                       commit();
                     }}
                   />
