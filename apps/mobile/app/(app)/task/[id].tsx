@@ -73,12 +73,14 @@ import {
 } from "@/api/task-status";
 import { ProjectSubPageHeader } from "@/components/ProjectSubPageHeader";
 import { PhotoViewer } from "@/components/photo-viewer";
+import { ReportPhotoPickerSheet } from "@/components/ReportPhotoPickerSheet";
 import { TaskEditorSheet } from "@/components/TaskEditorSheet";
 import { TaskPhotoStatusSheet, TASK_PHOTO_STATUS_ICONS } from "@/components/TaskPhotoStatusSheet";
 import { useAuth } from "@/lib/auth";
 import { revealOffset } from "@/lib/reveal-offset";
 import { useTaskViewer } from "@/lib/use-access";
 import { MY_OPEN_TASKS } from "@/lib/my-tasks-key";
+import { taskPhotosKey, useChangeTaskPhotos } from "@/lib/use-change-task-photos";
 import { useSetTaskPhotoStatus } from "@/lib/use-task-photo-status";
 import { useSetTaskStatus } from "@/lib/use-task-status";
 import { taskEditRowId, type TaskEditPayload } from "@/offline/handlers";
@@ -89,6 +91,7 @@ import {
   Calendar,
   ChevronDown,
   Eye,
+  ImagePlus,
   Images,
   MessageSquare,
   PenLine,
@@ -178,8 +181,7 @@ export default function TaskDetailScreen() {
   const rights = taskEditRights(viewer, task);
 
   const photosQuery = useQuery({
-    // "rows": older saved results lack the columns the photo viewer needs.
-    queryKey: ["task-photos", id, "rows", task?.photo_ids?.length ?? 0],
+    queryKey: taskPhotosKey(id, task?.photo_ids),
     queryFn: () => getTaskPhotoState(id!, task?.photo_ids ?? []),
     enabled: Boolean(id) && Boolean(task?.photo_ids?.length),
   });
@@ -194,6 +196,25 @@ export default function TaskDetailScreen() {
   /** The photo open full screen, and the one whose status is being chosen. */
   const [openPhotoId, setOpenPhotoId] = useState<string | null>(null);
   const [statusPhotoId, setStatusPhotoId] = useState<string | null>(null);
+  const changePhotos = useChangeTaskPhotos();
+  const [pickingPhotos, setPickingPhotos] = useState(false);
+  const photosOnTask = useMemo(() => new Set(task?.photo_ids ?? []), [task?.photo_ids]);
+
+  /** A finished task reopens when it gains a photo, so that is asked first. */
+  const startAddingPhotos = () => {
+    if (!task || normaliseStatus(task.status) !== "done") {
+      setPickingPhotos(true);
+      return;
+    }
+    Alert.alert(
+      "This task is done",
+      "Adding a photo opens it again, until that photo is marked done too.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Add photos", onPress: () => setPickingPhotos(true) },
+      ],
+    );
+  };
 
   const photoUrls = useMemo(
     () => Object.fromEntries((photoState?.photos ?? []).map((photo) => [photo.id, photo.url])),
@@ -585,9 +606,9 @@ export default function TaskDetailScreen() {
             />
           ) : null}
 
-          {photoState && photoState.photos.length > 0 ? (
-            <TaskSection icon={Images} title="Photos" count={photoState.photos.length}>
-              {progress && !photoState.unavailable ? (
+          {task ? (
+            <TaskSection icon={Images} title="Photos" count={photoState?.photos.length ?? 0}>
+              {progress && progress.total > 0 && !photoState?.unavailable ? (
                 <ProgressBar
                   value={progress.done}
                   total={progress.total}
@@ -595,23 +616,36 @@ export default function TaskDetailScreen() {
                   showLabel
                 />
               ) : null}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View style={{ flexDirection: "row", gap: spacing.sm }}>
-                  {photoState.photos.map((photo) => (
-                    <TaskPhotoTile
-                      key={photo.id}
-                      photo={photo}
-                      status={
-                        photoState.unavailable || photo.markedUp
-                          ? null
-                          : taskPhotoStatus(photoState.items, photo.id)
-                      }
-                      onOpen={() => setOpenPhotoId(photo.id)}
-                      onStatus={() => setStatusPhotoId(photo.id)}
-                    />
-                  ))}
-                </View>
-              </ScrollView>
+              {photoState && photoState.photos.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={{ flexDirection: "row", gap: spacing.sm }}>
+                    {photoState.photos.map((photo) => (
+                      <TaskPhotoTile
+                        key={photo.id}
+                        photo={photo}
+                        status={
+                          photoState.unavailable || photo.markedUp
+                            ? null
+                            : taskPhotoStatus(photoState.items, photo.id)
+                        }
+                        onOpen={() => setOpenPhotoId(photo.id)}
+                        onStatus={() => setStatusPhotoId(photo.id)}
+                      />
+                    ))}
+                  </View>
+                </ScrollView>
+              ) : photosQuery.error ? (
+                <Text variant="caption" tone="destructive">
+                  Could not load this task's photos.
+                </Text>
+              ) : null}
+              <Button
+                label={photosOnTask.size > 0 ? "Add more photos" : "Add photos from this project"}
+                icon={ImagePlus}
+                variant="secondary"
+                fullWidth
+                onPress={startAddingPhotos}
+              />
             </TaskSection>
           ) : null}
 
@@ -891,6 +925,25 @@ export default function TaskDetailScreen() {
             projectId: projectId ?? task.project_id,
             status,
           });
+        }}
+        onRemove={
+          task && rights.canEdit && statusPhotoId
+            ? () => void changePhotos(task, { remove: [statusPhotoId] })
+            : undefined
+        }
+      />
+
+      <ReportPhotoPickerSheet
+        visible={pickingPhotos}
+        projectId={projectId ?? task?.project_id}
+        title="Photos for this task"
+        exclude={photosOnTask}
+        confirmLabel="Add to task"
+        fresh
+        onClose={() => setPickingPhotos(false)}
+        onDone={(ids) => {
+          setPickingPhotos(false);
+          if (task) void changePhotos(task, { add: ids });
         }}
       />
 

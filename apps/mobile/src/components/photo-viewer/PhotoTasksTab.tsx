@@ -121,9 +121,10 @@ export function PhotoTasksTab({
     requestSync();
   };
 
-  const create = async (draft: TaskDraft) => {
+  const create = async (draft: TaskDraft, morePhotoIds: string[]) => {
     if (!projectId || !user?.id) return;
     const taskId = randomUUID();
+    const photoIds = [photoId, ...morePhotoIds];
     const optimistic: TaskRow = {
       id: taskId,
       project_id: projectId,
@@ -135,7 +136,7 @@ export function PhotoTasksTab({
       completed_at: null,
       assignee_user_id: draft.assignee_user_id,
       assignee_email: draft.assignee_email,
-      photo_ids: [photoId],
+      photo_ids: photoIds,
       position: 0,
       updated_at: new Date().toISOString(),
     };
@@ -146,7 +147,7 @@ export function PhotoTasksTab({
     }));
     setComposing(false);
     const payload: TaskCreatePayload & { invalidate: unknown[][] } = {
-      input: { id: taskId, projectId, createdBy: user.id, photoIds: [photoId], ...draft },
+      input: { id: taskId, projectId, createdBy: user.id, photoIds, ...draft },
       invalidate: [[...key], ["project-tasks", projectId]],
     };
     await enqueue({ id: taskCreateRowId(taskId), kind: "task_create", projectId, payload });
@@ -315,7 +316,8 @@ export function PhotoTasksTab({
           visible={composing}
           onClose={() => setComposing(false)}
           projectId={projectId}
-          onSave={(draft) => void create(draft)}
+          fromPhotoId={photoId}
+          onSave={(draft, photoIds) => void create(draft, photoIds)}
         />
       ) : null}
     </View>

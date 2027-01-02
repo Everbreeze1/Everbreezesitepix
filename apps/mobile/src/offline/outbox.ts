@@ -34,7 +34,8 @@ export type OutboxKind =
   | "workflow_item_patch"
   | "workflow_phase_patch"
   | "site_log_patch"
-  | "task_photo_patch";
+  | "task_photo_patch"
+  | "task_photos";
 
 export type OutboxState = "pending" | "sending" | "failed" | "done";
 

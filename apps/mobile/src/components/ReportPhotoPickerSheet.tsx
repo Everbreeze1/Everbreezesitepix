@@ -11,18 +11,23 @@ import { Badge, Button, EmptyState, PhotoThumb, Sheet, SkeletonList, Text } from
 export const REPORT_PHOTO_LIMIT = 150;
 
 /** The job's photos for any report picker, cached under one key. */
-export function useReportPhotos(projectId: string | null | undefined, enabled = true) {
+export function useReportPhotos(
+  projectId: string | null | undefined,
+  enabled = true,
+  staleTime = 5 * 60 * 1000,
+) {
   return useQuery({
     queryKey: ["report-photos", projectId],
     queryFn: () => listProjectPhotoPage(projectId!, null, REPORT_PHOTO_LIMIT),
     enabled: Boolean(projectId) && enabled,
-    staleTime: 5 * 60 * 1000,
+    staleTime,
   });
 }
 
 /**
  * Choose photos from a job, for any report kind: a section, the cover, the
- * legacy report grid, or the photos an AI document is drafted from.
+ * legacy report grid, or the photos an AI document is drafted from. Tasks use
+ * it too.
  *
  * A grid, because the picture is the answer. The result is in the job's own
  * order rather than tap order, so a report reads chronologically.
@@ -36,6 +41,7 @@ export function ReportPhotoPickerSheet({
   max,
   confirmLabel = "Use these",
   busy = false,
+  fresh = false,
   options,
   onClose,
   onDone,
@@ -49,13 +55,15 @@ export function ReportPhotoPickerSheet({
   max?: number;
   confirmLabel?: string;
   busy?: boolean;
+  /** Check for new photos on every open, for a picture taken a moment ago. */
+  fresh?: boolean;
   /** Extra controls above the button, such as photos per page. */
   options?: ReactNode;
   onClose: () => void;
   onDone: (ids: string[]) => void;
 }) {
   const theme = useTheme();
-  const photosQuery = useReportPhotos(projectId, visible);
+  const photosQuery = useReportPhotos(projectId, visible, fresh ? 0 : undefined);
   const photos: PhotoListItem[] = photosQuery.data?.photos ?? [];
   const urls = photosQuery.data?.urls ?? {};
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initial));

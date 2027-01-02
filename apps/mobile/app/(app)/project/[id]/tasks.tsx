@@ -148,7 +148,7 @@ export default function ProjectTasksScreen() {
    * basement is recorded rather than lost.
    */
   const createTask = useCallback(
-    async (draft: TaskDraft) => {
+    async (draft: TaskDraft, photoIds: string[]) => {
       if (!id || !user?.id) return;
       const taskId = randomUUID();
 
@@ -163,7 +163,7 @@ export default function ProjectTasksScreen() {
         completed_at: null,
         assignee_user_id: draft.assignee_user_id,
         assignee_email: draft.assignee_email,
-        photo_ids: [],
+        photo_ids: photoIds,
         // The database owns the real ordering; this only places the row in the
         // list until the next read replaces it.
         position: tasks.length,
@@ -179,6 +179,7 @@ export default function ProjectTasksScreen() {
           id: taskId,
           projectId: id,
           createdBy: user.id,
+          photoIds,
           ...draft,
         },
         invalidate: [queryKey],
@@ -368,7 +369,7 @@ export default function ProjectTasksScreen() {
         visible={composing}
         onClose={() => setComposing(false)}
         projectId={id ?? ""}
-        onSave={(draft) => void createTask(draft)}
+        onSave={(draft, photoIds) => void createTask(draft, photoIds)}
       />
     </>
   );

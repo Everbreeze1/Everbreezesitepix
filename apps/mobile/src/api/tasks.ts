@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { changedPhotoIds, type TaskPhotoChange } from "./task-photo-change";
 import type { TaskPriority, TaskStatus } from "./task-status";
 
 /**
@@ -142,6 +143,30 @@ export async function applyTaskEdit(taskId: string, draft: Partial<TaskDraft>): 
     .eq("id", taskId);
 
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Put photos on a task, or take them off.
+ *
+ * Reads the list first and applies the change to it: see `changedPhotoIds`.
+ * False when the task is gone, or is no longer this person's to change.
+ */
+export async function changeTaskPhotos(taskId: string, change: TaskPhotoChange): Promise<boolean> {
+  const { data: task, error: readError } = await supabase
+    .from("tasks")
+    .select("photo_ids")
+    .eq("id", taskId)
+    .maybeSingle();
+  if (readError) throw new Error(readError.message);
+  if (!task) return false;
+
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ photo_ids: changedPhotoIds(task.photo_ids, change) } as never)
+    .eq("id", taskId)
+    .select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
 
 /**
