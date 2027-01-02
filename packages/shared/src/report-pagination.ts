@@ -14,7 +14,7 @@
 // the bottom margin) stays inside the PDF renderer as *additional* pages; this
 // module fixes the boundaries the author asked for.
 
-import { parseRich, richIsEmpty, type RichBlock } from "./report-rich";
+import { parseRich, type RichBlock } from "./report-rich";
 
 /**
  * US Letter geometry, owned in one place.
@@ -60,13 +60,39 @@ export interface SectionPagePlan<P> {
   photos: P[];
 }
 
+/** Characters of 11pt body text that fit across the page, rounded down. */
+const CHARS_PER_LINE = 85;
+
+/**
+ * Roughly how many lines a page's text takes, from its length alone.
+ *
+ * An estimate on purpose: measuring would need font metrics, and then the
+ * browser and pdf-lib would stop agreeing about where pages begin. A heading
+ * counts double because it is set larger.
+ */
+function estimatedLines(blocks: RichBlock[]): number {
+  const lines = (runs: Array<{ text: string }>) => {
+    const text = runs.map((r) => r.text).join("");
+    return text
+      .split("\n")
+      .reduce((n, line) => n + Math.max(1, Math.ceil(line.length / CHARS_PER_LINE)), 0);
+  };
+  return blocks.reduce((n, b) => {
+    if (b.type === "pageBreak") return n;
+    if (b.type === "list") return n + b.items.reduce((m, item) => m + lines(item), 0);
+    return n + lines(b.runs) * (b.type === "heading" ? 2 : 1);
+  }, 0);
+}
+
 /**
  * The page boundaries for one section: its body split on explicit breaks, then
  * its photos batched `photosPerPage` at a time.
  *
- * A photos-only section stays a single page - that is the common "gallery
- * section", and forcing its first batch onto a second sheet would leave a page
- * holding nothing but a heading.
+ * The first batch joins the last page of text when that text is short. Giving
+ * it a sheet of its own left a page holding a heading and one line, with the
+ * photo it describes on the next. Long text still keeps its page, and the more
+ * photos share a page the less text may sit above them, because their rows
+ * shrink to make the room.
  */
 export function planSectionPages<P>(input: {
   body: string | null | undefined;
@@ -85,8 +111,10 @@ export function planSectionPages<P>(input: {
     batches.push(input.photos.slice(i, i + perPage));
   }
 
-  if (batches.length && pages.length === 1 && richIsEmpty(input.body)) {
-    pages[0].photos = batches.shift()!;
+  const last = pages[pages.length - 1];
+  const roomForLines = perPage <= 2 ? 8 : 4;
+  if (batches.length && estimatedLines(last.blocks) <= roomForLines) {
+    last.photos = batches.shift()!;
   }
   for (const b of batches) pages.push({ blocks: [], photos: b });
 

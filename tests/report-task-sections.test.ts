@@ -106,6 +106,12 @@ describe("the body states where the work stands", () => {
     );
   });
 
+  it("does not say All 1 photo", () => {
+    expect(body([state("p1", "done")], { photo_ids: ["p1"] })).toContain(
+      "<strong>Completed.</strong> 1 photo signed off.",
+    );
+  });
+
   it("says how much is left in the middle of a job", () => {
     expect(body([state("p1", "done")])).toContain(
       "<strong>In progress.</strong> 1 of 3 photos done, 2 still outstanding.",

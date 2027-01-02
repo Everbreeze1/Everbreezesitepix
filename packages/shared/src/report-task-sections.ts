@@ -150,7 +150,8 @@ export function buildTaskReportSection(
 
   const photoWord = total === 1 ? "photo" : "photos";
   if (done === total) {
-    parts.push(`<p><strong>Completed.</strong> All ${total} ${photoWord} signed off.</p>`);
+    const count = total === 1 ? "1 photo" : `All ${total} photos`;
+    parts.push(`<p><strong>Completed.</strong> ${count} signed off.</p>`);
   } else if (done === 0) {
     parts.push(`<p><strong>Not started.</strong> ${total} ${photoWord} outstanding.</p>`);
   } else {

@@ -63,17 +63,6 @@ export function normaliseIdList(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
 }
 
-/**
- * The position for a new section: one past the highest in use.
- *
- * Not `sections.length`. Deleting a section leaves a gap and never renumbers,
- * so counting survivors would reuse a position somebody still holds and the
- * two would sort arbitrarily in the builder and in the exported PDF.
- */
-export function nextSectionPosition(sections: ReadonlyArray<{ position: number }>): number {
-  return sections.reduce((max, s) => Math.max(max, s.position), -1) + 1;
-}
-
 /** Move one item; out of range returns the same array so an end arrow is inert. */
 export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) {

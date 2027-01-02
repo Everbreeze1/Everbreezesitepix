@@ -1,3 +1,4 @@
+import { builtReportMaking, placeNewSection } from "@everlumen/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, useWindowDimensions, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -19,7 +20,6 @@ import {
 import {
   addPhotos,
   moveItem,
-  nextSectionPosition,
   removePhoto,
   renumberSections,
   setPhotoCaption,
@@ -229,10 +229,20 @@ export function ReportEditor({
   };
 
   const addSection = useMutation({
-    mutationFn: () => addReportSection({ reportId, position: nextSectionPosition(sections) }),
-    onSuccess: (section) => {
+    // At the end, but above a closing "Conclusion".
+    mutationFn: async () => {
+      const { position, moveDown } = placeNewSection(sections);
+      if (moveDown) await saveSectionOrder([moveDown]);
+      return { section: await addReportSection({ reportId, position }), moveDown };
+    },
+    onSuccess: ({ section, moveDown }) => {
       setFailure(null);
-      setSections((rows) => [...rows, section]);
+      setSections((rows) =>
+        [
+          ...rows.map((s) => (s.id === moveDown?.id ? { ...s, position: moveDown.position } : s)),
+          section,
+        ].sort((a, b) => a.position - b.position),
+      );
     },
     onError: onError("Could not add a section."),
   });
@@ -625,13 +635,16 @@ export function ReportEditor({
           disabled={addSection.isPending}
           onPress={() => addSection.mutate()}
         />
-        <Button
-          label="Add work from tasks"
-          icon={ListTodo}
-          variant="outline"
-          fullWidth
-          onPress={() => setTaskPickerOpen(true)}
-        />
+        {/* A walkthrough's report is the walk's own photos and words (Aj, 2027-01-02). */}
+        {builtReportMaking(report.summary) === "walkthrough" ? null : (
+          <Button
+            label="Add work from tasks"
+            icon={ListTodo}
+            variant="outline"
+            fullWidth
+            onPress={() => setTaskPickerOpen(true)}
+          />
+        )}
       </ScrollView>
 
       <Sheet
