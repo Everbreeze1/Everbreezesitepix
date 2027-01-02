@@ -33,9 +33,8 @@ import {
 /**
  * The document template library: the web's Templates > Documents.
  *
- * Grouped by trade, the team's own templates first within each, then the
- * shared built-in examples. A built-in the company has its own version of is
- * hidden behind that version, so the library holds one card per document.
+ * The company's own templates first, then the shared samples grouped by trade.
+ * Samples are always listed, whatever the company has made from them.
  * Each opens on `document-template/[id]`, where it is edited in place.
  */
 export default function DocumentTemplatesScreen() {
@@ -193,7 +192,7 @@ export default function DocumentTemplatesScreen() {
                               row.archived ? (
                                 <Badge label="Archived" tone="neutral" variant="outline" />
                               ) : isExample(row) ? (
-                                <Badge label="Example" tone="neutral" variant="soft" />
+                                <Badge label="Sample" tone="neutral" variant="soft" />
                               ) : undefined
                             }
                             onPress={() =>
@@ -224,8 +223,8 @@ export default function DocumentTemplatesScreen() {
                 />
               ) : null}
               <Text variant="caption" tone="muted">
-                Examples are shared with every company. Editing one makes your company&apos;s own
-                version, which takes its place here; delete yours and the example comes back.
+                Samples are always here and never change. Editing one makes your company&apos;s own
+                version, kept in Company templates.
               </Text>
             </View>
           </View>

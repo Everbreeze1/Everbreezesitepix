@@ -139,7 +139,7 @@ import {
 } from "@/lib/template-categories";
 import { useCompanySetup } from "@/hooks/use-company-setup";
 import { nextCopyName } from "@/lib/duplicate-name";
-import { tradeCategoryFor } from "@everlumen/shared";
+import { companyVersionOf, tradeCategoryFor } from "@everlumen/shared";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -211,9 +211,8 @@ interface DocBody {
    *
    * Set when Edit is pressed on an example: those are shared with every company
    * and RLS refuses the write, so editing one has to produce a row of the team's
-   * own. Recording which built-in it replaces is what keeps that from being
-   * visible as duplication - `shadowedExamples` hides the example behind it, so
-   * the library holds one card for the document either way.
+   * own. Recording which one it came from means Edit on that sample opens this
+   * row next time, instead of adding another version.
    *
    * Stored in `body` rather than a column of its own: `body` is jsonb, so this
    * needed no migration, and nothing outside the two places that read it has to
@@ -852,36 +851,9 @@ export function DocumentTemplatesManager({ teamId, canManage, initialTab = "docu
     setLoading(false);
   }
 
-  /**
-   * Built-ins the team has made their own version of, by id.
-   *
-   * The company's row stands in for the example rather than sitting next to it,
-   * which is what stops "I edited an example" from reading as "the library grew
-   * a card". One document, one card, whoever owns it.
-   *
-   * Only a live row shadows: archive or delete the company's version and the
-   * example is back on the page, which is also the undo for having made one.
-   * Reading `items` rather than `visible` keeps that true under "Show archived",
-   * where an archived copy is on screen and must not hide anything.
-   */
-  const shadowedExamples = useMemo(() => {
-    const out = new Set<string>();
-    for (const t of items) {
-      if (t.team_id === null || t.archived) continue;
-      const from = parseBody(t.body).copiedFrom;
-      if (from) out.add(from);
-    }
-    return out;
-  }, [items]);
-
   const visible = useMemo(
-    () =>
-      items.filter(
-        (i) =>
-          (showArchived ? true : !i.archived) &&
-          !(i.team_id === null && shadowedExamples.has(i.id)),
-      ),
-    [items, showArchived, shadowedExamples],
+    () => items.filter((i) => showArchived || !i.archived),
+    [items, showArchived],
   );
 
   /**
@@ -1354,7 +1326,7 @@ export function DocumentTemplatesManager({ teamId, canManage, initialTab = "docu
                               <Badge
                                 variant="outline"
                                 title={
-                                  "Your company's version of an example template. It replaces the example here and in the project picker. Delete it and the example comes back."
+                                  "Your company's version of an example template. The sample itself is unchanged."
                                 }
                                 className="shrink-0 text-[10px]"
                               >
@@ -1894,15 +1866,25 @@ export function useDocumentTemplateEditing({
    * grid. The client, pointing at that button: "I am not sure what the point of
    * duplicating is ... creating duplicates is a big mess."
    *
-   * So the copy happens here instead, and `shadowedExamples` hides the built-in
-   * behind the row it produced. Press Edit, get the editor, and the number of
-   * cards on the page does not move.
+   * So the copy happens here instead, into the company's own group. The sample
+   * stays where it was, and pressing Edit on it again opens the version already
+   * made, so one sample never grows a second copy.
    */
   async function edit(t: DocumentTemplate) {
     if (t.team_id !== null) return openForEdit(t);
-    await copyForEditing(t);
+    const existing = companyVersionOf(
+      t.id,
+      items.map((row) => ({
+        row,
+        isSample: row.team_id === null,
+        archived: row.archived,
+        copiedFrom: parseBody(row.body).copiedFrom,
+      })),
+    );
+    if (existing) await openForEdit(existing.row);
+    else await copyForEditing(t);
     toast.success("Editing your company's version", {
-      description: `The example "${t.name}" is shared with every company, so this is yours to change. Delete it and the example comes back.`,
+      description: `It lives in your company templates. The sample "${t.name}" stays as it is.`,
     });
   }
 
@@ -1923,16 +1905,15 @@ export function useDocumentTemplateEditing({
     const isExample = t.team_id === null;
     const body = t.body && typeof t.body === "object" ? { ...(t.body as object) } : t.body;
     /*
-     * A copy of an example replaces it on the page, so it takes the original's
-     * name rather than "... (copy)": there is nothing left beside it for the
-     * suffix to distinguish it from. `nextCopyName` still runs when that name is
+     * A company's version of a sample lives in its own group, so it keeps the
+     * sample's name rather than "... (copy)". `nextCopyName` still runs when that name is
      * somehow taken - by a copy made before this existed, say - because two
      * cards reading exactly the same thing is worse than a suffix.
      *
      * `items` and not `visible`, so an archived row still reserves its name: a
      * collision the user cannot see is still a collision.
      */
-    const taken = items.map((i) => i.name);
+    const taken = items.filter((i) => i.team_id !== null).map((i) => i.name);
     const free = !taken.some((n) => n.trim().toLowerCase() === t.name.trim().toLowerCase());
     const { data, error } = await supabase
       .from("document_templates" as any)
@@ -1942,8 +1923,8 @@ export function useDocumentTemplateEditing({
         // to the caller's team so it is editable.
         team_id: teamId ?? null,
         created_by: user?.id,
-        // Provenance, so the example this stands in for can step aside. Only
-        // for an example: a copy of the team's own template is a second
+        // Provenance, so Edit on the sample finds this row again. Only for an
+        // example: a copy of the team's own template is a second
         // template, and both belong on the page.
         body: isExample ? { ...(body as object), copiedFrom: t.id } : body,
         fields: t.fields,

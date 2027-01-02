@@ -944,45 +944,36 @@ describe("copying is not how a template gets used", () => {
     expect(src).toMatch(/canManage && !isExample && \(\s*<DropdownMenu>/);
   });
 
-  it("the company's version replaces the example instead of joining it", () => {
+  it("a sample never leaves the page, and editing it twice opens one version", () => {
     /*
-     * The whole point. Without this the grid grows a card every time someone
-     * edits an example, which is the duplication the client reported wearing a
-     * different hat.
+     * The company's version used to take the sample's place, so samples
+     * disappeared as people worked. They stay now, in their own group, and
+     * Edit on a sample finds the version already made instead of adding one.
      */
     const copy = MANAGER.slice(
       MANAGER.indexOf("async function copyForEditing"),
       MANAGER.indexOf("async function closeEditor"),
     );
-    // Provenance recorded, and only for an example: a copy of the team's own
-    // template is a second template and both belong on the page.
+    // Provenance recorded, and only for a sample.
     expect(copy).toMatch(/isExample \? \{ \.\.\.\(body as object\), copiedFrom: t\.id \} : body/);
-    // It takes the original's name, since the original steps aside.
     expect(copy).toMatch(/isExample && free \? t\.name : nextCopyName\(t\.name, taken\)/);
-
-    const shadow = MANAGER.slice(
-      MANAGER.indexOf("const shadowedExamples"),
-      MANAGER.indexOf("const visible"),
+    const edit = MANAGER.slice(
+      MANAGER.indexOf("async function edit("),
+      MANAGER.indexOf("async function copyForEditing"),
     );
-    // Only a live row shadows, so archiving or deleting the copy brings the
-    // example back - which is also the undo for having made one.
-    expect(shadow).toMatch(/t\.team_id === null \|\| t\.archived/);
-    expect(MANAGER).toMatch(/!\(i\.team_id === null && shadowedExamples\.has\(i\.id\)\)/);
+    expect(edit).toMatch(/if \(existing\) await openForEdit\(existing\.row\)/);
   });
 
-  it("every screen that lists the library applies that rule", () => {
-    // Three lists read `document_templates`. A rule applied to two of them is a
-    // library that contradicts itself depending on where you look at it.
-    const api = readFileSync(join(ROOT, "apps/api/src/domains/projects/page-templates.ts"), "utf8");
-    const list = api.slice(
-      api.indexOf("export async function listDocumentTemplatesService"),
-      api.indexOf("export const getDocumentTemplateInputSchema"),
-    );
-    expect(list).toMatch(/const shadowed = new Set\(/);
-    expect(list).toMatch(/!\(row\.team_id === null && shadowed\.has\(row\.id\)\)/);
-    // The blueprint "add a document" dropdown, which is the third.
-    expect(PAGE_SRC).toMatch(/copiedFrom:body->>copiedFrom/);
-    expect(PAGE_SRC).toMatch(/\.filter\(\(x: any\) => !shadowed\.has\(x\.id\)\)/);
+  it("no screen that lists the library hides a sample", () => {
+    for (const file of [
+      "apps/api/src/domains/projects/page-templates.ts",
+      "apps/web/src/features/settings/pages/TemplatesPage.tsx",
+      "apps/web/src/features/settings/components/DocumentLibraryContent.tsx",
+      "apps/web/src/features/settings/components/DocumentTemplatesManager.tsx",
+      "apps/mobile/src/api/blueprint-admin.ts",
+      "apps/mobile/src/api/document-template-view.ts",
+    ])
+      expect(readFileSync(join(ROOT, file), "utf8"), file).not.toMatch(/shadowed/);
   });
 
   it("copying opens the editor rather than dropping a twin in the grid", () => {
@@ -1079,10 +1070,12 @@ describe("copying is not how a template gets used", () => {
       EDITOR_PAGE.indexOf("async function handleUpdateTemplate"),
     );
     expect(block.length).toBeGreaterThan(200);
-    // The names already in use, via the cache the ··· menu warms.
-    expect(block).toMatch(/await ensureLibrary\(\)/);
-    expect(EDITOR_PAGE).toContain("listDocumentTemplates()");
-    expect(block).toMatch(/defaultValue: clash \? nextCopyName\(title, taken\) : title/);
+    // The names already in use, read fresh, and a name already taken is asked
+    // about rather than doubled. tests/save-page-as-template.test.ts covers the
+    // server refusing it.
+    expect(block).toContain("await listDocumentTemplates()");
+    expect(block).toMatch(/title: `Replace "\$\{same\.name\}"\?`/);
+    expect(block).toMatch(/replace: !!same/);
     // And it says what it is for, since the menu item alone reads like "save".
     expect(block).toMatch(/description:/);
   });

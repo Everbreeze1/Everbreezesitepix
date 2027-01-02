@@ -1,3 +1,4 @@
+import { COMPANY_TEMPLATES } from "@everlumen/shared";
 import { groupByTrade, matchesSearch, nextCopyName } from "./template-library-view";
 
 /**
@@ -10,8 +11,8 @@ import { groupByTrade, matchesSearch, nextCopyName } from "./template-library-vi
  *   copiedFrom }` and keys this screen does not know about. Every write
  *   spreads the stored body rather than rebuilding it, so nothing is dropped.
  * - A built-in (no team) is shared by every company and RLS refuses writes to
- *   it, so editing one makes the company's own copy, marked `copiedFrom`, and
- *   the built-in steps aside behind it: one card per document either way.
+ *   it, so editing one makes the company's own copy, marked `copiedFrom`. The
+ *   sample stays, and editing it again opens that copy.
  */
 
 export type FilingBucket = "report" | "invoice" | "document";
@@ -46,40 +47,23 @@ export function normaliseFiling(value: unknown): FilingBucket {
 }
 
 /**
- * Built-ins the team has its own live version of. Only a live row shadows:
- * archive or delete the company's version and the example comes back, which is
- * also the undo for having made one.
+ * The list: the company's own templates in one group, then the samples by
+ * trade. Samples are always all there, whatever the company made from them.
  */
-export function shadowedExamples(rows: readonly DocTemplateRow[]): Set<string> {
-  const out = new Set<string>();
-  for (const row of rows) {
-    if (row.teamId === null || row.archived) continue;
-    if (row.copiedFrom) out.add(row.copiedFrom);
-  }
-  return out;
-}
-
-/** The list: archive filter, shadowing and search, grouped by trade. */
 export function groupDocTemplates(
   rows: readonly DocTemplateRow[],
   opts: { showArchived: boolean; search: string },
 ): { trade: string; rows: DocTemplateRow[] }[] {
-  const hidden = shadowedExamples(rows);
-  const visible = rows.filter(
-    (r) =>
-      (opts.showArchived || !r.archived) &&
-      !(r.teamId === null && hidden.has(r.id)) &&
-      matchesSearch(opts.search, r.name, r.description, r.category),
-  );
-  const groups = groupByTrade(visible, (row) => row.category);
-  // Within a trade, the team's own (editable) templates first, then built-ins.
-  for (const group of groups) {
-    group.rows.sort((a, b) => {
-      if (isExample(a) !== isExample(b)) return isExample(a) ? 1 : -1;
-      return a.name.localeCompare(b.name);
-    });
-  }
-  return groups;
+  const visible = rows
+    .filter(
+      (r) =>
+        (opts.showArchived || !r.archived) &&
+        matchesSearch(opts.search, r.name, r.description, r.category),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const own = visible.filter((r) => !isExample(r));
+  const samples = groupByTrade(visible.filter(isExample), (row) => row.category);
+  return [...(own.length ? [{ trade: COMPANY_TEMPLATES, rows: own }] : []), ...samples];
 }
 
 /** The merge fields a body uses, as the web stores them in `fields`. */
@@ -149,8 +133,8 @@ export function withBody(
 }
 
 /**
- * The name a copy takes. A copy of a built-in replaces it on the page, so it
- * keeps the built-in's name when that name is free; a copy of the team's own
+ * The name a copy takes. A copy of a built-in lives in the company's group, so
+ * it keeps the built-in's name when that name is free; a copy of the team's own
  * template is a second template and is numbered.
  */
 export function copyName(source: DocTemplateRow, taken: readonly string[]): string {

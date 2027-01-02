@@ -207,6 +207,13 @@ export {
   photoCommentListErrorMessage,
 } from "./photo-comment-errors";
 export { readsAsDatabaseInternals, readableErrorMessage } from "./db-internals";
+export {
+  COMPANY_TEMPLATES,
+  SAMPLES,
+  companyVersionOf,
+  distinctTemplateNames,
+  suggestedTemplateName,
+} from "./template-library";
 export { titleWithinProject } from "./title-within-project";
 export {
   STUCK_AFTER_HOURS,

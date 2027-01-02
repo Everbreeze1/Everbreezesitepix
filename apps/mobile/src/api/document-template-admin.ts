@@ -106,7 +106,7 @@ export async function saveDocTemplate(id: string, name: string, html: string): P
 
 /**
  * Copy a template into the team. A copy of a built-in records `copiedFrom`
- * so the built-in steps aside behind it; a copy of the team's own is simply
+ * so editing that sample again opens it; a copy of the team's own is simply
  * a second template.
  */
 export async function copyDocTemplate(args: {

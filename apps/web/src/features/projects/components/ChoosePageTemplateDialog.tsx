@@ -25,7 +25,7 @@ import {
 import { fillTemplatePreview } from "@/lib/template-preview";
 import { categoryIcon, makeCategoryRank, TEAM_SECTION } from "@/lib/template-categories";
 import { useCompanySetup } from "@/hooks/use-company-setup";
-import { tradeCategoryFor } from "@everlumen/shared";
+import { COMPANY_TEMPLATES, SAMPLES, tradeCategoryFor } from "@everlumen/shared";
 
 type Filter = "all" | "team" | "example";
 
@@ -132,7 +132,7 @@ export function ChoosePageTemplateDialog({
   }, [templates, filter, search]);
 
   /**
-   * "Your Company" first, then the built-ins split by trade category - the
+   * Company templates first, then the built-ins split by trade category - the
    * category lives in the template's body rather than being spelled out in
    * every name, so the headings do that work instead.
    */
@@ -263,8 +263,8 @@ export function ChoosePageTemplateDialog({
                   {(
                     [
                       { key: "all", label: "All" },
-                      { key: "team", label: "Your Company" },
-                      { key: "example", label: "Example Templates" },
+                      { key: "team", label: COMPANY_TEMPLATES },
+                      { key: "example", label: SAMPLES },
                     ] as const
                   ).map((f) => (
                     <button

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/everlumen/client";
-import { parseReportTemplateStructure } from "@everlumen/shared";
+import { COMPANY_TEMPLATES, parseReportTemplateStructure, SAMPLES } from "@everlumen/shared";
 import { GENERAL_CATEGORY, makeCategoryRank } from "@/lib/template-categories";
 import { useCompanySetup } from "@/hooks/use-company-setup";
+import { useConfirm } from "@/hooks/use-confirm";
 import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
@@ -41,6 +43,8 @@ interface DocTemplate {
   row: DocumentTemplateRow;
   id: string;
   name: string;
+  /** Ships with Everlumen: always listed, never changed. */
+  isSample: boolean;
   archived: boolean;
   updated_at: string;
   style: string;
@@ -166,13 +170,17 @@ function TypeBadge({ type }: { type: BadgeType }) {
 function DocumentsGrid({
   docs,
   leadingCategory,
+  canManage,
   onEdit,
+  onDelete,
   onCreate,
 }: {
   docs: DocTemplate[];
   /** The company's top trade among those present, shown with a star. */
   leadingCategory: string | null;
+  canManage: boolean;
   onEdit: (doc: DocTemplate) => void;
+  onDelete: (doc: DocTemplate) => void;
   onCreate: () => void;
 }) {
   const [trade, setTrade] = useState<string>("all");
@@ -185,6 +193,42 @@ function DocumentsGrid({
     }
     return [...counts.entries()].map(([name, count]) => ({ name, count }));
   }, [docs]);
+
+  const shown = docs.filter((d) => trade === "all" || (d.category || GENERAL_CATEGORY) === trade);
+  const own = shown.filter((d) => !d.isSample);
+  const samples = shown.filter((d) => d.isSample);
+
+  const card = (doc: DocTemplate) => (
+    <div
+      key={doc.id}
+      onClick={() => onEdit(doc)}
+      className="flex cursor-pointer flex-col gap-[11px] rounded-[13px] border border-border bg-card p-[18px] transition-colors hover:border-primary"
+    >
+      <div className="flex items-center justify-between">
+        <TypeBadge type={badgeForStyle(doc.style)} />
+        <span className="font-mono text-[11px] text-faint">{doc.tokens} tokens</span>
+      </div>
+      <div className="text-[14.5px] font-semibold text-foreground">{doc.name}</div>
+      {doc.excerpt && <div className="text-xs leading-[1.5] text-faint">{doc.excerpt}</div>}
+      <div className="flex flex-wrap items-center gap-[6px] border-t border-border pt-[11px]">
+        <Chip>{doc.category || GENERAL_CATEGORY}</Chip>
+        {canManage && !doc.isSample && (
+          <button
+            type="button"
+            aria-label={`Delete ${doc.name}`}
+            title="Delete"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(doc);
+            }}
+            className="ml-auto cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div>
@@ -219,31 +263,12 @@ function DocumentsGrid({
         })}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {docs
-          .filter(
-            (d) =>
-              trade === "all" ||
-              d.category === trade ||
-              (!d.category && trade === GENERAL_CATEGORY),
-          )
-          .map((doc) => (
-            <div
-              key={doc.id}
-              onClick={() => onEdit(doc)}
-              className="flex cursor-pointer flex-col gap-[11px] rounded-[13px] border border-border bg-card p-[18px] transition-colors hover:border-primary"
-            >
-              <div className="flex items-center justify-between">
-                <TypeBadge type={badgeForStyle(doc.style)} />
-                <span className="font-mono text-[11px] text-faint">{doc.tokens} tokens</span>
-              </div>
-              <div className="text-[14.5px] font-semibold text-foreground">{doc.name}</div>
-              {doc.excerpt && <div className="text-xs leading-[1.5] text-faint">{doc.excerpt}</div>}
-              <div className="flex flex-wrap items-center gap-[6px] border-t border-border pt-[11px]">
-                <Chip>{doc.category || GENERAL_CATEGORY}</Chip>
-              </div>
-            </div>
-          ))}
+      <LibraryHeading
+        title={COMPANY_TEMPLATES}
+        note="The ones you wrote, changed or saved from a project."
+      />
+      <div className="mb-9 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {own.map(card)}
 
         {/* Dashed "Build a new template" card */}
         <div
@@ -254,6 +279,27 @@ function DocumentsGrid({
           <div className="mt-2 text-[13px] font-medium">Build a new template</div>
         </div>
       </div>
+
+      {samples.length > 0 && (
+        <>
+          <LibraryHeading
+            title={SAMPLES}
+            note="Always here and never changed. Editing one makes your own version in Company templates."
+          />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {samples.map(card)}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function LibraryHeading({ title, note }: { title: string; note: string }) {
+  return (
+    <div className="mb-3.5">
+      <h2 className="text-base font-bold text-foreground">{title}</h2>
+      <p className="mt-0.5 text-[13px] text-muted-foreground">{note}</p>
     </div>
   );
 }
@@ -380,6 +426,7 @@ export function DocumentLibraryContent({
   onCreate: () => void;
 }) {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const { profile: company } = useCompanySetup();
   const rank = useMemo(
     () => makeCategoryRank(company.industry, company.trades),
@@ -470,27 +517,16 @@ export function DocumentLibraryContent({
     setLoading(false);
   }
 
-  /*
-   * Built-ins the company has made its own version of. Editing an example
-   * writes a team copy (examples are shared by every company), and the copy
-   * stands in for the example on the page rather than sitting beside it - the
-   * same rule as DocumentTemplatesManager, so Edit never grows a second card.
-   */
   const docs = useMemo(() => {
-    const shadowed = new Set<string>();
-    for (const r of docRows) {
-      if (r.team_id === null || r.archived) continue;
-      const from = (r.body as { copiedFrom?: unknown } | null)?.copiedFrom;
-      if (typeof from === "string") shadowed.add(from);
-    }
     return docRows
-      .filter((r) => !r.archived && !(r.team_id === null && shadowed.has(r.id)))
+      .filter((r) => !r.archived)
       .map((r) => {
         const body = parseDocBody(r.body);
         return {
           row: r,
           id: r.id,
           name: r.name ?? "",
+          isSample: r.team_id === null,
           archived: false,
           updated_at: r.updated_at ?? "",
           style: body.style,
@@ -521,6 +557,31 @@ export function DocumentLibraryContent({
     void editing.edit(doc.row);
   }
 
+  /** Company templates only: the samples are shared, and always stay. */
+  async function deleteDoc(doc: DocTemplate) {
+    if (doc.isSample || cannotEdit()) return;
+    const sure = await confirm({
+      title: `Delete "${doc.name}"?`,
+      description:
+        "Documents already made from it stay as they are, and the samples are not affected. A project template using it loses that section. This can't be undone.",
+      confirmText: "Delete template",
+      variant: "destructive",
+    });
+    if (!sure) return;
+    const { data, error } = await supabase
+      .from("document_templates" as any)
+      .delete()
+      .eq("id", doc.id)
+      .select("id");
+    // A refused delete comes back as no rows rather than an error.
+    if (error || !data?.length) {
+      toast.error("Couldn't delete that template", { description: error?.message });
+      return;
+    }
+    toast.success(`Deleted "${doc.name}"`);
+    await load();
+  }
+
   function editReport(report: ReportTemplate) {
     if (cannotEdit()) return;
     if (editorNeedsDesktop()) return;
@@ -537,6 +598,8 @@ export function DocumentLibraryContent({
             <DocumentsGrid
               docs={docs}
               leadingCategory={leadingCategory}
+              canManage={canManage}
+              onDelete={deleteDoc}
               onEdit={editDoc}
               onCreate={startCreate}
             />

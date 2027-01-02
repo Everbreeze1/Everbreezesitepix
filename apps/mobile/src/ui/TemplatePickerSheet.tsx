@@ -178,7 +178,7 @@ export function TemplatePickerSheet({
             <Text variant="caption" tone="muted">
               {fieldSummary(fields)}
             </Text>
-            {chosen.isExample ? <Badge label="Built-in" variant="soft" /> : null}
+            {chosen.isExample ? <Badge label="Sample" variant="soft" /> : null}
           </View>
 
           {/*

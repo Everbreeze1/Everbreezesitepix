@@ -180,35 +180,17 @@ export async function listDocumentTemplatesService(
 
   const rows = ((data as any[]) ?? []).map((t) => ({ row: t, parsed: parseBody(t.body) }));
 
-  /*
-   * Built-ins the team has made their own version of.
-   *
-   * Editing an example is a copy underneath - RLS will not let anyone write to
-   * a row shared by every company - and showing both the copy and the original
-   * is how this picker used to read as duplicated. The team's row stands in for
-   * the example instead, exactly as it does on the Templates page, so a crew
-   * scrolling their trade sees one card per document.
-   *
-   * The query above already excludes archived rows, so an archived version
-   * shadows nothing and the example comes back on its own.
-   */
-  const shadowed = new Set(
-    rows
-      .filter((r) => r.row.team_id !== null && r.parsed.copiedFrom)
-      .map((r) => r.parsed.copiedFrom),
-  );
-
-  const templates: DocumentTemplateSummary[] = rows
-    .filter(({ row }) => !(row.team_id === null && shadowed.has(row.id)))
-    .map(({ row, parsed }) => ({
-      id: row.id,
-      name: row.name,
-      description: parsed.description,
-      category: parsed.category,
-      isExample: row.team_id === null,
-      fields: (row.fields as string[]) ?? [],
-      updatedAt: row.updated_at,
-    }));
+  // Samples are always listed, whatever the team has made from them. The
+  // pickers keep the two apart by `isExample`; see shared/template-library.ts.
+  const templates: DocumentTemplateSummary[] = rows.map(({ row, parsed }) => ({
+    id: row.id,
+    name: row.name,
+    description: parsed.description,
+    category: parsed.category,
+    isExample: row.team_id === null,
+    fields: (row.fields as string[]) ?? [],
+    updatedAt: row.updated_at,
+  }));
 
   // The team's own templates first (most recently touched at the top), then
   // the built-ins grouped by trade category, alphabetical within each.
@@ -445,16 +427,24 @@ async function templateBodyFromPage(page: {
 export const savePageAsTemplateInputSchema = z.object({
   pageId: z.string().uuid(),
   name: z.string().trim().min(1).max(160),
+  /** The person was asked, and wants the template already using this name replaced. */
+  replace: z.boolean().default(false),
 });
 
-/** "Save as a new template" from the page editor's ··· menu. */
+/**
+ * "Save as a template" from the page editor's ··· menu.
+ *
+ * Always lands in the company's own templates, never among the samples, and
+ * never as a second template with a name the company already uses: that one is
+ * replaced when the person said so, and refused otherwise.
+ */
 export async function savePageAsTemplateService(
   ctx: AuthedContext,
   data: z.infer<typeof savePageAsTemplateInputSchema>,
 ) {
   const { data: page, error: pageErr } = await (ctx.supabase as any)
     .from("project_pages")
-    .select("content_html, project_id, created_by")
+    .select("content_html, project_id, created_by, source_template")
     .eq("id", data.pageId)
     .single();
   if (pageErr || !page) throw new Error("Page not found");
@@ -465,15 +455,68 @@ export async function savePageAsTemplateService(
     .eq("user_id", ctx.userId)
     .maybeSingle();
 
+  const teamId: string | null = membership?.team_id ?? null;
+  const db = ctx.supabase as any;
+  const live = db
+    .from("document_templates")
+    .select("id, name, body")
+    .eq("archived", false)
+    .order("created_at", { ascending: true });
+  // Somebody with no team owns their templates by `created_by`; samples have neither.
+  const { data: mine, error: mineErr } = await (teamId
+    ? live.eq("team_id", teamId)
+    : live.is("team_id", null).eq("created_by", ctx.userId));
+  if (mineErr) throw new Error(mineErr.message);
+  const wanted = data.name.toLowerCase();
+  const same = ((mine as { id: string; name: string; body: unknown }[]) ?? []).find(
+    (t) => t.name.trim().toLowerCase() === wanted,
+  );
+  if (same && !data.replace)
+    throw Object.assign(
+      new Error(
+        `You already have a template called "${same.name}". Replace it or pick another name.`,
+      ),
+      { status: 409 },
+    );
+
   const { html, fields } = await templateBodyFromPage(page);
 
-  const { data: row, error } = await (ctx.supabase as any)
+  if (same) {
+    const body = { ...(same.body && typeof same.body === "object" ? same.body : {}), html };
+    const { data: row, error } = await db
+      .from("document_templates")
+      .update({ body, fields })
+      .eq("id", same.id)
+      .select("id, name")
+      .single();
+    if (error) throw new Error(error.message);
+    return { template: row };
+  }
+
+  /*
+   * The trade and the tab its documents file under come from the template the
+   * document was made from, so a saved contract does not start landing under
+   * Reports. Best effort: that template may be gone.
+   */
+  const sourceId = documentTemplateId(page.source_template as string | null);
+  const { data: source } = sourceId
+    ? await db.from("document_templates").select("body").eq("id", sourceId).maybeSingle()
+    : { data: null };
+  const { category, filesUnder } = (source?.body ?? {}) as Record<string, unknown>;
+
+  const { data: row, error } = await db
     .from("document_templates")
     .insert({
       name: data.name,
-      team_id: membership?.team_id ?? null,
+      team_id: teamId,
       created_by: ctx.userId,
-      body: { style: "report", html, description: "" },
+      body: {
+        style: "report",
+        html,
+        description: "",
+        ...(typeof category === "string" ? { category } : {}),
+        ...(typeof filesUnder === "string" ? { filesUnder } : {}),
+      },
       fields,
     })
     .select("id, name")
@@ -525,7 +568,7 @@ export async function updateTemplateFromPageService(
     );
   if (template.team_id === null)
     throw new Error(
-      "Example templates are shared with every company and can't be changed. Save this as a new template instead.",
+      "Samples are shared with every company and can't be changed. Save this as a new template instead.",
     );
 
   const { html, fields } = await templateBodyFromPage(page);
