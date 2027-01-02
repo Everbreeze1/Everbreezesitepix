@@ -4,6 +4,7 @@ import { requirePlatformAdmin, type AdminRole } from "../../lib/admin-context";
 import { escapeLikeValue, isMissingFunction, isMissingTable } from "../../lib/postgrest";
 import { sendSignupConfirmationEmail } from "../email/signup-confirmation";
 import { logAdminAction } from "./audit";
+import { reinstateAccount, suspendAccount } from "./suspend";
 import type { AuthedContext } from "../../lib/user-context";
 
 /*
@@ -610,11 +611,10 @@ export async function runBulkUserActionService(
          */
         const res = await sendSignupConfirmationEmail(email, origin);
         if (!res.sent) throw new Error(res.reason ?? "confirmation email could not be sent");
+      } else if (data.action === "suspend") {
+        await suspendAccount(ctx.userId, userId);
       } else {
-        const { error } = await admin.auth.admin.updateUserById(userId, {
-          ban_duration: data.action === "suspend" ? "876000h" : "none",
-        } as any);
-        if (error) throw new Error(error.message);
+        await reinstateAccount(userId);
       }
       succeeded += 1;
     } catch (e: any) {

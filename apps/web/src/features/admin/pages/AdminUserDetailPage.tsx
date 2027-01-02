@@ -264,7 +264,7 @@ export function AdminUserDetailPage() {
                 runAction(
                   "suspend",
                   "Suspend this account",
-                  "They will be signed out and unable to sign in. Reversible from this page.",
+                  "They are cut off right away and cannot sign in. Any admin access is removed too, and reinstating does not bring it back.",
                 )
               }
             >

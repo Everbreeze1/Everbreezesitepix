@@ -5,6 +5,7 @@ import {
   requireEverlumenSupabasePublishableKey,
   requireEverlumenSupabaseUrl,
 } from "./supabase";
+import { isSuspended, SUSPENDED_MESSAGE } from "./suspension";
 
 export type AuthedContext = {
   supabase: SupabaseClient<Database>;
@@ -48,9 +49,14 @@ export async function requireAuthedContext(request: Request): Promise<AuthedCont
   const { data, error } = await supabase.auth.getClaims(token);
   if (error || !data?.claims?.sub) throw new AuthError("Unauthorized");
 
+  const userId = data.claims.sub as string;
+  if (await isSuspended(userId)) {
+    throw Object.assign(new AuthError(SUSPENDED_MESSAGE), { status: 403 });
+  }
+
   return {
     supabase,
-    userId: data.claims.sub as string,
+    userId,
     token,
     claims: data.claims as Record<string, unknown>,
   };

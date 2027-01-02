@@ -4,6 +4,7 @@ import { requirePlatformAdmin } from "../../lib/admin-context";
 import { selectIn } from "../../lib/chunked-in";
 import { sendSignupConfirmationEmail } from "../email/signup-confirmation";
 import { logAdminAction, logAdminRead } from "./audit";
+import { reinstateAccount, suspendAccount } from "./suspend";
 import { employerTeamId, handOverCompanyWork } from "../account/hand-over-work";
 import type { AuthedContext } from "../../lib/user-context";
 
@@ -356,24 +357,17 @@ export async function runUserSupportActionService(
       /*
        * Banning, not signing out. GoTrue's admin API can only revoke a session
        * it is handed the JWT for, so "sign out everywhere by user id" is not
-       * something it offers. A ban is what actually locks an account, and it is
-       * reversible, which a forced password change is not.
-       *
-       * Long rather than permanent: an accidental permanent lockout of a paying
-       * customer is worse than one that has to be renewed.
+       * something it offers. A ban is reversible, which a forced password change
+       * is not, and lib/suspension.ts is what makes it bite on a live session.
        */
-      const { error } = await admin.auth.admin.updateUserById(data.userId, {
-        ban_duration: "876000h",
-      } as any);
-      if (error) throw new Error(error.message);
-      message = `${email} is suspended and cannot sign in.`;
+      const { adminRemoved } = await suspendAccount(ctx.userId, data.userId);
+      message = adminRemoved
+        ? `${email} is suspended, and their admin access is removed.`
+        : `${email} is suspended and cannot sign in.`;
       break;
     }
     case "reinstate": {
-      const { error } = await admin.auth.admin.updateUserById(data.userId, {
-        ban_duration: "none",
-      } as any);
-      if (error) throw new Error(error.message);
+      await reinstateAccount(data.userId);
       message = `${email} can sign in again.`;
       break;
     }

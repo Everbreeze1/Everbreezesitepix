@@ -42,5 +42,8 @@ export async function requireUser(request: Request) {
   const admin = getSupabaseAdmin();
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) return null;
+  // A suspended account can hold a live token for up to an hour.
+  const bannedUntil = (data.user as { banned_until?: string }).banned_until;
+  if (bannedUntil && new Date(bannedUntil).getTime() > Date.now()) return null;
   return data.user;
 }
