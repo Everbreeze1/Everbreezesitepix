@@ -15,6 +15,7 @@ import { ReportCard } from "@/components/ReportCard";
 import { ReportReader } from "@/components/ReportReader";
 import { ReportProjectPickerSheet } from "@/components/ReportProjectPickerSheet";
 import { ReportsSplitView, useReportsTwoPane } from "@/components/ReportsSplitView";
+import { markNewReport } from "@/lib/new-reports";
 import { HIT_TARGET, radius, spacing, useTheme } from "@/theme";
 import { FileText, LayoutTemplate, Plus } from "@/ui/icons";
 import {
@@ -344,6 +345,7 @@ export default function ReportsScreen() {
           projectId={templateProject}
           onClose={() => setTemplateProject(null)}
           onCreated={(page) => {
+            markNewReport(page.id);
             setTemplateProject(null);
             void queryClient.invalidateQueries({ queryKey: ["all-reports"] });
             router.push({ pathname: "/page/[pageId]", params: { pageId: page.id } });

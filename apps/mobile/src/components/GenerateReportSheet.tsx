@@ -25,6 +25,7 @@ import { emptyJobWarning, reportAiWarning, reportBuiltSummary } from "@/api/repo
 import type { AttachablePhoto } from "@/api/photo-selection-view";
 import { generateSummaryFromPhotos } from "@/api/summaries";
 import { createReportFromWalkthrough, listMyRecordedWalkthroughs } from "@/api/walkthroughs";
+import { markNewReport } from "@/lib/new-reports";
 import { radius, spacing, useTheme } from "@/theme";
 import {
   ClipboardCheck,
@@ -147,7 +148,8 @@ export function GenerateReportSheet({
     void queryClient.invalidateQueries({ queryKey: ["document-tree", projectId] });
   };
 
-  const openPage = (pageId: string) => {
+  const openPage = (pageId: string, isReport = false) => {
+    if (isReport) markNewReport(pageId);
     refresh();
     onClose();
     router.push({ pathname: "/page/[pageId]", params: { pageId } });
@@ -160,7 +162,6 @@ export function GenerateReportSheet({
   const full = useMutation({
     mutationFn: () => generateComprehensiveReport({ projectId, idempotencyKey: randomUUID() }),
     onSuccess: (result) => {
-      refresh();
       const detail = [
         reportBuiltSummary(result),
         emptyJobWarning(result.photoCount),
@@ -168,18 +169,14 @@ export function GenerateReportSheet({
       ]
         .filter(Boolean)
         .join("\n\n");
-      onClose();
-      Alert.alert(result.page?.title ?? "Report written", detail, [
-        { text: "Later", style: "cancel" },
-        {
-          text: "Open it",
-          onPress: () => {
-            if (result.page) {
-              router.push({ pathname: "/page/[pageId]", params: { pageId: result.page.id } });
-            }
-          },
-        },
-      ]);
+      // Straight into it, like every other report: leaving it asks whether to
+      // save or discard, and a "Later" here would skip the question.
+      Alert.alert("Report written", detail);
+      if (result.page) openPage(result.page.id, true);
+      else {
+        refresh();
+        onClose();
+      }
     },
     onError: fail("Could not write the report."),
   });
@@ -199,7 +196,7 @@ export function GenerateReportSheet({
           "The model could not be reached, so the report has its structure and photos but no written text yet.",
         );
       }
-      openPage(result.pageId);
+      openPage(result.pageId, true);
     },
     onError: fail("Could not generate the report."),
   });
@@ -235,8 +232,9 @@ export function GenerateReportSheet({
 
   const fromWalkthrough = useMutation({
     mutationFn: (walkthroughId: string) => createReportFromWalkthrough(walkthroughId),
-    onSuccess: ({ reportId }) => {
+    onSuccess: ({ reportId, alreadyExisted }) => {
       if (!reportId) return setFailure("Could not write the report.");
+      if (!alreadyExisted) markNewReport(reportId);
       refresh();
       onClose();
       router.push({ pathname: "/report/[reportId]", params: { reportId, projectId } });
@@ -439,6 +437,7 @@ export function GenerateReportSheet({
         attachPhotos={attachPhotos}
         onClose={onClose}
         onCreated={(report) => {
+          markNewReport(report.id);
           refresh();
           onClose();
           if (onOpenBuiltReport) onOpenBuiltReport(report);

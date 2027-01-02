@@ -107,6 +107,8 @@ import {
   type TextSnippet,
 } from "@/lib/text-snippets.functions";
 import { emptySlotFor, isSignatureSlot } from "@everlumen/shared";
+import { useSaveOrDiscard } from "@/features/projects/components/use-save-or-discard";
+import { isNewReport } from "@/features/projects/utils/new-report";
 import { FormFieldMenu } from "@/features/projects/components/FormFieldMenu";
 import {
   SendForSignatureDialog,
@@ -207,10 +209,12 @@ export function ProjectPageEditorPage() {
    * manager when you pressed back, and a Daily Log now lives in neither tab at
    * all. Back should land where the thing you were just reading is listed.
    */
+  // Read once: saving it clears the mark, and Back should still go to Reports.
+  const openedNew = useMemo(() => isNewReport(pageId), [pageId]);
   const backPanel: "documents" | "reports" | undefined = isDailyLog
     ? // The Capture flow, on the Photos tab, where the log is surfaced.
       undefined
-    : aiKind === "report" || aiKind === "summary"
+    : aiKind === "report" || aiKind === "summary" || openedNew
       ? "reports"
       : "documents";
   /**
@@ -698,8 +702,20 @@ export function ProjectPageEditorPage() {
     loading,
   ]);
 
+  /** A report made a moment ago: leaving asks whether to save or discard it. */
+  const newReport = useSaveOrDiscard({
+    reportId: pageId,
+    save: flushPendingSave,
+    discard: async () => {
+      // A save still on its way would otherwise land on a deleted page.
+      await saveChain.current.catch(() => {});
+      await deleteProjectPage({ data: { pageId } });
+    },
+  });
+
   useBlocker({
     shouldBlockFn: async () => {
+      if (newReport.undecided && !loading) return newReport.shouldStay();
       if (freshRef.current && !dirtyRef.current) {
         // Never-edited page created via "Create" - drop it instead of leaving an
         // empty "Untitled" entry cluttering the Documents list.
@@ -729,6 +745,8 @@ export function ProjectPageEditorPage() {
       const res = await setProjectPageShare({ data: { pageId, enable } });
       setShareToken(res.shareToken);
       setRevoked(!enable);
+      // Somebody may be opening it, so it is no longer a draft to throw away.
+      if (enable) newReport.keep();
     } catch (e: any) {
       toast.error(e?.message ?? "Could not update sharing");
     } finally {
@@ -904,7 +922,9 @@ export function ProjectPageEditorPage() {
     // Typed on while the save was in flight: that edit is not stored yet.
     if (unsavedRef.current) return;
     setSavedByHand(true);
-    toast.success("Document saved");
+    const wasNew = newReport.undecided;
+    newReport.keep();
+    toast.success(wasNew ? "Report saved" : "Document saved");
   }
 
   async function handleExport() {
@@ -1169,6 +1189,8 @@ export function ProjectPageEditorPage() {
               <span className="hidden items-center gap-1 sm:flex">
                 <Loader2 className="h-3 w-3 animate-spin" /> Saving…
               </span>
+            ) : newReport.undecided ? (
+              <span className="hidden sm:inline">New report</span>
             ) : updatedAt ? (
               <span className="hidden sm:inline">
                 Last updated {new Date(updatedAt).toLocaleString()}
@@ -1359,13 +1381,18 @@ export function ProjectPageEditorPage() {
         </div>
       </div>
 
+      {newReport.dialog}
+
       <SendForSignatureDialog
         open={sendOpen}
         onOpenChange={setSendOpen}
         pageId={pageId}
         title={title}
         html={html}
-        onSent={refetchSignature}
+        onSent={() => {
+          newReport.keep();
+          return refetchSignature();
+        }}
       />
 
       <SignatureDialog

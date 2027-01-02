@@ -40,6 +40,7 @@ import {
   shareTogglePatch,
 } from "@/api/report-view";
 import { openShareSheet, publicUrl } from "@/api/sharing";
+import { keepNewReport } from "@/lib/new-reports";
 import { spacing, useLayout, useTheme } from "@/theme";
 import {
   Check,
@@ -86,7 +87,10 @@ import { ReportPhotoPickerSheet, useReportPhotos } from "./ReportPhotoPickerShee
 import { ReportTaskPickerSheet } from "./ReportTaskPickerSheet";
 
 type PickerTarget =
-  { kind: "cover" } | { kind: "section"; sectionId: string } | { kind: "loose" } | null;
+  | { kind: "cover" }
+  | { kind: "section"; sectionId: string }
+  | { kind: "loose" }
+  | null;
 
 /**
  * One hand-built report, edited the way the web's report builder edits it.
@@ -663,6 +667,7 @@ export function ReportEditor({
                       return;
                     }
                     setShareOpen(false);
+                    keepNewReport(reportId);
                     setTimeout(() => void openShareSheet(url, report.title), 350);
                   }}
                 />
