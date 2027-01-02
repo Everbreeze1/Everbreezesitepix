@@ -13,6 +13,7 @@ import {
   projectDocumentTitle,
   uniqueDocumentTitle,
 } from "./page-title";
+import { panelRowHtml, repairPanelLabels } from "./panel-labels";
 import {
   classifyPage,
   isReportBucket,
@@ -54,6 +55,8 @@ export async function resolvePageImages(
    */
   projectId?: string,
 ): Promise<string> {
+  // Every reader of a stored page (editor, phone, share link, PDF) comes through here.
+  html = repairPanelLabels(html ?? "");
   const ids = Array.from(new Set(Array.from(html.matchAll(IMG_TAG_RE), (m) => m[1])));
   if (!ids.length) return html;
 
@@ -774,9 +777,7 @@ function blankTemplateHtml(kind: string | undefined, projectName: string, addres
      * is that a client never sees it.
      */
     return (
-      `<div data-panel="meta"><p><span class="panel-label">Daily Log</span>${escapeHtmlText(
-        DAILY_LOG_INTERNAL_NOTICE,
-      )}</p></div>` +
+      `<div data-panel="meta">${panelRowHtml("Daily Log", escapeHtmlText(DAILY_LOG_INTERNAL_NOTICE))}</div>` +
       `<p><strong>Project Name:</strong> ${projectName}</p><p><strong>Project Address:</strong> ${address}</p><p><strong>Date:</strong> ${today}</p><h2>Overview</h2><p></p>`
     );
   }

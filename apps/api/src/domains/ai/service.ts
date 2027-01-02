@@ -3,6 +3,7 @@ import { audioEndpoint, chatEndpoint } from "../../lib/ai-provider";
 import { inlineImageAsDataUrl } from "../../lib/inline-image";
 import { getCallerTeamPlan } from "../../lib/team-plan";
 import type { AuthedContext } from "../../lib/user-context";
+import { tidyNoWorkLine } from "./no-work-line";
 
 const VISION_MODEL = "google/gemini-2.5-pro";
 const CHAT_MODEL = "google/gemini-2.5-pro";
@@ -881,8 +882,11 @@ export const WORK_VOICE_RULES =
   "evidence the work it names was carried out. " +
   "Going further than the notes is still forbidden: invent no parts, no measurements, no model numbers, " +
   "no causes, no outcomes, and no work that no note mentions. Where a task has a date, say when it was done. " +
-  "Where the material names no work at all, say plainly that the notes on file do not describe the work " +
-  "performed, and stop there rather than falling back on describing the photographs.";
+  "Inspecting, evaluating, diagnosing, testing and measuring ARE work. A visit with no repair is written up as the " +
+  "inspection it was, 'The HVAC unit was inspected for a leak', together with what the material says was found. " +
+  "Only where the material says nothing at all about what was done, inspected or found, say once, plainly, that the " +
+  "notes on file do not describe the work performed, and stop there rather than falling back on describing the " +
+  "photographs. Never write that sentence in a document that also describes the visit.";
 
 /**
  * REPORT voice: a formal, client-facing document. Produces the two narrative
@@ -937,7 +941,7 @@ export async function summarizePhotosReportService(
     isSummary ? SUMMARY_SYSTEM : SITE_LOG_SYSTEM,
     `${data.title ? `${isSummary ? "Summary" : "Daily log"} title: ${data.title}\n\n` : ""}Photos and context:\n\n${photoSummaries}`,
   );
-  return { markdown, photoCount };
+  return { markdown: tidyNoWorkLine(markdown), photoCount };
 }
 
 /**
@@ -951,9 +955,11 @@ export async function draftReportNarrativeService(
 ): Promise<{ summary: string; conclusion: string }> {
   await requireActiveSub(ctx.supabase, ctx.userId, "Report drafting");
   const { photoSummaries } = await buildPhotoContext(ctx, data.photoIds);
-  const markdown = await chatComplete(
-    REPORT_SYSTEM,
-    `${data.title ? `Report title: ${data.title}\n\n` : ""}Photos and context:\n\n${photoSummaries}`,
+  const markdown = tidyNoWorkLine(
+    await chatComplete(
+      REPORT_SYSTEM,
+      `${data.title ? `Report title: ${data.title}\n\n` : ""}Photos and context:\n\n${photoSummaries}`,
+    ),
   );
   return {
     summary: extractSection(markdown, "Executive Summary"),

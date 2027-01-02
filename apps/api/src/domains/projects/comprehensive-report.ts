@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { AuthedContext } from "../../lib/user-context";
 import { chatComplete, WORK_VOICE_RULES } from "../ai/service";
+import { tidyNoWorkLine } from "../ai/no-work-line";
 import { cleanCaption, markdownToHtml } from "@everlumen/shared";
 import { coverPageHtml, photoEvidenceHtml, type GeneratedPhoto } from "./page-generate";
 import { existingPageTitles, projectDocumentTitle, uniqueDocumentTitle } from "./page-title";
+import { panelRowHtml } from "./panel-labels";
 import { stripPhotoGallery } from "../walkthroughs/summaries";
 
 /**
@@ -166,7 +168,8 @@ const COMPREHENSIVE_SYSTEM =
   "over what period. Lead with the work itself>\n\n" +
   "## Work Performed\n<3-6 bullets. Each names a component and what was done to it, and where the material " +
   "gives a date, when: '- Contactor replaced, 12 August', '- Control board replaced', " +
-  "'- Condenser coil cleaned'. Group related work together. These bullets are the heart of the report>\n\n" +
+  "'- Condenser coil cleaned'. On an inspection or diagnostic visit, each names what was inspected and what " +
+  "was found: '- Air return inspected, water entry found at the base'. Group related work together. These bullets are the heart of the report>\n\n" +
   "## Conclusion\n<4-6 full sentences restating what was completed on this job, naming the components " +
   "involved, plus any next steps the material states. This is what a customer reads to see what they paid " +
   "for, so it must say what was done. If the material genuinely supports less, write less rather than " +
@@ -404,10 +407,7 @@ function escapeHtml(s: string): string {
 function clientPanelHtml(fields: Array<[string, string]>): string {
   const rows = fields
     .filter(([, v]) => v)
-    .map(
-      ([label, v]) =>
-        `<p><span class="panel-label">${escapeHtml(label)}</span>${escapeHtml(v)}</p>`,
-    )
+    .map(([label, v]) => panelRowHtml(escapeHtml(label), escapeHtml(v)))
     .join("");
   return rows ? `<div data-panel="meta">${rows}</div>` : "";
 }
@@ -601,7 +601,7 @@ export async function generateComprehensiveReportService(
   let conclusion = "";
   let aiFailed: string | null = null;
   try {
-    const markdown = await chatComplete(
+    const draft = await chatComplete(
       COMPREHENSIVE_SYSTEM,
       `Project: ${project.name ?? "(unnamed)"}
 ${address ? `Address: ${address}\n` : ""}${project.client_name ? `Client: ${project.client_name}\n` : ""}${
@@ -630,6 +630,7 @@ ${
 
 Write the three Markdown sections only.`,
     );
+    const markdown = tidyNoWorkLine(draft);
     summary = section(markdown, "Executive Summary");
     work = section(markdown, "Work Performed");
     conclusion = section(markdown, "Conclusion");

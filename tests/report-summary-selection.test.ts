@@ -774,7 +774,7 @@ describe("the Report's brief asks for the work, not the photographs of it", () =
     // The client reads this panel. It said "Documented".
     const html: string = DB.inserted.content_html;
     expect(html).toContain("Work period");
-    expect(html).not.toMatch(/panel-label">Documented/);
+    expect(html).not.toContain("<strong>Documented");
   });
 
   it("frames the captions as the record of what was done", () => {
@@ -897,7 +897,7 @@ describe("the Report does not reprint the Summaries", () => {
     await generate();
     const html: string = DB.inserted.content_html;
     expect(html).not.toContain("Walkthroughs recorded");
-    expect(html).toContain('<span class="panel-label">Days on site</span>');
+    expect(html).toContain("<strong>Days on site:</strong> ");
   });
 
   it("draws on a write-up that has no walkthrough behind it too", async () => {

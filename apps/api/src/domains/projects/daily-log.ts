@@ -3,6 +3,7 @@ import type { AuthedContext } from "../../lib/user-context";
 import { summarizePhotosReportService } from "../ai/service";
 import { cleanCaption, markdownToHtml } from "@everlumen/shared";
 import { DAILY_LOG_INTERNAL_NOTICE } from "./page-filing";
+import { panelRowHtml } from "./panel-labels";
 import { existingPageTitles, projectDocumentTitle, uniqueDocumentTitle } from "./page-title";
 
 /**
@@ -137,7 +138,7 @@ function timeInZone(value: Date, offsetMinutes: number): string {
 function internalNoticeHtml(): string {
   return (
     `<div data-panel="meta">` +
-    `<p><span class="panel-label">Daily Log</span>${escapeHtml(DAILY_LOG_INTERNAL_NOTICE)}</p>` +
+    panelRowHtml("Daily Log", escapeHtml(DAILY_LOG_INTERNAL_NOTICE)) +
     `</div>`
   );
 }
