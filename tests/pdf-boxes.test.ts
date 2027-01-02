@@ -3,10 +3,13 @@ import { PDFDocument, StandardFonts, degrees } from "pdf-lib";
 import sharp from "sharp";
 import { PDFiumLibrary } from "@hyzyla/pdfium";
 import {
+  dragPdfBox,
   newPdfBox,
   pdfBoxesHtml,
+  pdfPeople,
   pdfSheetHtml,
   readPdfBoxes,
+  signingChip,
   signingFields,
   type PdfBox,
 } from "@everlumen/shared";
@@ -22,6 +25,7 @@ const signing = await import("../apps/api/src/domains/projects/signing");
 const pdfs = await import("../apps/api/src/domains/projects/pdf-pages");
 const files = await import("../apps/api/src/domains/projects/pdf-file");
 const pages = await import("../apps/api/src/domains/projects/pages");
+const templates = await import("../apps/api/src/domains/projects/page-templates");
 
 const PROJECT = "00000000-0000-4000-8000-000000000001";
 const LETTER = { width: 612, height: 792 };
@@ -62,6 +66,22 @@ describe("boxes on a PDF", () => {
       [0, "Customer", true],
       [1, "Customer", false],
       [2, "Technician", true],
+    ]);
+  });
+
+  it("stay on the page when dragged or pulled past its edge", () => {
+    const start = box({ x: 0.5, y: 0.5, w: 0.2, h: 0.1 });
+    expect(dragPdfBox(start, { dx: 2, dy: -2 }, false, LETTER)).toMatchObject({ x: 0.8, y: 0 });
+    const pulled = dragPdfBox(start, { dx: 2, dy: 2 }, true, LETTER);
+    expect(pulled).toMatchObject({ x: 0.5, y: 0.5, w: 0.5, h: 0.5 });
+  });
+
+  it("list each person once, however their name was typed", () => {
+    expect(pdfPeople([{ who: "customer" }, { who: "Owner" }], ["owner", "Neighbor"])).toEqual([
+      "Customer",
+      "Technician",
+      "Owner",
+      "Neighbor",
     ]);
   });
 
@@ -180,6 +200,51 @@ describe("adding, signing and deleting a PDF", () => {
     // The record still needs its PDF once the document is gone.
     await pages.deleteProjectPageService(db.ctx, { pageId });
     expect(db.files[db.t.document_signings[0].pdf.path]).toBeDefined();
+  });
+
+  it("shows in the list who it waits on, and is one to share under Invoices", async () => {
+    const folder = { id: crypto.randomUUID(), project_id: PROJECT, name: "Invoices" };
+    db.t.project_document_folders.push(folder, { ...folder, id: "sub", parent_id: folder.id });
+    const pageId = await add(await makePdf());
+    const row = async () =>
+      (await pages.listProjectDocumentTreeService(db.ctx, { projectId: PROJECT })).pages[0];
+    expect(await row()).toMatchObject({ isPdf: true, signing: null });
+    const open = async () => (await pages.getProjectPageService(db.ctx, { pageId })).page.pdf;
+    expect((await open())?.invoice).toBe(false);
+    db.t.project_pages[0].folder_id = "sub";
+    expect((await open())?.invoice).toBe(true);
+    db.t.document_signings.push({
+      page_id: pageId,
+      status: "out",
+      document_signers: [
+        { role: "Technician", status: "waiting", position: 1 },
+        { role: "Customer", status: "sent", position: 0 },
+      ],
+    });
+    const { signing: listed } = await row();
+    expect(listed && signingChip(listed)).toBe("Waiting for customer");
+  });
+
+  it("makes a template with the boxes and its own PDF, but nobody's answers", async () => {
+    const pageId = await add(await makePdf());
+    await pages.updateProjectPageService(db.ctx, {
+      pageId,
+      contentHtml: pdfBoxesHtml([box({ label: "Color", value: "Gray" })]),
+    });
+    await templates.savePageAsTemplateService(db.ctx, { pageId, name: "Roof", replace: false });
+    const [template] = db.t.document_templates;
+    await pages.deleteProjectPageService(db.ctx, { pageId });
+    const made = await templates.createPageFromTemplateService(db.ctx, {
+      projectId: PROJECT,
+      templateId: template.id,
+      values: {},
+    });
+    const page = db.t.project_pages.find((p) => p.id === made.page.id);
+    expect(readPdfBoxes(page.content_html, page.pdf.pages)).toMatchObject([
+      { label: "Color", value: "" },
+    ]);
+    expect(page.pdf.path).not.toBe(template.body.pdf.path);
+    expect(db.files[page.pdf.path]).toBeDefined();
   });
 
   it("puts a signature where it was placed, however the page is turned", async () => {

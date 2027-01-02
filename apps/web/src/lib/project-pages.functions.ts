@@ -1,4 +1,10 @@
-import type { ReportMaking, SigningField } from "@everlumen/shared";
+import type {
+  ListedSigning,
+  PageSigner,
+  PageSigning,
+  ReportMaking,
+  SigningField,
+} from "@everlumen/shared";
 import { rpcOp } from "./everlumen-api";
 
 export interface DocumentTreeFolder {
@@ -41,7 +47,7 @@ export interface DocumentTreePage {
   /** Somebody's own PDF with boxes on it. Absent from an older API. */
   isPdf?: boolean;
   /** Sent for signature: the role it waits on, or that it is signed. */
-  signing?: { status: "out" | "completed" | "declined"; waitingFor: string | null } | null;
+  signing?: ListedSigning | null;
 }
 export interface DocumentTreeFile {
   id: string;
@@ -379,25 +385,7 @@ export const generateFullReport = rpcOp<
 // Send for signature
 // ============================================================
 
-export interface PageSigner {
-  id: string;
-  role: string;
-  name: string;
-  email: string;
-  status: "waiting" | "sent" | "viewed" | "signed" | "declined";
-  sentAt: string | null;
-  viewedAt: string | null;
-  signedAt: string | null;
-  declineReason: string | null;
-}
-
-export interface PageSigning {
-  id: string;
-  status: "out" | "completed" | "declined" | "cancelled";
-  sentAt: string;
-  completedAt: string | null;
-  signers: PageSigner[];
-}
+export type { PageSigner, PageSigning };
 
 export const getPageSigning = rpcOp<
   { pageId: string },

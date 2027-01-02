@@ -55,7 +55,7 @@ import { toast } from "sonner";
 import { formatBytes } from "@/hooks/use-storage-usage";
 import { MAX_UPLOAD_BYTES, isOverUploadLimit } from "@/lib/upload-limits";
 import { uploadWithResume } from "@/lib/resumable-upload";
-import { isInvoiceFolder, relativeTime } from "@everlumen/shared";
+import { isInvoiceFolder, relativeTime, signingChip } from "@everlumen/shared";
 import { BlueprintItemBadge } from "./BlueprintItemBadge";
 import type { ItemOrigin } from "@/hooks/use-project-blueprint-origin";
 import { downloadBase64File } from "@/lib/download-file";
@@ -197,15 +197,14 @@ function MoveToFolderSubmenu({
 /** The only thing said about a document that was sent: who it waits on, or that it is done. */
 function SigningChip({ signing }: { signing: DocumentTreePage["signing"] }) {
   if (!signing) return null;
-  const [text, look] =
-    signing.status === "completed"
-      ? ["Signed", "bg-emerald-600/10 text-emerald-700"]
-      : signing.status === "declined"
-        ? ["Declined", "bg-destructive/10 text-destructive"]
-        : [`Waiting for ${signing.waitingFor ?? "signature"}`, "bg-amber-500/10 text-amber-700"];
+  const look = {
+    completed: "bg-emerald-600/10 text-emerald-700",
+    declined: "bg-destructive/10 text-destructive",
+    out: "bg-amber-500/10 text-amber-700",
+  }[signing.status];
   return (
     <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${look}`}>
-      {text}
+      {signingChip(signing)}
     </span>
   );
 }

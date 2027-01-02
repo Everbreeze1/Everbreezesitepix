@@ -373,6 +373,21 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         ],
       },
       {
+        id: "sign-own-pdf",
+        title: "Get your own PDF signed",
+        summary: "Put signature and other boxes on a contract you already use.",
+        steps: [
+          "Open a project and go to Documents. Press Add beside a folder, then Upload a PDF.",
+          "Pick who fills a box in, then put a signature, initials, check box, date or text box on the page and drag it into place. Your PDF itself never changes.",
+          "Press Send. Each person gets a private link by email and signs on their own phone or computer, one after the other.",
+          "The document shows who it is waiting on. Once everybody has signed, they all get the signed copy.",
+        ],
+        tips: [
+          "Save it as a template to use the same PDF and boxes on the next job.",
+          "PDFs in an Invoices folder are kept and shared with a link, not signed.",
+        ],
+      },
+      {
         id: "generate-document",
         title: "Use selected photos in a report",
         summary: "Pick the photos first, then say what to make.",

@@ -302,6 +302,7 @@ export {
 } from "./document-signing";
 export { photoDatesZone, withPhotoDates, photoTakenLabel } from "./report-photo-dates";
 export {
+  dragPdfBox,
   fitPdfBox,
   isDrawnBox,
   isInvoiceFolder,
@@ -311,9 +312,22 @@ export {
   newPdfBox,
   PDF_BOX_NAMES,
   pdfBoxesHtml,
+  pdfPeople,
+  pdfPersonColor,
   pdfSheetHtml,
   pdfTextSize,
   readPdfBoxes,
   type PdfBox,
   type PdfFile,
 } from "./pdf-boxes";
+
+export {
+  isSigningLocked,
+  signerLine,
+  signerWithTurn,
+  signingChip,
+  signingHeading,
+  type ListedSigning,
+  type PageSigner,
+  type PageSigning,
+} from "./signing-status";

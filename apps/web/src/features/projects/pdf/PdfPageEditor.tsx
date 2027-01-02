@@ -23,6 +23,8 @@ import {
   newPdfBox,
   PDF_BOX_NAMES,
   pdfBoxesHtml,
+  pdfPeople,
+  pdfPersonColor,
   pdfSheetHtml,
   readPdfBoxes,
   type PdfBox,
@@ -61,7 +63,7 @@ import {
   type ProjectPage,
 } from "@/lib/project-pages.functions";
 import { cn } from "@/lib/utils";
-import { PdfBoxCanvas, personColor, type PlacedBox } from "./PdfBoxCanvas";
+import { PdfBoxCanvas, type PlacedBox } from "./PdfBoxCanvas";
 import { PdfSheet } from "./PdfSheet";
 
 type Kind = PdfBox["kind"];
@@ -72,7 +74,6 @@ const TOOLS: { kind: Kind; icon: typeof Type }[] = [
   { kind: "date", icon: Calendar },
   { kind: "text", icon: Type },
 ];
-const PEOPLE = ["Customer", "Technician"];
 
 let nextId = 1;
 const place = (box: PdfBox): PlacedBox => ({ ...box, id: nextId++ });
@@ -102,7 +103,7 @@ export function PdfPageEditor({ projectId, loaded }: { projectId: string; loaded
   const [tool, setTool] = useState<Kind | null>(null);
   const [ghost, setGhost] = useState<{ kind: Kind; x: number; y: number } | null>(null);
   const [added, setAdded] = useState<string[]>([]);
-  const [who, setWho] = useState(PEOPLE[0]);
+  const [who, setWho] = useState("Customer");
   const [signing, setSigning] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -114,13 +115,7 @@ export function PdfPageEditor({ projectId, loaded }: { projectId: string; loaded
   // Invoices are kept and shared, not signed.
   const boxable = !locked && !loaded.pdf.invoice;
 
-  const people = useMemo(() => {
-    const all = [...PEOPLE];
-    for (const name of [...boxes.map((b) => b.who), ...added]) {
-      if (name && !all.some((p) => p.toLowerCase() === name.toLowerCase())) all.push(name);
-    }
-    return all;
-  }, [boxes, added]);
+  const people = useMemo(() => pdfPeople(boxes, added), [boxes, added]);
   const html = useMemo(() => pdfBoxesHtml(boxes), [boxes]);
   const box = boxes.find((b) => b.id === selected) ?? null;
 
@@ -501,7 +496,7 @@ export function PdfPageEditor({ projectId, loaded }: { projectId: string; loaded
                   >
                     <span
                       className="h-3 w-3 shrink-0 rounded-full"
-                      style={{ background: personColor(people, name) }}
+                      style={{ background: pdfPersonColor(people, name) }}
                     />
                     <span className="truncate">{name}</span>
                   </button>
@@ -595,9 +590,9 @@ export function PdfPageEditor({ projectId, loaded }: { projectId: string; loaded
           style={{
             left: ghost.x,
             top: ghost.y,
-            color: personColor(people, who),
-            borderColor: personColor(people, who),
-            background: `${personColor(people, who)}26`,
+            color: pdfPersonColor(people, who),
+            borderColor: pdfPersonColor(people, who),
+            background: `${pdfPersonColor(people, who)}26`,
           }}
         >
           {PDF_BOX_NAMES[ghost.kind]}

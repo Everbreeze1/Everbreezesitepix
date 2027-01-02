@@ -181,3 +181,7 @@ export { default as MailCheck } from "lucide-react-native/dist/esm/icons/mail-ch
 export { default as Newspaper } from "lucide-react-native/dist/esm/icons/newspaper";
 export { default as PartyPopper } from "lucide-react-native/dist/esm/icons/party-popper";
 export { default as Settings } from "lucide-react-native/dist/esm/icons/settings";
+export { default as Signature } from "lucide-react-native/dist/esm/icons/signature";
+export { default as Type } from "lucide-react-native/dist/esm/icons/type";
+export { default as Upload } from "lucide-react-native/dist/esm/icons/upload";
+export { default as ArrowUp } from "lucide-react-native/dist/esm/icons/arrow-up";

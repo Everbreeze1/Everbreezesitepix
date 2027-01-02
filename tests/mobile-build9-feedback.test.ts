@@ -37,7 +37,7 @@ describe("a daily log opens to be read", () => {
   it("shows the reader first, with Edit to change it", () => {
     const page = read("apps/mobile/app/(app)/page/[pageId].tsx");
     expect(opensToRead("daily_log", "")).toBe(true);
-    expect(page).toContain("if (readsFirst && !editing) {");
+    expect(page).toContain("if (locked || (readsFirst && !editing)) {");
     expect(page).toContain("<DocReader");
     expect(page).toContain('label="Edit"');
   });

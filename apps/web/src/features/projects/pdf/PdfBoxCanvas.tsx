@@ -1,20 +1,18 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
-import { fitPdfBox, isDrawnBox, pdfTextSize, PDF_BOX_NAMES, type PdfBox } from "@everlumen/shared";
+import {
+  dragPdfBox,
+  fitPdfBox,
+  isDrawnBox,
+  pdfPersonColor,
+  pdfTextSize,
+  PDF_BOX_NAMES,
+  type PdfBox,
+} from "@everlumen/shared";
 import { cn } from "@/lib/utils";
 import type { PdfPages } from "@/lib/project-pages.functions";
 
 /** A box with a number of its own, so it stays itself while others come and go. */
 export type PlacedBox = PdfBox & { id: number };
-
-/** One colour for each person, in the order they are listed. */
-const PERSON_COLORS = ["#cb7229", "#1d66c7", "#15803d", "#7e22ce", "#be123c", "#0e7490"];
-export const personColor = (people: string[], who: string) =>
-  PERSON_COLORS[
-    Math.max(
-      0,
-      people.findIndex((p) => p.toLowerCase() === who.toLowerCase()),
-    ) % PERSON_COLORS.length
-  ];
 
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -77,10 +75,7 @@ export function PdfBoxCanvas({
     // A press that wobbles is still a press.
     if (Math.abs(dx) * d.page.width < 2 && Math.abs(dy) * d.page.height < 2) return;
     const { x, y, w, h, page, id } = d.box;
-    const next = d.resize
-      ? { x, y, w: Math.min(w + dx, 1 - x), h: Math.min(h + dy, 1 - y) }
-      : { x: x + dx, y: y + dy, w, h };
-    onChange(id, fitPdfBox(next, pages[page]));
+    onChange(id, dragPdfBox({ x, y, w, h }, { dx, dy }, d.resize, pages[page]));
   }
 
   const end = () => {
@@ -130,7 +125,7 @@ export function PdfBoxCanvas({
           {boxes
             .filter((b) => b.page === n)
             .map((b) => {
-              const color = personColor(people, b.who);
+              const color = pdfPersonColor(people, b.who);
               const text = b.value || b.label;
               const name = `${b.who} ${isDrawnBox(b.kind) ? PDF_BOX_NAMES[b.kind].toLowerCase() : b.label}`;
               const tick = b.kind === "check";

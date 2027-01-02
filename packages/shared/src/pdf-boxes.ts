@@ -73,6 +73,38 @@ export function fitPdfBox<T extends Pick<PdfBox, "x" | "y" | "w" | "h">>(
   return { ...box, w, h, x: clamp(box.x, 0, 1 - w), y: clamp(box.y, 0, 1 - h) };
 }
 
+/** A box moved, or pulled by its lower right corner, by fractions of its page. */
+export function dragPdfBox<T extends Pick<PdfBox, "x" | "y" | "w" | "h">>(
+  box: T,
+  by: { dx: number; dy: number },
+  resize: boolean,
+  page: { width: number; height: number },
+): T {
+  const { x, y, w, h } = box;
+  return fitPdfBox(
+    resize
+      ? { ...box, w: Math.min(w + by.dx, 1 - x), h: Math.min(h + by.dy, 1 - y) }
+      : { ...box, x: x + by.dx, y: y + by.dy },
+    page,
+  );
+}
+
+/** Who a box can be for: the usual two, then anybody else named. */
+export function pdfPeople(boxes: Pick<PdfBox, "who">[], added: string[] = []): string[] {
+  const all = ["Customer", "Technician"];
+  for (const name of [...boxes.map((b) => b.who), ...added]) {
+    if (name && !all.some((p) => p.toLowerCase() === name.toLowerCase())) all.push(name);
+  }
+  return all;
+}
+
+/** One colour for each person, in the order they are listed. */
+const PERSON_COLORS = ["#cb7229", "#1d66c7", "#15803d", "#7e22ce", "#be123c", "#0e7490"];
+export function pdfPersonColor(people: string[], who: string): string {
+  const at = people.findIndex((p) => p.toLowerCase() === who.toLowerCase());
+  return PERSON_COLORS[Math.max(0, at) % PERSON_COLORS.length];
+}
+
 /** A new box with its middle at a point on the page. */
 export function newPdfBox(
   kind: DocumentFieldKind,

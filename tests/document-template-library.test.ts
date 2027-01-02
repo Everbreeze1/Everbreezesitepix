@@ -886,7 +886,7 @@ describe("duplicate copies are collapsed and surfaced", () => {
  */
 describe("copying is not how a template gets used", () => {
   const EDITOR_PAGE = readFileSync(
-    join(ROOT, "apps/web/src/features/projects/pages/ProjectPageEditorPage.tsx"),
+    join(ROOT, "apps/web/src/features/projects/components/PageTemplateMenu.tsx"),
     "utf8",
   );
   const PAGE_SRC = readFileSync(
@@ -1029,7 +1029,7 @@ describe("copying is not how a template gets used", () => {
     expect(block).toMatch(/template\.team_id === null/);
     // Only the body's html is replaced. A document retitled for one customer
     // must not rename, refile or restyle the template every job starts from.
-    expect(block).toMatch(/\.\.\.\(template\.body && typeof template\.body === "object"/);
+    expect(block).toContain("{ ...templateLook(template.body), ...made }");
     expect(block).not.toMatch(/\.update\(\{[^}]*\bname\b/);
 
     // Both routes out of a document build the body the same way, so the photo
@@ -1040,8 +1040,8 @@ describe("copying is not how a template gets used", () => {
       service.indexOf("export async function savePageAsTemplateService"),
       service.indexOf("export const updateTemplateFromPageInputSchema"),
     );
-    expect(saveBlock).toContain("templateBodyFromPage(page)");
-    expect(block).toContain("templateBodyFromPage(page)");
+    expect(saveBlock).toContain("templateBodyFromPage(ctx, page)");
+    expect(block).toContain("templateBodyFromPage(ctx, page)");
 
     // Reachable: registered, and offered by the editor behind a confirmation,
     // since it rewrites what the whole team starts new jobs from.
@@ -1049,7 +1049,7 @@ describe("copying is not how a template gets used", () => {
     expect(registry).toMatch(/updateTemplateFromPage: authed\(/);
     const editorBlock = EDITOR_PAGE.slice(
       EDITOR_PAGE.indexOf("async function handleUpdateTemplate"),
-      EDITOR_PAGE.indexOf("async function handleExport"),
+      EDITOR_PAGE.indexOf("<DropdownMenu onOpenChange"),
     );
     expect(editorBlock.length).toBeGreaterThan(200);
     expect(editorBlock).toMatch(/await confirm\(/);
