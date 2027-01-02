@@ -45,7 +45,7 @@ export async function requirePlatformAdmin(
   capability: AdminCapability = "read",
 ): Promise<AdminRole> {
   const role = await getPlatformAdminRole(userId);
-  if (!role) forbidden("Forbidden - platform admin access required");
+  if (!role) forbidden("You don't have access to this.");
   if (!ROLE_CAPABILITIES[role].has(capability)) {
     forbidden(`Forbidden - this action needs ${capability} access and your admin role is ${role}.`);
   }

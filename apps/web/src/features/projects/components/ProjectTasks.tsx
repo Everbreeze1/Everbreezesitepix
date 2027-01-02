@@ -665,7 +665,7 @@ export const ProjectTasks = forwardRef<ProjectTasksHandle, ProjectTasksProps>(fu
     if (error) {
       if (isMissingTaskPhotoItems(error)) {
         setPhotoItemsReady(false);
-        toast.error("Per-photo tasks need the latest SQL migration.");
+        toast.error("Per-photo tasks aren't available right now. Please try again later.");
       } else {
         // The trigger raises the sentence worth showing, same as the task one -
         // and anything that is Postgres describing a constraint instead gets a
@@ -2275,7 +2275,7 @@ function TaskDialog({
         String(error.message).includes("does not exist") ||
         String(error.message).includes("assignee_user_id")
       ) {
-        toast.error("Tasks table needs updating - run the latest SQL migration.");
+        toast.error("We couldn't save that task right now. Please try again later.");
       } else {
         toast.error(error.message);
       }

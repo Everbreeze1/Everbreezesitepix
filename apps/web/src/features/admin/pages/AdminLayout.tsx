@@ -49,10 +49,10 @@ export function AdminLayout() {
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-3 p-10 text-center">
         <ShieldAlert className="h-10 w-10 text-muted-foreground" />
-        <h1 className="text-lg font-extrabold text-foreground">Admin access required</h1>
+        <h1 className="text-lg font-extrabold text-foreground">This page isn't available</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
-          This page is restricted to platform admins. Contact whoever manages the Everlumen Supabase
-          project if you believe you should have access.
+          Your account doesn't have access to it. If you think that's a mistake, contact Everlumen
+          support.
         </p>
       </div>
     );

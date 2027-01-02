@@ -48,7 +48,6 @@ import {
 import { BulkAddItemsDialog } from "@/components/BulkAddItemsDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { PendingMigrationState } from "@/components/PendingMigrationState";
-import { RECORD_MIGRATION } from "@/lib/field-records.functions";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { PrintDocument } from "@/components/PrintDocument";
 import { SaveStatus } from "@/components/builder/builder-ui";
@@ -979,7 +978,6 @@ export function ChecklistDocumentPage() {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
         <PendingMigrationState
-          migration={RECORD_MIGRATION}
           feature="Printing and sharing a checklist"
           onRetry={() => void load()}
         />
