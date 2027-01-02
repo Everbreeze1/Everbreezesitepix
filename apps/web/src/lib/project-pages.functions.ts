@@ -38,6 +38,10 @@ export interface DocumentTreePage {
   bucket?: FilingBucket;
   /** How it was written. Absent from an older API. */
   making?: ReportMaking;
+  /** Somebody's own PDF with boxes on it. Absent from an older API. */
+  isPdf?: boolean;
+  /** Sent for signature: the role it waits on, or that it is signed. */
+  signing?: { status: "out" | "completed" | "declined"; waitingFor: string | null } | null;
 }
 export interface DocumentTreeFile {
   id: string;
@@ -51,6 +55,8 @@ export interface DocumentTreeFile {
 export interface DocumentTree {
   /** False or absent until the API and database can both nest folders. */
   subfolders?: boolean;
+  /** False or absent until the API and database can put boxes on a PDF. */
+  pdfBoxes?: boolean;
   folders: DocumentTreeFolder[];
   pages: DocumentTreePage[];
   files: DocumentTreeFile[];
@@ -73,6 +79,17 @@ export interface ProjectPage {
    * update that template instead of only ever adding another one beside it.
    */
   sourceTemplateId: string | null;
+  /**
+   * Set when this is somebody's own PDF. `content_html` then holds its boxes
+   * (packages/shared/src/pdf-boxes.ts) and these are the pages they sit on.
+   */
+  pdf?: PdfPages;
+}
+
+export interface PdfPages {
+  pages: { width: number; height: number; url: string }[];
+  /** Filed under Invoices: kept and shared, not signed. */
+  invoice: boolean;
 }
 
 /** A report page on the all-projects Reports screen. */
@@ -127,6 +144,18 @@ export const createProjectPage = rpcOp<
   },
   { page: { id: string; title: string; content_html: string; updated_at: string } }
 >("createProjectPage");
+
+/** A PDF just uploaded, or one already in the project's files, made ready for boxes. */
+export const createPdfPage = rpcOp<
+  {
+    projectId: string;
+    folderId?: string | null;
+    fileName?: string;
+    uploadPath?: string;
+    documentId?: string;
+  },
+  { page: { id: string; title: string; updated_at: string } }
+>("createPdfPage");
 
 export const getProjectPage = rpcOp<{ pageId: string }, { page: ProjectPage }>("getProjectPage");
 
@@ -240,6 +269,8 @@ export interface DocumentTemplateSummary {
   filesUnder?: "report" | "invoice" | "document";
   fields: string[];
   updatedAt: string;
+  /** Somebody's own PDF with boxes on it. */
+  isPdf?: boolean;
 }
 
 export const listDocumentTemplates = rpcOp<undefined, { templates: DocumentTemplateSummary[] }>(
@@ -248,7 +279,7 @@ export const listDocumentTemplates = rpcOp<undefined, { templates: DocumentTempl
 
 export const getDocumentTemplate = rpcOp<
   { templateId: string },
-  { id: string; name: string; html: string; fields: string[] }
+  { id: string; name: string; html: string; fields: string[]; isPdf?: boolean }
 >("getDocumentTemplate");
 
 /** Where an empty field's value would come from, so the input can say so. */
@@ -268,6 +299,7 @@ export const previewDocumentTemplate = rpcOp<
     id: string;
     name: string;
     html: string;
+    isPdf?: boolean;
     fields: TemplateFieldPreview[];
     /**
      * The project's name and the template's, already numbered past anything the
@@ -316,6 +348,8 @@ export interface PublicProjectPage {
     headerHtml: string | null;
     footerHtml: string | null;
     updatedAt: string;
+    /** The pages of a PDF, to be shown without a document's margins or title. */
+    isPdf?: boolean;
   } | null;
 }
 export const getPublicProjectPage = rpcOp<{ token: string }, PublicProjectPage>(
@@ -400,6 +434,7 @@ export interface SigningView {
   contentHtml?: string;
   headerHtml?: string | null;
   footerHtml?: string | null;
+  isPdf?: boolean;
   fields?: SigningField[];
   consent?: string;
 }

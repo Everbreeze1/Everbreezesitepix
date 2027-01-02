@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   clearSignatures,
+  isInvoiceFolder,
   pdfSheetHtml,
   signatureLines,
   type ReportMaking,
@@ -14,6 +15,7 @@ import type { AuthedContext } from "../../lib/user-context";
 import { sanitizePageHtml } from "./sanitize-page-html";
 import { copyPdf, pdfPages, removePdf } from "./pdf-file";
 import { cleanPdfBoxes, dropPdf, pagePdf } from "./pdf-pages";
+import { signingByPage, type PageSigningState } from "./signing-state";
 import {
   copyDocumentTitle,
   existingPageTitles,
@@ -239,6 +241,8 @@ export interface DocumentTreePage {
   bucket: FilingBucket;
   /** Somebody's own PDF with boxes on it, rather than a written document. */
   isPdf: boolean;
+  /** Sent for signature: who it waits on, or that it is signed. */
+  signing: PageSigningState | null;
 }
 
 /** `document_template:<uuid>` → `<uuid>`; every other encoding → null. */
@@ -465,7 +469,10 @@ export async function listProjectDocumentTreeService(
     }
   }
 
-  const wholeJob = await wholeJobReportIds(ctx.supabase, (pageRows as any[]) ?? []);
+  const [wholeJob, signings] = await Promise.all([
+    wholeJobReportIds(ctx.supabase, (pageRows as any[]) ?? []),
+    signingByPage(((pageRows as any[]) ?? []).map((p) => p.id as string)),
+  ]);
 
   return {
     subfolders: folderResult.subfolders,
@@ -483,6 +490,7 @@ export async function listProjectDocumentTreeService(
       title: p.title,
       updatedAt: p.updated_at,
       isPdf: !!p.pdf,
+      signing: signings.get(p.id) ?? null,
       sourceTemplateId: documentTemplateId(p.source_template),
       making: makingOf(p, wholeJob),
       bucket: classifyPage(
@@ -917,6 +925,20 @@ export async function createProjectPageService(
 }
 
 export const getProjectPageInputSchema = z.object({ pageId: z.string().uuid() });
+/** Filed under Invoices, or in a folder inside it. */
+async function inInvoiceFolder(supabase: any, projectId: string, folderId: string | null) {
+  if (!folderId) return false;
+  const { data } = await listFolders(supabase, projectId);
+  const byId = new Map<string, any>(((data as any[]) ?? []).map((f) => [f.id, f]));
+  // Counted, so two folders that somehow hold each other can't go round forever.
+  for (let id: string | null = folderId, n = 0; id && n < 50; n++) {
+    const folder = byId.get(id);
+    if (isInvoiceFolder(folder?.name)) return true;
+    id = folder?.parent_id ?? null;
+  }
+  return false;
+}
+
 export async function getProjectPageService(
   ctx: AuthedContext,
   data: z.infer<typeof getProjectPageInputSchema>,
@@ -935,7 +957,10 @@ export async function getProjectPageService(
       page: {
         ...row,
         sourceTemplateId: documentTemplateId(row.source_template),
-        pdf: { pages: await pdfPages(pdf) },
+        pdf: {
+          pages: await pdfPages(pdf),
+          invoice: await inInvoiceFolder(ctx.supabase, row.project_id, row.folder_id),
+        },
       },
       tokens: {} as Record<string, { label: string; empty: boolean }>,
     };

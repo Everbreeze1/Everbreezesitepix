@@ -32,22 +32,16 @@ import {
   TableIcon,
   Palette,
   FileDown,
-  Share2,
   Loader2,
   Undo2,
   Redo2,
   Sparkles,
-  Copy,
-  Globe,
   Plus,
   X,
   Trash2,
   Check,
   Save,
   Search,
-  MoreHorizontal,
-  Layers,
-  LayoutTemplate,
   AlignLeft,
   AlignCenter,
   AlignRight,
@@ -59,7 +53,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { DAILY_LOG_INTERNAL_NOTICE } from "@/features/projects/components/ProjectDailyLog";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import {
   DropdownMenu,
@@ -86,20 +79,12 @@ import { supabase } from "@/integrations/everlumen/client";
 import { useMyPermissions } from "@/hooks/use-my-permissions";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePrompt } from "@/hooks/use-prompt";
-import { useConfirm } from "@/hooks/use-confirm";
 import {
   getProjectPage,
   updateProjectPage,
   deleteProjectPage,
-  setProjectPageShare,
   generatePagePdf,
-  savePageAsTemplate,
-  updateTemplateFromPage,
-  listDocumentTemplates,
-  type DocumentTemplateSummary,
 } from "@/lib/project-pages.functions";
-import { nextCopyName } from "@/lib/duplicate-name";
-import { suggestedTemplateName } from "@everlumen/shared";
 import {
   listTextSnippets,
   createTextSnippet,
@@ -109,6 +94,9 @@ import {
 import { emptySlotFor, isSignatureSlot } from "@everlumen/shared";
 import { savedMessage, useSaveOrDiscard } from "@/features/projects/components/use-save-or-discard";
 import { keepNewReport, newReportKind } from "@/features/projects/utils/new-report";
+import { PageTemplateMenu } from "@/features/projects/components/PageTemplateMenu";
+import { SharePageButton, type PageShare } from "@/features/projects/components/SharePageButton";
+import type { LoadedPdfPage } from "@/features/projects/pdf/PdfPageEditor";
 import { FormFieldMenu } from "@/features/projects/components/FormFieldMenu";
 import {
   SendForSignatureDialog,
@@ -150,11 +138,15 @@ interface PageBody {
   footerHtml: string | null;
 }
 
-export function ProjectPageEditorPage() {
+export function ProjectPageEditorPage({
+  onPdf,
+}: {
+  /** It turned out to be a PDF, which has an editor of its own. */
+  onPdf: (page: LoadedPdfPage) => void;
+}) {
   const { projectId, pageId } = useParams({ from: "/_app/projects/$projectId_/pages/$pageId" });
   const navigate = useNavigate();
   const prompt = usePrompt();
-  const confirm = useConfirm();
   /** True if this page was just created and abandoned without ever being edited - deleted on exit instead of left as clutter in the Documents list. */
   const freshRef = useRef(false);
   /** True once the user has made any edit this session. */
@@ -199,8 +191,7 @@ export function ProjectPageEditorPage() {
   const [footerHtml, setFooterHtml] = useState("");
   const [showHeader, setShowHeader] = useState(false);
   const [showFooter, setShowFooter] = useState(false);
-  const [shareToken, setShareToken] = useState<string | null>(null);
-  const [revoked, setRevoked] = useState(true);
+  const [shared, setShared] = useState<PageShare>({ token: null, revoked: true });
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   /** The document template this page was created from, if it was created from one. */
   const [sourceTemplateId, setSourceTemplateId] = useState<string | null>(null);
@@ -233,14 +224,6 @@ export function ProjectPageEditorPage() {
     : aiKind === "report" || aiKind === "summary" || openedNew
       ? "reports"
       : "documents";
-  /**
-   * The document library, read once the ··· menu is first opened.
-   *
-   * Two things need it and neither is worth a request on page load: naming a
-   * new template without colliding with an existing one, and deciding whether
-   * the template this page came from is one this team is allowed to update.
-   */
-  const [library, setLibrary] = useState<DocumentTemplateSummary[] | null>(null);
   /**
    * Optimistic-concurrency token: the row version this editor is working from.
    * A ref, not state, because the autosave chain reads it outside React's
@@ -278,13 +261,11 @@ export function ProjectPageEditorPage() {
   }>({ open: false, target: null });
   /** The signature spot being signed, held the way `picker` holds a photo slot. */
   const [signing, setSigning] = useState<{ pos: number; node: ProseMirrorNode } | null>(null);
-  const [shareOpen, setShareOpen] = useState(false);
   const { can } = useMyPermissions();
   const [sendOpen, setSendOpen] = useState(false);
   /** Out for signature, or signed: the database refuses changes, so the editor does too. */
   const { data: signature, refetch: refetchSignature } = usePageSigning(pageId);
   const locked = isPageLocked(signature);
-  const [shareUpdating, setShareUpdating] = useState(false);
   const [snippetsOpen, setSnippetsOpen] = useState(false);
   const [snippets, setSnippets] = useState<TextSnippet[]>([]);
   const [snippetsLoading, setSnippetsLoading] = useState(false);
@@ -458,6 +439,7 @@ export function ProjectPageEditorPage() {
       try {
         const res = await getProjectPage({ data: { pageId } });
         if (cancelled) return;
+        if (res.page.pdf) return onPdf(res.page as LoadedPdfPage);
         const freshKey = `everlumen:freshPage:${pageId}`;
         if (sessionStorage.getItem(freshKey)) {
           freshRef.current = true;
@@ -470,8 +452,7 @@ export function ProjectPageEditorPage() {
         setFooterHtml(res.page.footer_html ?? "");
         setShowHeader(!!res.page.header_html);
         setShowFooter(!!res.page.footer_html);
-        setShareToken(res.page.share_token);
-        setRevoked(!!res.page.revoked_at);
+        setShared({ token: res.page.share_token, revoked: !!res.page.revoked_at });
         setUpdatedAt(res.page.updated_at);
         setSourceTemplateId(res.page.sourceTemplateId ?? null);
         setFolderId(res.page.folder_id ?? null);
@@ -798,171 +779,9 @@ export function ProjectPageEditorPage() {
     enableBeforeUnload: () => unsavedRef.current,
   });
 
-  async function handleToggleShare(enable: boolean) {
-    setShareUpdating(true);
-    try {
-      const res = await setProjectPageShare({ data: { pageId, enable } });
-      setShareToken(res.shareToken);
-      setRevoked(!enable);
-      // Somebody may be opening it, so it is no longer a draft to throw away.
-      if (enable) newReport.keep();
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not update sharing");
-    } finally {
-      setShareUpdating(false);
-    }
-  }
-
   /** The stored document is what gets sent, so it has to match the screen first. */
   async function openSend() {
     if (await flushPendingSave()) setSendOpen(true);
-  }
-
-  async function copyShareLink() {
-    if (!shareToken) return;
-    const url = `${window.location.origin}/share/pages/${shareToken}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Link copied to clipboard");
-    } catch {
-      // The Clipboard API rejects outside a secure context, and in some
-      // browsers when the document isn't focused. Unhandled, that was a silent
-      // no-op plus a console rejection - the link sits right there, so say to
-      // copy it by hand.
-      toast.error("Couldn't copy automatically - select the link and copy it");
-    }
-  }
-
-  /**
-   * The library, cached for this page visit.
-   *
-   * A failed read resolves to an empty list rather than throwing: it only costs
-   * the "Update template" item and a smarter default name, neither of which is
-   * worth blocking the menu on.
-   */
-  const ensureLibrary = useCallback(async () => {
-    if (library) return library;
-    const templates = await listDocumentTemplates()
-      .then((res) => res.templates)
-      .catch(() => [] as DocumentTemplateSummary[]);
-    setLibrary(templates);
-    return templates;
-  }, [library]);
-
-  /**
-   * The template this page came from, when it is one this team can write to.
-   *
-   * Examples are excluded: they are shared with every company, RLS rejects the
-   * write, and the API refuses it - so offering the item would be offering a
-   * button that cannot work.
-   */
-  const sourceTemplate = useMemo(
-    () => library?.find((t) => t.id === sourceTemplateId && !t.isExample) ?? null,
-    [library, sourceTemplateId],
-  );
-
-  async function handleSaveAsTemplate() {
-    // Read fresh rather than from the menu's cache: the check below decides
-    // whether somebody's template gets replaced.
-    const templates = await listDocumentTemplates()
-      .then((res) => res.templates)
-      .catch(() => library ?? []);
-    const mine = templates.filter((t) => !t.isExample);
-    const source = templates.find((t) => t.id === sourceTemplateId) ?? null;
-    const suggested = suggestedTemplateName({
-      title,
-      projectName: tokenValues.project_name?.empty ? null : tokenValues.project_name?.label,
-      sourceName: source?.name,
-    });
-    const name = await prompt({
-      title: "Save as a template",
-      description:
-        "Adds it to your company templates, without this job's photos and answers. Samples never change, and this document stays in its project either way.",
-      label: "Template name",
-      // Made from a company template: "Update that template" is the way to
-      // change that one, so this offers a name of its own.
-      defaultValue:
-        source && !source.isExample
-          ? nextCopyName(
-              source.name,
-              mine.map((t) => t.name),
-            )
-          : suggested,
-    });
-    if (!name?.trim()) return;
-    const same = mine.find((t) => t.name.trim().toLowerCase() === name.trim().toLowerCase());
-    if (
-      same &&
-      !(await confirm({
-        title: `Replace "${same.name}"?`,
-        description:
-          "You already have a company template with this name. Replacing it keeps one template instead of two. Documents already made from it don't change.",
-        confirmText: "Replace it",
-      }))
-    )
-      return;
-    try {
-      // The template is built from the stored row, so anything still in the
-      // autosave debounce would be missing from it.
-      if (!(await flushPendingSave())) {
-        toast.error("Couldn't save your latest changes - template not created");
-        return;
-      }
-      await savePageAsTemplate({ data: { pageId, name: name.trim(), replace: !!same } });
-      // The cached list no longer holds every name, and the next save would
-      // offer this one back as a default. Dropped rather than appended so the
-      // reload also picks up whatever a teammate added meanwhile.
-      setLibrary(null);
-      // It lands in the document library - say so, and offer the route there.
-      toast.success(`Saved "${name.trim()}" to your company templates`, {
-        description: "The samples are unchanged.",
-        action: {
-          label: "Open Templates",
-          onClick: () => void navigate({ to: "/templates", search: { tab: "documents" } }),
-        },
-      });
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not save template");
-    }
-  }
-
-  /**
-   * Fold this document back into the template it came from.
-   *
-   * Confirmed first, and named in the confirmation: this rewrites something the
-   * whole team starts new jobs from, which is a different weight of action to
-   * anything else in this editor.
-   */
-  async function handleUpdateTemplate() {
-    if (!sourceTemplate) return;
-    if (
-      !(await confirm({
-        title: `Update "${sourceTemplate.name}"?`,
-        description:
-          "The template picks up this document's layout and wording. This job's photos, typed-in answers and merged-in details are stripped out first, and documents already created from it are untouched.",
-        confirmText: "Update template",
-      }))
-    )
-      return;
-    try {
-      // Built from the stored row, so anything still in the autosave debounce
-      // would be missing from it - same reason as the PDF export.
-      if (!(await flushPendingSave())) {
-        toast.error("Couldn't save your latest changes - template not updated");
-        return;
-      }
-      await updateTemplateFromPage({ data: { pageId } });
-      setLibrary(null);
-      toast.success(`"${sourceTemplate.name}" updated`, {
-        description: "Every new job that starts from it gets this version.",
-        action: {
-          label: "Open Templates",
-          onClick: () => void navigate({ to: "/templates", search: { tab: "documents" } }),
-        },
-      });
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not update template");
-    }
   }
 
   /**
@@ -1274,14 +1093,16 @@ export function ProjectPageEditorPage() {
               Export PDF
             </Button>
             {can("share_links") && (
-              <Button
-                size="sm"
-                variant={revoked ? "outline" : "default"}
-                onClick={() => setShareOpen(true)}
-              >
-                <Share2 className="mr-1.5 h-3.5 w-3.5" />
-                {revoked ? "Share" : "Shared"}
-              </Button>
+              <SharePageButton
+                pageId={pageId}
+                title={title}
+                share={shared}
+                onChange={(next) => {
+                  setShared(next);
+                  // Somebody may be opening it, so it is no longer a draft to throw away.
+                  if (!next.revoked) newReport.keep();
+                }}
+              />
             )}
             {signature?.available && !locked && can("send_contracts") && (
               <Button size="sm" variant="outline" onClick={() => void openSend()}>
@@ -1290,53 +1111,15 @@ export function ProjectPageEditorPage() {
               </Button>
             )}
             {can("manage_templates") && (
-              <DropdownMenu onOpenChange={(o) => o && void ensureLibrary()}>
-                <DropdownMenuTrigger asChild>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="More actions">
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-80">
-                  {/*
-                  Both verbs, said plainly.
-
-                  There used to be one, "Save as a New Template", and it reads
-                  like the way to save this document - which it is not, the
-                  document autosaves. So a crew that improved a template while
-                  filling it in had no way to keep the improvement except adding
-                  a second template beside the first, and a crew that merely
-                  wanted to save their work added one by accident. Both are the
-                  duplication the client reported.
-                */}
-                  {sourceTemplate && (
-                    <>
-                      <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Made from {sourceTemplate.name}
-                      </DropdownMenuLabel>
-                      <DropdownMenuItem onClick={handleUpdateTemplate}>
-                        <Layers className="mr-2 h-4 w-4 text-primary" />
-                        <span>
-                          <span className="block font-bold">Update that template</span>
-                          <span className="block text-xs text-muted-foreground">
-                            Improves the one you already have instead of adding another.
-                          </span>
-                        </span>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>
-                  )}
-                  <DropdownMenuItem onClick={handleSaveAsTemplate}>
-                    <LayoutTemplate className="mr-2 h-4 w-4" />
-                    <span>
-                      <span className="block font-bold">Save as a template</span>
-                      <span className="block text-xs text-muted-foreground">
-                        Goes in your company templates for future jobs. This document is already
-                        saved.
-                      </span>
-                    </span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <PageTemplateMenu
+                pageId={pageId}
+                title={title}
+                projectName={
+                  tokenValues.project_name?.empty ? null : tokenValues.project_name?.label
+                }
+                sourceTemplateId={sourceTemplateId}
+                flush={flushPendingSave}
+              />
             )}
           </div>
         </div>
@@ -1514,52 +1297,6 @@ export function ProjectPageEditorPage() {
               )}
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Share "{title}"</DialogTitle>
-            <DialogDescription>
-              Anyone with the link can view a read-only copy of this document.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex items-center justify-between rounded-lg border border-border p-3">
-            <div className="flex items-center gap-2.5">
-              <Globe className="h-4 w-4 text-muted-foreground" />
-              <div>
-                <p className="text-sm font-bold text-foreground">
-                  {revoked ? "Link sharing off" : "Anyone with the link"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {revoked
-                    ? "Only you can see this document"
-                    : "Viewers can read and download a PDF"}
-                </p>
-              </div>
-            </div>
-            {shareUpdating ? (
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-            ) : (
-              <Switch checked={!revoked} onCheckedChange={handleToggleShare} />
-            )}
-          </div>
-
-          {!revoked && shareToken && (
-            <div className="flex items-center gap-2">
-              <Input
-                readOnly
-                value={`${window.location.origin}/share/pages/${shareToken}`}
-                className="h-9 text-xs"
-                onFocus={(e) => e.currentTarget.select()}
-              />
-              <Button size="sm" onClick={copyShareLink}>
-                <Copy className="mr-1.5 h-3.5 w-3.5" /> Copy
-              </Button>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
 

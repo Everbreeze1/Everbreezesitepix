@@ -67,6 +67,7 @@ export function fakeDb(userId = "u1") {
         f.push((r) => (k === "pdf->>path" ? r.pdf?.path : r[k]) === v),
         o
       ),
+      is: (k: string, v: any) => (f.push((r) => (r[k] ?? null) === v), o),
       in: (k: string, v: any[]) => (f.push((r) => v.includes(r[k])), o),
       ilike: (k: string, v: string) => (
         f.push((r) => String(r[k]).toLowerCase() === v.toLowerCase()),

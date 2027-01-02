@@ -186,10 +186,10 @@ export function pdfSheetHtml(
             `font-size:${round((size / page.width) * 100)}cqw"`;
           const mine = role !== undefined && same(b.who) && !b.value;
           const number = mine ? ` data-field="${b.index}"` : "";
-          const alt = `${b.who} ${isDrawnBox(b.kind) ? b.kind : b.label}`;
+          const alt = isDrawnBox(b.kind) ? `${b.who} ${b.kind}` : `${b.who}: ${b.label}`;
           if (!b.value && !mine) {
             if (role === undefined) return "";
-            return `<span class="pdf-box pdf-box-other" ${style}>${esc(alt)}</span>`;
+            return `<span class="pdf-box pdf-box-other" ${style}>${b.kind === "check" ? "" : esc(alt)}</span>`;
           }
           if (isDrawnBox(b.kind)) {
             return `<img class="pdf-box" ${style}${number} src="${esc(b.value || emptySlotFor(alt))}" alt="${esc(alt)}">`;

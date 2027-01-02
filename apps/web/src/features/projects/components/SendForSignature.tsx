@@ -62,6 +62,7 @@ export function SendForSignatureDialog({
   pageId,
   title,
   html,
+  nowhereToSign = "This document has nowhere to sign yet. Add a signature from Form field, then send it.",
   onSent,
 }: {
   open: boolean;
@@ -69,6 +70,8 @@ export function SendForSignatureDialog({
   pageId: string;
   title: string;
   html: string;
+  /** Said instead of the form when nobody has an empty signature. */
+  nowhereToSign?: string;
   onSent: () => unknown;
 }) {
   const [signers, setSigners] = useState<Draft[]>([]);
@@ -120,7 +123,7 @@ export function SendForSignatureDialog({
           <DialogTitle>Send for signature</DialogTitle>
           <DialogDescription>
             {signers.length === 0
-              ? "This document has nowhere to sign yet. Add a signature from Form field, then send it."
+              ? nowhereToSign
               : `Each person gets a private link to "${title}" by email and signs on their phone or computer. The document is locked while it is out.`}
           </DialogDescription>
         </DialogHeader>
