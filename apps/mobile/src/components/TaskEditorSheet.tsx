@@ -5,12 +5,25 @@ import { pickableAssignees, taskEditRights } from "@everlumen/shared/team-permis
 import { listProjectPeople } from "@/api/task-comments";
 import { memberLabel, type MentionMember } from "@/api/task-mentions";
 import { TASK_PRIORITY_LABELS, type TaskPriority } from "@/api/task-status";
+import { changedPhotoIds } from "@/api/task-photo-change";
 import type { TaskDraft, TaskRow } from "@/api/tasks";
 import { DueDateField } from "@/components/DueDateField";
+import { ReportPhotoPickerSheet, useReportPhotos } from "@/components/ReportPhotoPickerSheet";
 import { useTaskViewer } from "@/lib/use-access";
-import { HIT_TARGET, spacing, useTheme } from "@/theme";
-import { Check, Flag, UserX } from "@/ui/icons";
-import { Avatar, Button, Chip, Field, Icon, ListGroup, RowDivider, Sheet, Text } from "@/ui";
+import { HIT_TARGET, radius, spacing, useTheme } from "@/theme";
+import { Check, Flag, ImagePlus, UserX, X } from "@/ui/icons";
+import {
+  Avatar,
+  Button,
+  Chip,
+  Field,
+  Icon,
+  ListGroup,
+  PhotoThumb,
+  RowDivider,
+  Sheet,
+  Text,
+} from "@/ui";
 
 /**
  * Create or edit a task.
@@ -33,7 +46,10 @@ export type TaskEditorSheetProps = {
   projectId: string;
   /** Absent when creating. */
   task?: TaskRow | null;
-  onSave: (draft: TaskDraft) => void;
+  /** The photo a new task is being raised from, which is on it already. */
+  fromPhotoId?: string;
+  /** `photoIds` are the project photos picked for a new task. */
+  onSave: (draft: TaskDraft, photoIds: string[]) => void;
   saving?: boolean;
 };
 
@@ -44,9 +60,11 @@ export function TaskEditorSheet({
   onClose,
   projectId,
   task,
+  fromPhotoId,
   onSave,
   saving = false,
 }: TaskEditorSheetProps) {
+  const theme = useTheme();
   const editing = Boolean(task);
 
   const [title, setTitle] = useState("");
@@ -55,6 +73,13 @@ export function TaskEditorSheet({
   const [due, setDue] = useState<string | null>(null);
   const [assignee, setAssignee] = useState<MentionMember | null>(null);
   const [touched, setTouched] = useState(false);
+  const [photoIds, setPhotoIds] = useState<string[]>([]);
+  const [pickingPhotos, setPickingPhotos] = useState(false);
+  const photosQuery = useReportPhotos(projectId, visible && photoIds.length > 0);
+  const onTask = useMemo(
+    () => new Set(fromPhotoId ? [fromPhotoId, ...photoIds] : photoIds),
+    [fromPhotoId, photoIds],
+  );
 
   const viewer = useTaskViewer(visible);
   const rights = taskEditRights(viewer, task ?? null);
@@ -114,6 +139,8 @@ export function TaskEditorSheet({
         : null,
     );
     setTouched(false);
+    setPhotoIds([]);
+    setPickingPhotos(false);
   }, [visible, task]);
 
   const trimmed = title.trim();
@@ -122,14 +149,17 @@ export function TaskEditorSheet({
   function save() {
     setTouched(true);
     if (!trimmed) return;
-    onSave({
-      title: trimmed,
-      description: description.trim() || null,
-      priority,
-      due_date: due,
-      assignee_user_id: assignee?.user_id ?? null,
-      assignee_email: assignee?.email ?? null,
-    });
+    onSave(
+      {
+        title: trimmed,
+        description: description.trim() || null,
+        priority,
+        due_date: due,
+        assignee_user_id: assignee?.user_id ?? null,
+        assignee_email: assignee?.email ?? null,
+      },
+      photoIds,
+    );
   }
 
   return (
@@ -167,6 +197,59 @@ export function TaskEditorSheet({
         multiline
         rows={3}
       />
+
+      {/* A task that exists has its photos on its own page, behind this sheet. */}
+      {editing ? null : (
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="caption" tone="muted">
+            Photos
+          </Text>
+          {photoIds.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+              {photoIds.map((photoId, index) => (
+                <Pressable
+                  key={photoId}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove photo ${index + 1}`}
+                  onPress={() => setPhotoIds((ids) => ids.filter((id) => id !== photoId))}
+                  style={({ pressed }) => ({ width: 76, height: 76, opacity: pressed ? 0.6 : 1 })}
+                >
+                  <PhotoThumb
+                    uri={photosQuery.data?.urls[photoId]}
+                    width="100%"
+                    height="100%"
+                    rounded={radius.md}
+                  />
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: 4,
+                      right: 4,
+                      padding: 3,
+                      borderRadius: radius.pill,
+                      backgroundColor: theme.colors.card,
+                    }}
+                  >
+                    <Icon icon={X} size="xs" />
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <Button
+            label={onTask.size > 0 ? "Add more photos" : "Add photos from this project"}
+            icon={ImagePlus}
+            variant="secondary"
+            fullWidth
+            onPress={() => setPickingPhotos(true)}
+          />
+          {fromPhotoId ? (
+            <Text variant="caption" tone="muted">
+              The photo you opened is already on this task.
+            </Text>
+          ) : null}
+        </View>
+      )}
 
       <View style={{ gap: spacing.sm }}>
         <Text variant="caption" tone="muted">
@@ -229,6 +312,21 @@ export function TaskEditorSheet({
           />
         ) : null}
       </View>
+
+      {/* Inside this sheet, so it opens on top of it with the fields kept. */}
+      <ReportPhotoPickerSheet
+        visible={visible && pickingPhotos}
+        projectId={projectId}
+        title="Photos for this task"
+        exclude={onTask}
+        confirmLabel="Add to task"
+        fresh
+        onClose={() => setPickingPhotos(false)}
+        onDone={(ids) => {
+          setPhotoIds((current) => changedPhotoIds(current, { add: ids }));
+          setPickingPhotos(false);
+        }}
+      />
     </Sheet>
   );
 }

@@ -26,9 +26,11 @@ import {
   walkthroughVideoPath,
 } from "@/api/walkthroughs";
 import type { ProjectPatch } from "@/api/project-patch";
+import type { TaskPhotoChange } from "@/api/task-photo-change";
 import {
   applyTaskEdit,
   applyTaskPatch,
+  changeTaskPhotos,
   createTask,
   type CreateTaskInput,
   type TaskDraft,
@@ -264,6 +266,12 @@ export type TaskPhotoPatchPayload = {
 export function taskPhotoRowId(taskId: string, photoId: string): string {
   return `task-photo:${taskId}:${photoId}`;
 }
+
+/** Project photos put on a task, or taken off it, queued. */
+export type TaskPhotosPayload = {
+  taskId: string;
+  change: TaskPhotoChange;
+};
 
 export type PhotoPatchPayload = {
   photoIds: string[];
@@ -568,6 +576,19 @@ const handlers: Record<OutboxKind, Handler> = {
     // showing it only learn the answer now.
     void queryClient.invalidateQueries({ queryKey: ["task-photos", payload.taskId] });
     void queryClient.invalidateQueries({ queryKey: ["photo-tasks", payload.photoId] });
+    void queryClient.invalidateQueries({ queryKey: ["project-tasks", row.project_id] });
+  },
+
+  task_photos: async (row) => {
+    const payload = JSON.parse(row.payload) as TaskPhotosPayload;
+    // Idempotent: see `changedPhotoIds`.
+    const saved = await changeTaskPhotos(payload.taskId, payload.change);
+    if (!saved)
+      throw new PermanentError("This task is no longer there, so its photos were not changed.");
+    notifyTaskChanged(payload.taskId);
+    refreshMyTasks();
+    void queryClient.invalidateQueries({ queryKey: ["task-photos", payload.taskId] });
+    void queryClient.invalidateQueries({ queryKey: ["photo-tasks"] });
     void queryClient.invalidateQueries({ queryKey: ["project-tasks", row.project_id] });
   },
 

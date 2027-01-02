@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 const handlers = readFileSync(join(__dirname, "..", "apps/mobile/src/offline/handlers.ts"), "utf8");
 
 describe("task writes from the phone", () => {
-  it.each(["task_create", "task_edit", "task_patch", "task_photo_patch"])(
+  it.each(["task_create", "task_edit", "task_patch", "task_photo_patch", "task_photos"])(
     "%s asks the server to send its emails, after the write",
     (kind) => {
       const start = handlers.indexOf(`  ${kind}: async (row) => {`);

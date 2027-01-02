@@ -29,6 +29,8 @@ export type TaskPhoto = PhotoListItem & {
    * not counted: it is the same work, drawn on, so it has no status of its own.
    */
   markedUp: boolean;
+  /** The photo a marked-up copy was drawn on. */
+  annotatedFrom?: string;
 };
 
 const PHOTO_COLUMNS =
@@ -107,7 +109,12 @@ export async function getTaskPhotoState(
       { ...row, url: urls[row.id] ?? null, markedUp: false },
       ...copies
         .filter((copy) => copy.annotated_from === row.id)
-        .map((copy) => ({ ...copy, url: urls[copy.id] ?? null, markedUp: true })),
+        .map((copy) => ({
+          ...copy,
+          url: urls[copy.id] ?? null,
+          markedUp: true,
+          annotatedFrom: row.id,
+        })),
     ]);
 
   const { data: itemRows, error: itemError } = await supabase

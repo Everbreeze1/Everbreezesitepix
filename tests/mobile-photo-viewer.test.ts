@@ -126,7 +126,7 @@ describe("one viewer", () => {
   it("links a task created from a photo to that photo", () => {
     expect(read("apps/mobile/src/api/tasks.ts")).toContain("photo_ids: input.photoIds ?? []");
     expect(read("apps/mobile/src/components/photo-viewer/PhotoTasksTab.tsx")).toContain(
-      "photoIds: [photoId]",
+      "const photoIds = [photoId, ...morePhotoIds]",
     );
   });
 });

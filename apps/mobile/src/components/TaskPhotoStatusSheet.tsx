@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { photoInProgressReady } from "@/api/task-photos";
 import { TASK_PHOTO_STATUS_LABELS, TASK_STATUSES, type TaskStatus } from "@/api/task-status";
-import { Circle, CircleCheck, CircleDashed } from "@/ui/icons";
+import { Circle, CircleCheck, CircleDashed, X } from "@/ui/icons";
 import { ActionSheet, type LucideIcon } from "@/ui";
 
 export const TASK_PHOTO_STATUS_ICONS: Record<TaskStatus, LucideIcon> = {
@@ -21,11 +21,14 @@ export function TaskPhotoStatusSheet({
   current,
   onClose,
   onChoose,
+  onRemove,
 }: {
   visible: boolean;
   current: TaskStatus;
   onClose: () => void;
   onChoose: (status: TaskStatus) => void;
+  /** Absent for somebody who may not change what the task covers. */
+  onRemove?: () => void;
 }) {
   // Left out, rather than offered and refused, until the database accepts it.
   const ready = useQuery({
@@ -41,12 +44,18 @@ export function TaskPhotoStatusSheet({
       visible={visible}
       onClose={onClose}
       title="This photo on the task"
-      actions={choices.map((status) => ({
-        label: TASK_PHOTO_STATUS_LABELS[status],
-        icon: TASK_PHOTO_STATUS_ICONS[status],
-        disabled: status === current,
-        onPress: () => onChoose(status),
-      }))}
+      actions={[
+        ...choices.map((status) => ({
+          label: TASK_PHOTO_STATUS_LABELS[status],
+          icon: TASK_PHOTO_STATUS_ICONS[status],
+          disabled: status === current,
+          onPress: () => onChoose(status),
+        })),
+        // No confirm: the photo stays in the project and can be added again.
+        ...(onRemove
+          ? [{ label: "Take off this task (stays in project)", icon: X, onPress: onRemove }]
+          : []),
+      ]}
     />
   );
 }
