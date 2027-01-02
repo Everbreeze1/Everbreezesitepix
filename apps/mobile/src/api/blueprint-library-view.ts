@@ -1,4 +1,4 @@
-import { SHOW_WORKFLOWS } from "@everlumen/shared";
+import { PROJECT_TEMPLATES_ADD_REPORTS, SHOW_WORKFLOWS } from "@everlumen/shared";
 import { OUTCOME, type BlueprintItemKind } from "./blueprints-view";
 import { categoryRank, matchesSearch, tradeOf } from "./template-library-view";
 
@@ -54,11 +54,15 @@ export type Libraries = Record<BlueprintItemKind, LibraryEntry[]>;
  *
  * Workflows are hidden the same way, product-wide (`SHOW_WORKFLOWS`): no new
  * workflow section is offered, and an existing one is left in place but not
- * listed (see `shownSection`).
+ * listed (see `shownSection`). Reports likewise: they are only started on the
+ * job itself (`PROJECT_TEMPLATES_ADD_REPORTS`).
  */
 export const ADDABLE_KINDS: BlueprintItemKind[] = (
   ["checklist", "workflow", "document", "report"] as BlueprintItemKind[]
-).filter((kind) => SHOW_WORKFLOWS || kind !== "workflow");
+).filter(
+  (kind) =>
+    (SHOW_WORKFLOWS || kind !== "workflow") && (PROJECT_TEMPLATES_ADD_REPORTS || kind !== "report"),
+);
 
 /**
  * Whether a section of this kind is listed. Workflow and walkthrough (shot
@@ -67,6 +71,7 @@ export const ADDABLE_KINDS: BlueprintItemKind[] = (
  * promise something the apply no longer makes.
  */
 export function shownSection(section: Pick<SectionLink, "kind">): boolean {
+  if (section.kind === "report") return PROJECT_TEMPLATES_ADD_REPORTS;
   return SHOW_WORKFLOWS || (section.kind !== "workflow" && section.kind !== "walkthrough");
 }
 

@@ -54,6 +54,7 @@ describe("templates nobody filed", () => {
     ["Grounds Survey & Quotation", "document"],
     ["Cleaning Job Sign-Off", "document"],
     ["Subcontractor Agreement", "document"],
+    ["HVAC Maintenance Visit Checklist", "document"],
     ["Electrical Installation & Test Report", "report"],
     ["Progress & Draw Request Report", "report"],
     ["Move-In & Move-Out Inspection", "report"],
@@ -102,6 +103,12 @@ describe("classifyPage", () => {
     expect(classifyPage("document_template:abc", "report")).toBe("report");
     expect(classifyPage("document_template:abc", "invoice")).toBe("invoice");
     expect(classifyPage("document_template:abc", "document")).toBe("document");
+  });
+
+  it("keeps what a project template listed under Documents in Documents", () => {
+    expect(classifyPage("document_template:abc", "report", true)).toBe("document");
+    expect(classifyPage("document_template:abc", "invoice", true)).toBe("invoice");
+    expect(classifyPage("report", null, true)).toBe("report");
   });
 
   it("files a blank page under documents", () => {

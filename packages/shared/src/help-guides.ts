@@ -426,7 +426,8 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         summary: "The whole job setup, bundled and reusable.",
         steps: [
           "A project template is a complete job setup in one bundle: the checklists the crew runs, the walkthrough shot lists it works to, the paperwork it produces, and the labels that file it.",
-          "The pieces themselves live on their own tabs beside it: Checklists, Documents and Reports. A project template only points to them, so editing a checklist updates every project template that uses it.",
+          "The pieces themselves live on their own tabs beside it: Checklists and Documents. A project template only points to them, so editing a checklist updates every project template that uses it.",
+          "Reports are not part of it. Start one on the job itself, with New report in its Reports tab, where your report templates are offered.",
           "Find them under Templates in the sidebar. They used to be called Blueprints.",
         ],
       },
@@ -437,7 +438,7 @@ const ALL_HELP_CATEGORIES: readonly HelpCategory[] = [
         steps: [
           "Open Templates in the sidebar. You land on your project templates.",
           "Click “Use a pre-built template” to install a complete worked example, or New template to build your own.",
-          "Open the template and use the Add links to put in checklists, documents and report templates. Each change saves as you make it.",
+          "Open the template and use the Add links to put in checklists and documents. Each change saves as you make it.",
           "Use the arrows to reorder and the X to remove. Rename or edit changes its name, trade and description. Duplicate, Archive and Delete are under More actions.",
         ],
         tips: [

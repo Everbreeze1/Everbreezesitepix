@@ -75,21 +75,19 @@ const ALL_BLUEPRINT_STARTERS: BlueprintStarter[] = [
       { kind: "walkthrough", name: "Pre-Work Site Condition" },
       { kind: "checklist", name: "Plumbing Service Call" },
       { kind: "document", name: "Water Heater & Fixture Installation" },
-      { kind: "report", name: "Site Visit Report" },
     ],
   },
   {
     name: "Bathroom Remodel",
     category: "Construction",
     description:
-      "Full remodel from first walk to handover: the as-found record, the punch list, and the close-out report.",
+      "Full remodel from first walk to handover: the as-found record, the punch list, and the change order log.",
     labels: ["Remodel"],
     pieces: [
       { kind: "workflow", name: "Install job" },
       { kind: "walkthrough", name: "Pre-Work Site Condition" },
       { kind: "checklist", name: "Punch List Walk" },
       { kind: "document", name: "Change Order Log" },
-      { kind: "report", name: "Site Visit Report" },
     ],
   },
 ];

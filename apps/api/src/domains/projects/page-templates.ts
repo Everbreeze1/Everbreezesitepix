@@ -14,6 +14,7 @@ import {
   fieldLabel,
   tokenSource,
   documentTemplateId,
+  readPagesWithOrigin,
   type TokenSource,
 } from "./pages";
 import { classifyPage, parseFilesUnder, type TemplateFilingBucket } from "./page-filing";
@@ -503,11 +504,11 @@ export async function savePageAsTemplateService(
   ctx: AuthedContext,
   data: z.infer<typeof savePageAsTemplateInputSchema>,
 ) {
-  const { data: page, error: pageErr } = await (ctx.supabase as any)
-    .from("project_pages")
-    .select("id, content_html, project_id, created_by, source_template")
-    .eq("id", data.pageId)
-    .single();
+  const { data: page, error: pageErr } = await readPagesWithOrigin<any>(
+    "id, content_html, project_id, created_by, source_template",
+    (columns) =>
+      (ctx.supabase as any).from("project_pages").select(columns).eq("id", data.pageId).single(),
+  );
   if (pageErr || !page) throw new Error("Page not found");
 
   const { data: membership } = await (ctx.supabase as any)
@@ -568,6 +569,7 @@ export async function savePageAsTemplateService(
   const filesUnder = classifyPage(
     page.source_template as string | null,
     source ? parseFilesUnder(source.body, source.name) : null,
+    !!page.blueprint_application_id,
   );
 
   const { data: row, error } = await db

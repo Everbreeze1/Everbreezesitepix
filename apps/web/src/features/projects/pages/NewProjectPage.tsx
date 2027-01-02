@@ -1103,13 +1103,17 @@ export function NewProjectPage() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">
-                  {selectedBlueprint?.name ?? "Starting blank"}
+                  {selectedBlueprint ? `Template: ${selectedBlueprint.name}` : "Starting blank"}
                 </span>
-                <span className="block truncate text-[11px] text-muted-foreground">
+                {/* By name, not as a count: a template preselected on step one
+                    otherwise adds things nobody remembers asking for. */}
+                <span className="block text-[11px] text-muted-foreground">
                   {selectedBlueprint
                     ? blueprint.loading
                       ? "Loading what this creates…"
-                      : `${blueprint.items.length} item${blueprint.items.length === 1 ? "" : "s"} will be created on this project`
+                      : blueprint.items.length
+                        ? `This template adds: ${blueprint.items.map((i) => i.name).join(", ")}`
+                        : "This template has nothing to add yet"
                     : "No checklists or documents will be added"}
                 </span>
               </span>

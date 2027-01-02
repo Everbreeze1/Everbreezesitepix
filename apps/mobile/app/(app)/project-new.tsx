@@ -606,7 +606,7 @@ function NewProjectForm() {
 
       {/*
         The blueprint as a decision and a way to change it: what this kind of
-        job needs (checklists, documents, reports, labels) created with it.
+        job needs (checklists, documents, labels) created with it.
       */}
       <Pressable
         accessibilityRole="button"
@@ -636,7 +636,7 @@ function NewProjectForm() {
           </Text>
           <Text variant="caption" tone="muted" numberOfLines={2}>
             {chosenBlueprint
-              ? "Its checklists, documents, reports and labels are created with the job"
+              ? "Its checklists, documents and labels are created with the job"
               : "No checklists or documents will be added"}
           </Text>
         </View>
@@ -693,7 +693,7 @@ function NewProjectForm() {
           visible={blueprintOpen}
           onClose={() => setBlueprintOpen(false)}
           title="Start from a template"
-          subtitle="Creates the checklists, documents, reports and labels for this kind of job."
+          subtitle="Creates the checklists, documents and labels for this kind of job."
         >
           {(blueprints.data ?? []).length > 5 ? (
             <View style={{ marginHorizontal: -spacing.lg }}>
