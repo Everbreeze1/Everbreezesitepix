@@ -135,7 +135,10 @@ export async function handleReportPdf(token: string): Promise<Response> {
 
   const companyName = (profile as any)?.company || "Everlumen";
   const photosPerPage = Math.min(4, Math.max(1, Number(report.photos_per_page ?? 2))) as
-    1 | 2 | 3 | 4;
+    | 1
+    | 2
+    | 3
+    | 4;
 
   // -------------------- Image cache --------------------
   const imgCache = new Map<string, PDFImage | null>();
@@ -391,12 +394,12 @@ export async function handleReportPdf(token: string): Promise<Response> {
      * Within a planned page the body can still outgrow the sheet; the
      * cursor below adds continuation pages so nothing is lost.
      */
-    for (const sec of sectionList) {
+    for (const [secIdx, sec] of sectionList.entries()) {
       const secPhotos: any[] = (sec.photos ?? []).map((p: any) => ({
         ...p,
         caption: sanitizeCaption(p?.caption),
       }));
-      const sectionLabel = sec.title || `Section ${sec.position + 1}`;
+      const sectionLabel = sec.title || `Section ${secIdx + 1}`;
       const plan = planSectionPages<any>({
         body: sec.body,
         photos: secPhotos,
@@ -443,7 +446,7 @@ export async function handleReportPdf(token: string): Promise<Response> {
       };
 
       plan.forEach((pg, pageIdx) => {
-        py = startPage(pageIdx === 0 ? `Section ${sec.position + 1}` : `${sectionLabel} (cont.)`);
+        py = startPage(pageIdx === 0 ? `Section ${secIdx + 1}` : `${sectionLabel} (cont.)`);
 
         if (pageIdx === 0 && sec.title) {
           // Capped like the report title: an uncapped 26pt heading could

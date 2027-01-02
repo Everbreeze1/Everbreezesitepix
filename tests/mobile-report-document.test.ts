@@ -76,15 +76,15 @@ describe("buildReportDocument", () => {
 
   it("pages sections with the PDF's plan, heading on the first page only", () => {
     const doc = buildReportDocument(base());
-    // Body on page one, then photos two per page.
-    expect(doc.pages.map((p) => p.photos.length)).toEqual([0, 2, 1]);
-    expect(doc.pages.map((p) => p.title)).toEqual(["Findings", null, null]);
-    expect(doc.pages[1]!.photos[0]).toEqual({
+    // Two photos per page, the first two under the short text.
+    expect(doc.pages.map((p) => p.photos.length)).toEqual([2, 1]);
+    expect(doc.pages.map((p) => p.title)).toEqual(["Findings", null]);
+    expect(doc.pages[0]!.photos[0]).toEqual({
       photoId: "p1",
       uri: "https://x/p1.jpg",
       caption: "Fan one",
     });
-    expect(doc.pages[1]!.photos[1]!.uri).toBeNull();
+    expect(doc.pages[0]!.photos[1]!.uri).toBeNull();
     expect(doc.sectionCount).toBe(1);
   });
 

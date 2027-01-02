@@ -60,7 +60,12 @@ import { ReportDocument, type ReportDocModel } from "@/components/ReportDocument
 import { useSaveOrDiscard } from "@/features/projects/components/use-save-or-discard";
 import { PhotosPerPagePicker } from "@/features/projects/components/PhotosPerPagePicker";
 import { ReviewAskStatus } from "@/features/projects/components/ReviewAskStatus";
-import { sanitizeCaption, type TaskReportSection } from "@everlumen/shared";
+import {
+  builtReportMaking,
+  placeNewSection,
+  sanitizeCaption,
+  type TaskReportSection,
+} from "@everlumen/shared";
 import { AddTasksToReportDialog } from "@/features/projects/components/AddTasksToReportDialog";
 
 // ---------- types ----------
@@ -351,10 +356,18 @@ export function ReportBuilderPage() {
 
   // ----- section ops -----
   async function addSection() {
-    // max+1, not `.length` - `deleteSection` doesn't renumber survivors, so
-    // length reused a position an existing section still held and the two then
-    // sorted arbitrarily in the builder and in the exported report.
-    const position = sections.reduce((max, s) => Math.max(max, s.position), -1) + 1;
+    // At the end, but above a closing "Conclusion".
+    const { position, moveDown } = placeNewSection(sections);
+    if (moveDown) {
+      const { error } = await (supabase as any)
+        .from("project_report_sections")
+        .update({ position: moveDown.position })
+        .eq("id", moveDown.id);
+      if (error) {
+        toast.error("Couldn't add section", { description: error.message });
+        return;
+      }
+    }
     const { data, error } = await (supabase as any)
       .from("project_report_sections")
       .insert({ report_id: reportId, position, title: "New section", body: "", photos: [] })
@@ -364,7 +377,12 @@ export function ReportBuilderPage() {
       toast.error("Couldn't add section", { description: error?.message });
       return;
     }
-    setSections((rs) => [...rs, data as SectionRow]);
+    setSections((rs) => {
+      const rows = rs.map((s) =>
+        s.id === moveDown?.id ? { ...s, position: moveDown.position } : s,
+      );
+      return [...rows, data as SectionRow].sort((a, b) => a.position - b.position);
+    });
   }
   /**
    * Insert one section per chosen task, in one write.
@@ -892,14 +910,18 @@ export function ReportBuilderPage() {
                 <Plus className="mr-1 h-4 w-4" /> Add section
               </Button>
               {/* The field record reaching the customer. Each task becomes a
-                  section, each photo captioned with what was done to it. */}
-              <Button
-                onClick={() => setTaskPicker(true)}
-                variant="outline"
-                className="flex-1 border-dashed"
-              >
-                <CheckSquare className="mr-1 h-4 w-4" /> Add work from tasks
-              </Button>
+                  section, each photo captioned with what was done to it. Not on
+                  a walkthrough's report, which is the walk's own photos and
+                  words (Aj, 2027-01-02). */}
+              {builtReportMaking(report.summary) !== "walkthrough" && (
+                <Button
+                  onClick={() => setTaskPicker(true)}
+                  variant="outline"
+                  className="flex-1 border-dashed"
+                >
+                  <CheckSquare className="mr-1 h-4 w-4" /> Add work from tasks
+                </Button>
+              )}
             </div>
           </div>
         </>

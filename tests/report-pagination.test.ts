@@ -92,8 +92,24 @@ describe("planSectionPages - the one page rule both renderers execute", () => {
     expect(pages[1].photos).toHaveLength(2);
   });
 
-  it("photos start on their own page once there is body text", () => {
-    const pages = planSectionPages({ body: "<p>a</p>", photos: photos(2), photosPerPage: 2 });
+  it("short text shares its page with the first photos", () => {
+    // Otherwise a one-line section prints a near-empty page, then its photo.
+    const pages = planSectionPages({ body: "<p>a</p>", photos: photos(3), photosPerPage: 2 });
+    expect(pages.map((p) => [p.blocks.length, p.photos.length])).toEqual([
+      [1, 2],
+      [0, 1],
+    ]);
+  });
+
+  it("leaves less room for text when more photos share the page", () => {
+    const body = "<p>a</p>".repeat(6);
+    expect(planSectionPages({ body, photos: photos(2), photosPerPage: 2 })).toHaveLength(1);
+    expect(planSectionPages({ body, photos: photos(2), photosPerPage: 4 })).toHaveLength(2);
+  });
+
+  it("photos start on their own page after long text", () => {
+    const body = `<p>${"word ".repeat(200)}</p>`;
+    const pages = planSectionPages({ body, photos: photos(2), photosPerPage: 2 });
     expect(pages).toHaveLength(2);
     expect(pages[0].blocks).toHaveLength(1);
     expect(pages[0].photos).toHaveLength(0);

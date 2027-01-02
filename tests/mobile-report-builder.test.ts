@@ -6,7 +6,6 @@ import {
   generatePhotoError,
   isTwoPane,
   moveItem,
-  nextSectionPosition,
   normaliseSectionPhotos,
   removePhoto,
   renumberSections,
@@ -22,12 +21,6 @@ import { pagesForProject, searchReportIndex } from "../apps/mobile/src/api/repor
  */
 
 describe("sections", () => {
-  it("a new section goes one past the highest position, not at the count", () => {
-    // A deleted section leaves a gap; reusing position 1 would collide.
-    expect(nextSectionPosition([{ position: 0 }, { position: 2 }])).toBe(3);
-    expect(nextSectionPosition([])).toBe(0);
-  });
-
   it("moves and renumbers from zero", () => {
     const list = [
       { id: "a", position: 0 },

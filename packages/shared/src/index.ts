@@ -116,6 +116,7 @@ export {
   type TaskReportSection,
   type TaskReportStatus,
 } from "./report-task-sections";
+export { placeNewSection, type SectionPlacement } from "./report-section-order";
 export {
   INDUSTRIES,
   INDUSTRY_IDS,
