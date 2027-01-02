@@ -481,9 +481,8 @@ export function WalkthroughTemplatesManager({ canManage }: { canManage: boolean 
         <Camera className="mx-auto h-7 w-7 text-muted-foreground" />
         <h3 className="mt-3 text-sm font-bold">Walkthroughs aren't available here yet</h3>
         <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-muted-foreground">
-          This workspace's database is still missing the walkthrough tables, so shot lists can't be
-          saved. Everything else on this page works as usual. Run migration
-          20260908000000_blueprint_component_libraries.sql and reload.
+          Shot lists can't be saved right now. Everything else on this page works as usual. Please
+          try again later.
         </p>
       </Card>
     );

@@ -128,7 +128,7 @@ export async function saveNotificationPrefs(
   if (error) {
     throw new Error(
       /notification_prefs/.test(error.message)
-        ? "Notification preferences need the latest database migration."
+        ? "We couldn't save your notification settings right now. Please try again later."
         : error.message,
     );
   }

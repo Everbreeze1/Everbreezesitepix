@@ -1035,7 +1035,7 @@ function NotificationsSection() {
       setPrefs(before);
       toast.error(
         /notification_prefs/.test(error.message)
-          ? "Notification preferences need the latest SQL migration."
+          ? "We couldn't save your notification settings right now. Please try again later."
           : error.message,
       );
     }

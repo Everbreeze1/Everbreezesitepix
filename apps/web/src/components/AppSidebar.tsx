@@ -162,7 +162,7 @@ export function AppSidebar() {
   /*
    * Gated on the same server check the admin layout uses, so the row and the
    * page can never disagree. A non-admin who reaches /admin by hand still gets
-   * the layout's "Admin access required" screen; hiding the row is a
+   * the layout's "This page isn't available" screen; hiding the row is a
    * convenience, never the security boundary.
    */
   const { data: adminCheck } = useQuery({

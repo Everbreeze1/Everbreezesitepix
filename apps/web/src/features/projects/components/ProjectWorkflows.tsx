@@ -102,11 +102,7 @@ import { BlueprintItemBadge } from "./BlueprintItemBadge";
 import type { ItemOrigin } from "@/hooks/use-project-blueprint-origin";
 import { RecordDocument } from "./RecordDocument";
 import { ShareRecordDialog } from "./ShareRecordDialog";
-import {
-  RECORD_MIGRATION,
-  type FieldRecordBody,
-  type FieldRecordProject,
-} from "@/lib/field-records.functions";
+import { type FieldRecordBody, type FieldRecordProject } from "@/lib/field-records.functions";
 
 interface Template {
   id: string;
@@ -1389,7 +1385,6 @@ export function ProjectWorkflows({
       ) : pendingMigration ? (
         <PendingMigrationState
           className="mt-6"
-          migration={RECORD_MIGRATION}
           feature="Printing and sharing a workflow"
           onRetry={() => void load()}
         />
