@@ -147,7 +147,7 @@ describe("the screen", () => {
   it("warns before creating, not after", () => {
     const s = sheet();
     const warning = s.indexOf("editability.because");
-    const button = s.indexOf('label={create.isPending ? "Creating"');
+    const button = s.search(/create\.isPending\s*\?\s*"Creating"/);
     expect(warning).toBeGreaterThan(-1);
     expect(button).toBeGreaterThan(-1);
     expect(warning).toBeLessThan(button);

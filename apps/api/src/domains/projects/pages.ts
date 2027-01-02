@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { clearSignatures, signatureLines } from "@everlumen/shared";
+import { clearSignatures, signatureLines, type ReportMaking } from "@everlumen/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "../../lib/supabase";
 import { withTeamCompanyDetails } from "../../lib/company-details";
@@ -22,6 +22,9 @@ import {
   type FilingBucket,
   type TemplateFilingBucket,
 } from "./page-filing";
+
+/** Printed on the cover of the report written from the whole job, and on no other. */
+export const WHOLE_JOB_REPORT_LINE = "Full Project Report";
 
 const IMG_TAG_RE = /<img\b[^>]*\bdata-photo-id="([0-9a-fA-F-]{36})"[^>]*>/g;
 
@@ -216,6 +219,8 @@ export interface DocumentTreePage {
    * encoding.
    */
   sourceTemplateId: string | null;
+  /** How it was written, for the chip on its row in Reports. */
+  making: ReportMaking;
   /**
    * Which list this page belongs to - see page-filing.ts.
    *
@@ -260,10 +265,42 @@ export interface ReportPageSummary {
   projectId: string;
   projectName: string | null;
   title: string;
+  making: ReportMaking;
   createdAt: string;
   updatedAt: string;
   shareToken: string;
   revokedAt: string | null;
+}
+
+/**
+ * Which of these pages are whole-job reports. That report and the one from
+ * picked photos share a `source_template`, and only the first prints this line
+ * on its cover. A failed lookup leaves the row saying "picked photos".
+ */
+async function wholeJobReportIds(
+  supabase: any,
+  pages: Array<{ id: string; source_template: string | null }>,
+): Promise<Set<string>> {
+  const ids = pages.filter((p) => p.source_template === "report").map((p) => p.id);
+  const found = new Set<string>();
+  // Chunked: PostgREST overflows a header near 400 ids.
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase
+      .from("project_pages")
+      .select("id")
+      .in("id", ids.slice(i, i + 200))
+      .ilike("content_html", `%${WHOLE_JOB_REPORT_LINE}%`);
+    for (const row of (data as Array<{ id: string }>) ?? []) found.add(row.id);
+  }
+  return found;
+}
+
+function makingOf(
+  page: { id: string; source_template: string | null },
+  wholeJob: ReadonlySet<string>,
+): ReportMaking {
+  if (page.source_template !== "report") return "hand";
+  return wholeJob.has(page.id) ? "job" : "photos";
 }
 
 export const listReportPagesInputSchema = z.object({}).passthrough();
@@ -290,17 +327,18 @@ export async function listReportPagesService(
   if (templateIds.length > 0) {
     const { data: tplRows, error: tErr } = await (ctx.supabase as any)
       .from("document_templates")
-      .select("id, body")
+      .select("id, name, body")
       .in("id", templateIds);
     if (tErr) {
       console.warn("[report-pages] template filing lookup failed", { message: tErr.message });
     } else {
       for (const t of (tplRows as any[]) ?? []) {
-        filesUnderById.set(t.id as string, parseFilesUnder(t.body));
+        filesUnderById.set(t.id as string, parseFilesUnder(t.body, t.name));
       }
     }
   }
 
+  const wholeJob = await wholeJobReportIds(ctx.supabase, rows);
   const reports = rows
     .filter((p) => {
       const id = documentTemplateId(p.source_template);
@@ -312,6 +350,7 @@ export async function listReportPagesService(
       projectId: p.project_id,
       projectName: p.projects?.name ?? null,
       title: p.title,
+      making: makingOf(p, wholeJob),
       createdAt: p.created_at,
       updatedAt: p.updated_at,
       shareToken: p.share_token,
@@ -394,16 +433,18 @@ export async function listProjectDocumentTreeService(
   if (templateIds.length > 0) {
     const { data: tplRows, error: tErr } = await (ctx.supabase as any)
       .from("document_templates")
-      .select("id, body")
+      .select("id, name, body")
       .in("id", templateIds);
     if (tErr) {
       console.warn("[document-tree] template filing lookup failed", { message: tErr.message });
     } else {
       for (const t of (tplRows as any[]) ?? []) {
-        filesUnderById.set(t.id as string, parseFilesUnder(t.body));
+        filesUnderById.set(t.id as string, parseFilesUnder(t.body, t.name));
       }
     }
   }
+
+  const wholeJob = await wholeJobReportIds(ctx.supabase, (pageRows as any[]) ?? []);
 
   return {
     subfolders: folderResult.subfolders,
@@ -420,6 +461,7 @@ export async function listProjectDocumentTreeService(
       title: p.title,
       updatedAt: p.updated_at,
       sourceTemplateId: documentTemplateId(p.source_template),
+      making: makingOf(p, wholeJob),
       bucket: classifyPage(
         p.source_template,
         (() => {

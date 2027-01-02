@@ -125,16 +125,20 @@ describe("settings", () => {
 });
 
 describe("the New report menu", () => {
-  it("offers the web menu's report kinds, and paperwork only in the full menu", () => {
-    expect(generateOptions("reports").map((o) => o.kind)).toEqual([
-      "summary",
-      "full_report",
-      "photo_report",
-      "built_report",
+  it("asks write it myself or have AI write it, and keeps paperwork out", () => {
+    const groups = new Map<string, string[]>();
+    for (const o of generateOptions("reports"))
+      groups.set(o.group, [...(groups.get(o.group) ?? []), o.kind]);
+    expect([...groups]).toEqual([
+      ["Write it myself", ["blank_report", "report_template"]],
+      ["Write it for me, with AI", ["full_report", "photo_report", "walkthrough_report"]],
     ]);
-    const all = generateOptions("all");
-    expect(all.map((o) => o.kind)).toContain("template");
-    expect(all.find((o) => o.kind === "template")?.pro).toBe(true);
+  });
+
+  it("has one way into a report from the Create menu, and none from a photo's other menu", () => {
+    const all = generateOptions("all").map((o) => o.kind);
+    expect(all).toEqual(["new_report", "summary", "template", "blank_page"]);
+    expect(generateOptions("photos").map((o) => o.kind)).toEqual(all.slice(1));
   });
 });
 

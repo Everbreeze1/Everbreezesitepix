@@ -2,8 +2,19 @@ import { getSupabaseAdmin } from "../../lib/supabase";
 import { getCallerTeamPlan, type BillingTier } from "../../lib/team-plan";
 import type { AuthedContext } from "../../lib/user-context";
 
-/** Pro tier allowance: Auto Reports per user per calendar month. Team is unlimited. */
+/*
+ * AI reports: the whole job, photos somebody picked, or a walkthrough. Each
+ * one written counts once, whichever it was made from (Aj, 2027-01-02).
+ *
+ * Starter gets a few a month to try, shared by the company. Pro is per person.
+ * Team is unlimited. apps/web/src/hooks/use-subscription.tsx and
+ * apps/web/src/lib/pricing.ts show these numbers; keep them in step.
+ */
+export const STARTER_AI_REPORTS_PER_MONTH = 3;
 export const PRO_AUTO_REPORTS_PER_MONTH = 100;
+
+/** What an AI report is written from. */
+export type AiReportSource = "walkthrough" | "photos" | "project";
 
 export interface AutoReportQuota {
   tier: BillingTier;
@@ -21,6 +32,47 @@ function monthStart(): string {
   return d.toISOString();
 }
 
+/** Everyone on this person's team, themselves included. */
+async function companyUserIds(userId: string): Promise<string[]> {
+  const admin = getSupabaseAdmin();
+  const { data: mine } = await admin
+    .from("team_members" as any)
+    .select("team_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const teamId = (mine as unknown as { team_id?: string } | null)?.team_id;
+  if (!teamId) return [userId];
+  const { data: rows } = await admin
+    .from("team_members" as any)
+    .select("user_id")
+    .eq("team_id", teamId);
+  const ids = ((rows as unknown as Array<{ user_id: string | null }>) ?? [])
+    .map((row) => row.user_id)
+    .filter((id): id is string => !!id);
+  return [...new Set([userId, ...ids])];
+}
+
+/** Platform admins use the AI without a plan, as they can everywhere else. */
+async function isPlatformAdmin(supabase: AuthedContext["supabase"], userId: string) {
+  const { data } = await supabase.rpc(
+    "has_role" as never,
+    { _user_id: userId, _role: "admin" } as never,
+  );
+  return !!data;
+}
+
+function refuse(message: string): never {
+  throw Object.assign(new Error(message), { status: 403 });
+}
+
+function usedUpMessage(limit: number): string {
+  return limit === STARTER_AI_REPORTS_PER_MONTH
+    ? `Your company has used its ${STARTER_AI_REPORTS_PER_MONTH} AI reports for this month. ` +
+        "You can still write reports yourself."
+    : `You've used all ${PRO_AUTO_REPORTS_PER_MONTH} AI reports included with Pro this month. ` +
+        "Upgrade to Team for unlimited AI reports, or wait until next month.";
+}
+
 /**
  * Month-to-date Auto Report usage for a user. Counted with the service role so
  * the number is authoritative regardless of the caller's RLS view.
@@ -34,12 +86,17 @@ export async function getAutoReportQuota(
     ? Number.POSITIVE_INFINITY
     : plan.isPro
       ? PRO_AUTO_REPORTS_PER_MONTH
-      : 0;
+      : plan.isActive
+        ? STARTER_AI_REPORTS_PER_MONTH
+        : (await isPlatformAdmin(supabase, userId))
+          ? Number.POSITIVE_INFINITY
+          : 0;
 
+  const counted = limit === STARTER_AI_REPORTS_PER_MONTH ? await companyUserIds(userId) : [userId];
   const { count } = await getSupabaseAdmin()
     .from("auto_report_generations" as any)
     .select("id", { count: "exact", head: true })
-    .eq("created_by", userId)
+    .in("created_by", counted)
     .gte("created_at", monthStart());
 
   const used = count ?? 0;
@@ -59,19 +116,15 @@ export async function getAutoReportQuota(
 export async function assertAutoReportAllowed(
   supabase: AuthedContext["supabase"],
   userId: string,
+  source: AiReportSource = "walkthrough",
 ): Promise<AutoReportQuota> {
   const quota = await getAutoReportQuota(supabase, userId);
-  if (quota.limit === 0) {
-    throw new Error(
-      "Auto Reports are a Pro and Team feature. Upgrade your plan to generate reports from walkthroughs.",
-    );
+  if (quota.limit === 0) refuse("AI reports need an active plan.");
+  // Recording a walkthrough is Pro and Team, so a report from one is too.
+  if (source === "walkthrough" && quota.limit === STARTER_AI_REPORTS_PER_MONTH) {
+    refuse("Reports from walkthroughs are on Pro and Team. Upgrade your plan to make one.");
   }
-  if (quota.remaining <= 0) {
-    throw new Error(
-      `You've used all ${PRO_AUTO_REPORTS_PER_MONTH} Auto Reports included with Pro this month. ` +
-        "Upgrade to Team for unlimited Auto Reports, or wait until your quota resets next month.",
-    );
-  }
+  if (quota.remaining <= 0) refuse(usedUpMessage(quota.limit));
   return quota;
 }
 
@@ -91,10 +144,12 @@ export async function assertAutoReportAllowed(
  */
 export async function reserveAutoReport(
   supabase: AuthedContext["supabase"],
-  walkthroughId: string,
+  /** Null when the report is not written from a walkthrough. */
+  walkthroughId: string | null,
   userId: string,
+  source: AiReportSource = "walkthrough",
 ): Promise<{ quota: AutoReportQuota; reservationId: string | null }> {
-  const quota = await assertAutoReportAllowed(supabase, userId);
+  const quota = await assertAutoReportAllowed(supabase, userId, source);
 
   const { data: row, error } = await getSupabaseAdmin()
     .from("auto_report_generations" as any)
@@ -121,10 +176,7 @@ export async function reserveAutoReport(
     const after = await getAutoReportQuota(supabase, userId);
     if (after.used > quota.limit) {
       await releaseAutoReport(reservationId);
-      throw new Error(
-        `You've used all ${PRO_AUTO_REPORTS_PER_MONTH} Auto Reports included with Pro this month. ` +
-          "Upgrade to Team for unlimited Auto Reports, or wait until your quota resets next month.",
-      );
+      refuse(usedUpMessage(quota.limit));
     }
   }
 

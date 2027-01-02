@@ -3,6 +3,7 @@ import type { AuthedContext } from "../../lib/user-context";
 import { summarizePhotosReportService, draftReportNarrativeService } from "../ai/service";
 import { cleanCaption, markdownToHtml } from "@everlumen/shared";
 import { existingPageTitles, projectDocumentTitle, uniqueDocumentTitle } from "./page-title";
+import { releaseAutoReport, reserveAutoReport } from "../walkthroughs/auto-report-quota";
 import { panelRowHtml } from "./panel-labels";
 import { DAILY_LOG_INTERNAL_NOTICE } from "./page-filing";
 
@@ -334,11 +335,13 @@ export async function generateProjectPageService(
     // closing conclusion.
     let summary = "";
     let conclusion = "";
+    const { reservationId } = await reserveAutoReport(ctx.supabase, null, ctx.userId, "photos");
     try {
       const res = await draftReportNarrativeService(ctx, { photoIds: data.photoIds, title });
       summary = markdownToHtml(res.summary);
       conclusion = markdownToHtml(res.conclusion);
     } catch (e: any) {
+      await releaseAutoReport(reservationId);
       aiFailed = e?.message ?? "AI unavailable";
     }
     contentHtml =

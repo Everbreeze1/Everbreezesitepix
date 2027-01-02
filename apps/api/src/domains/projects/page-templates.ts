@@ -10,6 +10,7 @@ import {
   documentTemplateId,
   type TokenSource,
 } from "./pages";
+import { classifyPage, parseFilesUnder, type TemplateFilingBucket } from "./page-filing";
 import { sanitizePageHtml } from "./sanitize-page-html";
 import { projectDocumentTitle, titleContext, uniqueDocumentTitle } from "./page-title";
 
@@ -144,6 +145,8 @@ export interface DocumentTemplateSummary {
   category: string | null;
   /** null team_id = a built-in example template shared across all teams. */
   isExample: boolean;
+  /** The project tab its documents land in, so each tab offers only its own. */
+  filesUnder: TemplateFilingBucket;
   fields: string[];
   updatedAt: string;
 }
@@ -188,6 +191,7 @@ export async function listDocumentTemplatesService(
     description: parsed.description,
     category: parsed.category,
     isExample: row.team_id === null,
+    filesUnder: parseFilesUnder(row.body, row.name),
     fields: (row.fields as string[]) ?? [],
     updatedAt: row.updated_at,
   }));
@@ -500,9 +504,14 @@ export async function savePageAsTemplateService(
    */
   const sourceId = documentTemplateId(page.source_template as string | null);
   const { data: source } = sourceId
-    ? await db.from("document_templates").select("body").eq("id", sourceId).maybeSingle()
+    ? await db.from("document_templates").select("name, body").eq("id", sourceId).maybeSingle()
     : { data: null };
-  const { category, filesUnder } = (source?.body ?? {}) as Record<string, unknown>;
+  const { category } = (source?.body ?? {}) as Record<string, unknown>;
+  // A blank document has no template to copy from, and is a document.
+  const filesUnder = classifyPage(
+    page.source_template as string | null,
+    source ? parseFilesUnder(source.body, source.name) : null,
+  );
 
   const { data: row, error } = await db
     .from("document_templates")
@@ -515,7 +524,7 @@ export async function savePageAsTemplateService(
         html,
         description: "",
         ...(typeof category === "string" ? { category } : {}),
-        ...(typeof filesUnder === "string" ? { filesUnder } : {}),
+        ...(filesUnder === "daily_log" ? {} : { filesUnder }),
       },
       fields,
     })

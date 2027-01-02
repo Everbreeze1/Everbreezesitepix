@@ -3,11 +3,13 @@ import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
+import { relativeTime } from "@everlumen/shared";
 import { createPage } from "@/api/pages";
 import {
   generatePhotoReportPage,
   getTemplateGateFacts,
   type BuiltReport,
+  type BuiltReportStart,
 } from "@/api/report-builder";
 import {
   generateOptions,
@@ -15,35 +17,70 @@ import {
   MAX_GENERATE_PHOTOS,
   templatesLockedFor,
   type GenerateKind,
+  type GenerateScope,
   type PhotosPerPage,
 } from "@/api/report-builder-view";
 import { generateComprehensiveReport } from "@/api/reports";
 import { emptyJobWarning, reportAiWarning, reportBuiltSummary } from "@/api/report-view";
+import type { AttachablePhoto } from "@/api/photo-selection-view";
 import { generateSummaryFromPhotos } from "@/api/summaries";
+import { createReportFromWalkthrough, listMyRecordedWalkthroughs } from "@/api/walkthroughs";
 import { radius, spacing, useTheme } from "@/theme";
-import { ClipboardCheck, FileText, Library, Lock, PenLine, Sparkles, Video } from "@/ui/icons";
-import { Badge, Icon, Sheet, Text, type LucideIcon } from "@/ui";
+import {
+  ClipboardCheck,
+  FileText,
+  Images,
+  Library,
+  Lock,
+  PenLine,
+  Sparkles,
+  Video,
+} from "@/ui/icons";
+import {
+  Badge,
+  EmptyState,
+  ErrorState,
+  Icon,
+  ListGroup,
+  ListRow,
+  RowDivider,
+  Sheet,
+  SkeletonList,
+  Text,
+  type LucideIcon,
+} from "@/ui";
 import { TemplatePickerSheet } from "@/ui/TemplatePickerSheet";
 import { NewBuiltReportSheet } from "./NewBuiltReportSheet";
 import { PhotosPerPagePicker } from "./ReportControls";
 import { ReportPhotoPickerSheet } from "./ReportPhotoPickerSheet";
 
 const ICONS: Record<GenerateKind, LucideIcon> = {
-  summary: Video,
+  new_report: ClipboardCheck,
+  blank_report: PenLine,
+  report_template: Library,
   full_report: Sparkles,
-  photo_report: ClipboardCheck,
-  built_report: PenLine,
+  photo_report: Images,
+  walkthrough_report: Video,
+  summary: Video,
   template: Library,
   blank_page: FileText,
 };
 
-type Step = "menu" | "summary" | "photo_report" | "built_report" | "template" | null;
+type Step =
+  | "menu"
+  | "summary"
+  | "photo_report"
+  | "built_report"
+  | "report_template"
+  | "walkthrough_report"
+  | "template"
+  | null;
 
 /**
- * Every kind of report the web's Generate menu makes, for one job.
+ * New report, and the project's Create menu, for one job.
  *
- * The same kinds, in the same order and words as `GenerateDocumentMenu`, so a
- * crew who learned it on the desktop finds it here. Each kind that needs photos
+ * New report asks the web's question in the web's words: write it myself, or
+ * have AI write it. Each kind that needs photos
  * picks them first; each that needs a template picks it first; the result
  * opens straight away.
  *
@@ -53,15 +90,16 @@ type Step = "menu" | "summary" | "photo_report" | "built_report" | "template" | 
 export function GenerateReportSheet({
   projectId,
   projectName,
-  scope = "reports",
-  title = "New report",
+  scope: openedAs = "reports",
+  title: openedTitle = "New report",
   photoIds,
+  attachPhotos,
   onClose,
   onOpenBuiltReport,
 }: {
   projectId: string;
   projectName: string;
-  scope?: "reports" | "all";
+  scope?: GenerateScope;
   /** "Create" when it is the project header's menu, which also makes documents. */
   title?: string;
   /**
@@ -70,6 +108,8 @@ export function GenerateReportSheet({
    * rather than asking for the photos twice.
    */
   photoIds?: string[];
+  /** The same photos, to file into a report written by hand. */
+  attachPhotos?: readonly AttachablePhoto[];
   onClose: () => void;
   /** Where a hand-built report opens. Defaults to its own screen. */
   onOpenBuiltReport?: (report: BuiltReport) => void;
@@ -77,6 +117,9 @@ export function GenerateReportSheet({
   const theme = useTheme();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>("menu");
+  const [scope, setScope] = useState(openedAs);
+  const [start, setStart] = useState<BuiltReportStart | undefined>();
+  const title = scope === openedAs ? openedTitle : "New report";
   const [perPage, setPerPage] = useState<PhotosPerPage>(2);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -183,17 +226,53 @@ export function GenerateReportSheet({
     onError: fail("Could not create the page."),
   });
 
+  // Only your own: the server writes a report for the person who recorded it.
+  const walkthroughs = useQuery({
+    queryKey: ["report-walkthroughs", projectId],
+    queryFn: () => listMyRecordedWalkthroughs(projectId),
+    enabled: step === "walkthrough_report",
+  });
+
+  const fromWalkthrough = useMutation({
+    mutationFn: (walkthroughId: string) => createReportFromWalkthrough(walkthroughId),
+    onSuccess: ({ reportId }) => {
+      if (!reportId) return setFailure("Could not write the report.");
+      refresh();
+      onClose();
+      router.push({ pathname: "/report/[reportId]", params: { reportId, projectId } });
+    },
+    onError: fail("Could not write the report."),
+  });
+
   const busy = full.isPending || blank.isPending;
 
   const choose = (kind: GenerateKind) => {
     setFailure(null);
     switch (kind) {
+      case "new_report":
+        setScope("reports");
+        return;
+      case "blank_report":
+        setStart(undefined);
+        goTo("built_report");
+        return;
+      case "walkthrough_report":
+        if (templatesLocked) {
+          Alert.alert(
+            "Walkthroughs are on Pro and Team",
+            "You can still have AI write a report from the whole job or from photos.",
+          );
+          return;
+        }
+        goTo("walkthrough_report");
+        return;
       case "full_report":
         full.mutate();
         return;
       case "blank_page":
         blank.mutate();
         return;
+      case "report_template":
       case "template":
         if (templatesLocked) {
           Alert.alert(
@@ -202,7 +281,7 @@ export function GenerateReportSheet({
           );
           return;
         }
-        goTo("template");
+        goTo(kind);
         return;
       default:
         goTo(kind);
@@ -350,11 +429,14 @@ export function GenerateReportSheet({
         }}
       />
 
+      {/* Keyed by its start, so it fills in from the template just picked. */}
       <NewBuiltReportSheet
+        key={startKey(start)}
         visible={step === "built_report"}
         projectId={projectId}
         projectName={projectName}
-        templatesLocked={templatesLocked}
+        start={start}
+        attachPhotos={attachPhotos}
         onClose={onClose}
         onCreated={(report) => {
           refresh();
@@ -369,6 +451,68 @@ export function GenerateReportSheet({
         }}
       />
 
+      <Sheet
+        visible={step === "walkthrough_report"}
+        onClose={() => (fromWalkthrough.isPending ? undefined : onClose())}
+        title="Which walkthrough?"
+        subtitle="AI writes the report from what you said and the photos you took"
+      >
+        {failure ? (
+          <Text variant="caption" tone="destructive" style={{ marginBottom: spacing.sm }}>
+            {failure}
+          </Text>
+        ) : null}
+        {walkthroughs.isLoading ? (
+          <SkeletonList rows={3} />
+        ) : walkthroughs.error ? (
+          <ErrorState
+            title="Could not load your walkthroughs"
+            onRetry={() => void walkthroughs.refetch()}
+          />
+        ) : (walkthroughs.data ?? []).length === 0 ? (
+          <EmptyState
+            icon={Video}
+            title="No walkthroughs yet"
+            body="Record one on this job and AI can write a report from it."
+          />
+        ) : (
+          <ListGroup>
+            {(walkthroughs.data ?? []).map((walk, i) => (
+              <View key={walk.id}>
+                {i > 0 ? <RowDivider /> : null}
+                <ListRow
+                  icon={Video}
+                  title={walk.title || "Walkthrough"}
+                  subtitle={
+                    fromWalkthrough.isPending && fromWalkthrough.variables === walk.id
+                      ? "Writing the report. This can take a minute."
+                      : relativeTime(walk.created_at)
+                  }
+                  onPress={() => {
+                    if (fromWalkthrough.isPending) return;
+                    setFailure(null);
+                    fromWalkthrough.mutate(walk.id);
+                  }}
+                />
+              </View>
+            ))}
+          </ListGroup>
+        )}
+      </Sheet>
+
+      <TemplatePickerSheet
+        visible={step === "report_template"}
+        projectId={projectId}
+        kind="report"
+        withPhotos={Boolean(attachPhotos?.length)}
+        onPickBuilt={(picked) => {
+          setStart(picked);
+          goTo("built_report");
+        }}
+        onClose={onClose}
+        onCreated={(page) => openPage(page.id)}
+      />
+
       <TemplatePickerSheet
         visible={step === "template"}
         projectId={projectId}
@@ -377,4 +521,9 @@ export function GenerateReportSheet({
       />
     </>
   );
+}
+
+function startKey(start: BuiltReportStart | undefined): string {
+  if (!start || start.kind === "blank") return "blank";
+  return start.kind === "starter" ? start.starter.id : start.template.id;
 }

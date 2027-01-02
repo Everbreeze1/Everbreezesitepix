@@ -1,4 +1,4 @@
-import { COMPANY_TEMPLATES } from "@everlumen/shared";
+import { COMPANY_TEMPLATES, templateFiling } from "@everlumen/shared";
 import { groupByTrade, matchesSearch, nextCopyName } from "./template-library-view";
 
 /**
@@ -42,8 +42,9 @@ export function isExample(row: Pick<DocTemplateRow, "teamId">): boolean {
   return row.teamId === null;
 }
 
-export function normaliseFiling(value: unknown): FilingBucket {
-  return value === "invoice" || value === "document" ? value : "report";
+/** What the template chose, or what its name says when nobody has chosen. */
+export function normaliseFiling(value: unknown, name?: string | null): FilingBucket {
+  return templateFiling(name, value);
 }
 
 /**

@@ -1,98 +1,88 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { FileText, LayoutTemplate, Loader2, Lock, Plus, Sparkles } from "lucide-react";
+import {
+  Camera,
+  Check,
+  FileText,
+  Footprints,
+  LayoutTemplate,
+  Layers,
+  Loader2,
+  Lock,
+  PenLine,
+  Search,
+  Sparkles,
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/everlumen/client";
 import { useAuth } from "@/hooks/use-auth";
 import { clampPhotosPerPage, useProfile } from "@/hooks/use-profile";
 import { useSubscription } from "@/hooks/use-subscription";
+import { useCompanySetup } from "@/hooks/use-company-setup";
 import { toast } from "sonner";
 import {
-  REPORT_STARTERS,
-  getReportStarter,
   parseReportTemplateStructure,
-  sanitizeCaption,
-  tradeCategoryFor,
-  type ReportStarter,
+  relativeTime,
+  REPORT_STARTERS,
+  reportTemplateList,
+  type ReportTemplateChoice,
+  type SavedReportTemplate,
 } from "@everlumen/shared";
 import { makeCategoryRank } from "@/lib/template-categories";
-import { useCompanySetup } from "@/hooks/use-company-setup";
+import {
+  generateComprehensiveReport,
+  generateProjectPage,
+  listDocumentTemplates,
+} from "@/lib/project-pages.functions";
+import { createReportFromWalkthrough } from "@/lib/walkthroughs.functions";
 import { PhotosPerPagePicker } from "@/features/projects/components/PhotosPerPagePicker";
+import { SelectPhotosForPageDialog } from "@/features/projects/components/SelectPhotosForPageDialog";
+import { UseTemplateDialog } from "@/features/projects/components/UseTemplateDialog";
 import { useTemplateGate } from "@/features/projects/components/use-template-gate";
+import {
+  ATTACHED_SECTION_TITLE,
+  createBuiltReport,
+  type AttachedReportPhoto,
+  type BuiltReportStart,
+} from "@/features/projects/components/create-built-report";
 import { cn } from "@/lib/utils";
 
-/**
- * What the report is being built from.
- *
- * `starter` is the built-in library in @everlumen/shared; `saved` is a template
- * this team wrote in Settings, which until now could only be reached through a
- * blueprint and so was invisible to anyone actually filing a report.
- */
-type Choice = { kind: "blank" } | { kind: "starter"; id: string } | { kind: "saved"; id: string };
+/** What the AI reads before it writes. */
+type AiSource = "job" | "photos" | "walkthrough";
 
-interface SavedTemplate {
+interface RecordedWalkthrough {
   id: string;
-  name: string;
-  subtitle: string | null;
-  headings: string[];
-  bodies: string[];
-  /** Null when the template has not chosen one. */
-  photosPerPage: 1 | 2 | 3 | 4 | null;
+  title: string | null;
+  created_at: string;
 }
-
-/** A photo the caller wants filed into the report it is about to create. */
-export interface AttachedReportPhoto {
-  id: string;
-  caption?: string | null;
-}
-
-/** Shape of one entry in `project_report_sections.photos`. */
-interface SectionPhotoRow {
-  photo_id: string;
-  caption: string;
-}
-
-/** Heading the attached photos are filed under. Renameable in the builder. */
-const ATTACHED_SECTION_TITLE = "Photos";
 
 interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   projectId: string;
-  projectName: string;
-  /**
-   * Photos to file into the new report, in order.
-   *
-   * This is what lets the photo selection bar open the real New Report dialog
-   * instead of keeping its own report-creation code path. They land in one
-   * section appended after whatever the chosen template contributes; the PDF
-   * renderer paginates that section at `photos_per_page`, so there is nothing
-   * to chunk here.
-   */
+  projectName?: string | null;
+  /** Photos already picked. They go into the report, or are what the AI reads. */
   attachPhotos?: AttachedReportPhoto[];
+  onCreated?: () => void;
 }
 
 /**
- * Create a report, optionally from a template.
+ * The one way to start a report: write it yourself, or have AI draft it.
  *
- * Templates are Pro and Team. Starter still gets the whole manual builder and
- * every layout control in this dialog - it just starts from a blank structure.
- * The locked cards stay on screen rather than being hidden: a control that
- * disappears reads as a missing feature, and nobody upgrades for something they
- * cannot see.
+ * There used to be six, spread over two tabs and the photo bar, and which one
+ * you had used decided whether the report showed up in Reports at all. Every
+ * New report button opens this.
+ *
+ * Templates are Pro and Team. Starter sees them locked and starts blank.
  */
 export function NewReportDialog({
   open,
@@ -100,432 +90,473 @@ export function NewReportDialog({
   projectId,
   projectName,
   attachPhotos,
+  onCreated,
 }: Props) {
   const { user } = useAuth();
   const { profile } = useProfile();
   const navigate = useNavigate();
-  const { isPro } = useSubscription();
+  const { isStarter, canUseAutoReports, autoReportsLimit, autoReportsRemaining, refresh } =
+    useSubscription();
   const { locked: templatesLocked, promptUpgrade } = useTemplateGate();
-
-  /*
-   * The starter library, the company's own trade first.
-   *
-   * Sorted rather than grouped: this dialog is a grid of cards inside a report
-   * flow, not a library browser, and headings here would push the first card
-   * below the fold. Which card leads is the part that matters, and after the
-   * setup wizard that is the one written for their trade.
-   */
   const { profile: company } = useCompanySetup();
-  const ownTrade = tradeCategoryFor(company.industry);
-  const starters = useMemo(() => {
-    const rank = makeCategoryRank(company.industry, company.trades);
-    return [...REPORT_STARTERS].sort(
-      (a, b) => rank(a.category) - rank(b.category) || a.name.localeCompare(b.name),
-    );
-  }, [company.industry, company.trades]);
 
-  const attached = attachPhotos ?? [];
+  const attached = useMemo(() => attachPhotos ?? [], [attachPhotos]);
+  const hasPhotos = attached.length > 0;
 
-  const [choice, setChoice] = useState<Choice>({ kind: "blank" });
-  const [saved, setSaved] = useState<SavedTemplate[]>([]);
-  const [loadingSaved, setLoadingSaved] = useState(false);
-  const [creating, setCreating] = useState(false);
-
-  const [title, setTitle] = useState("");
-  const [subtitle, setSubtitle] = useState("");
+  const [templates, setTemplates] = useState<ReportTemplateChoice[]>([]);
+  const [walkthroughs, setWalkthroughs] = useState<RecordedWalkthrough[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [source, setSource] = useState<AiSource>("job");
+  const [walkthroughId, setWalkthroughId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [pickingPhotos, setPickingPhotos] = useState(false);
+  const [templateId, setTemplateId] = useState<string | null>(null);
   const [photosPerPage, setPhotosPerPage] = useState<1 | 2 | 3 | 4>(2);
-  const [coverEnabled, setCoverEnabled] = useState(true);
-  const [showProject, setShowProject] = useState(true);
-  const [showAddress, setShowAddress] = useState(true);
-  const [showDate, setShowDate] = useState(true);
-  const [showAuthor, setShowAuthor] = useState(true);
 
-  // Reset on every open so a cancelled attempt never leaks its title or its
-  // template choice into the next report.
+  const savedDensity = clampPhotosPerPage(profile?.report_photos_per_page);
+
   useEffect(() => {
     if (!open) return;
-    setChoice({ kind: "blank" });
-    setTitle(`${projectName} report - ${new Date().toLocaleDateString()}`);
-    setSubtitle("");
-    setPhotosPerPage(clampPhotosPerPage(profile?.report_photos_per_page));
-    setCoverEnabled(true);
-    setShowProject(true);
-    setShowAddress(true);
-    setShowDate(true);
-    setShowAuthor(true);
-  }, [open, projectName, profile?.report_photos_per_page]);
-
-  useEffect(() => {
-    if (!open || !isPro) return;
     let cancelled = false;
-    setLoadingSaved(true);
+    setSearch("");
+    setSource(hasPhotos ? "photos" : "job");
+    setWalkthroughId(null);
+    setPhotosPerPage(savedDensity);
+    setLoading(true);
     (async () => {
-      const { data } = await (supabase as any)
-        .from("report_templates")
-        .select("id, name, subtitle, sections, archived")
-        .order("updated_at", { ascending: false });
+      const rank = makeCategoryRank(company.industry, company.trades);
+      const [docs, saved, walks] = await Promise.all([
+        listDocumentTemplates()
+          .then((r) => r.templates)
+          .catch(() => []),
+        loadSavedTemplates().catch(() => []),
+        loadWalkthroughs(projectId, user?.id).catch(() => []),
+      ]);
       if (cancelled) return;
-      const rows = ((data as any[]) ?? [])
-        .filter((r) => !r.archived)
-        .map((r) => {
-          const parsed = parseReportTemplateStructure(r.sections);
-          return {
-            id: r.id as string,
-            name: (r.name as string) ?? "Untitled template",
-            subtitle: (r.subtitle as string | null) ?? null,
-            headings: parsed.items.map((i) => i.heading),
-            bodies: parsed.items.map((i) => i.body),
-            photosPerPage: parsed.photosPerPage ?? null,
-          };
-        })
-        .filter((t) => t.headings.length > 0);
-      setSaved(rows);
-      setLoadingSaved(false);
-    })().catch(() => {
-      if (!cancelled) setLoadingSaved(false);
-    });
+      setTemplates(
+        reportTemplateList({
+          documents: docs,
+          saved,
+          starters: REPORT_STARTERS,
+          rank,
+          withPhotos: hasPhotos,
+        }),
+      );
+      setWalkthroughs(walks);
+      setWalkthroughId(walks[0]?.id ?? null);
+      setLoading(false);
+    })();
     return () => {
       cancelled = true;
     };
-  }, [open, isPro]);
+    // The company's trades only order the list, so they do not reload it.
+  }, [open, projectId, user?.id, hasPhotos, savedDensity]);
 
-  const activeStarter: ReportStarter | null =
-    choice.kind === "starter" ? getReportStarter(choice.id) : null;
-  const activeSaved = choice.kind === "saved" ? saved.find((t) => t.id === choice.id) : undefined;
+  const query = search.trim().toLowerCase();
+  const visible = query
+    ? templates.filter((t) => `${t.name} ${t.group}`.toLowerCase().includes(query))
+    : templates;
 
-  /** Headings the created report will start with, for the confirmation line. */
-  const previewHeadings = useMemo(() => {
-    const base = activeStarter ? activeStarter.sections : activeSaved ? activeSaved.headings : [];
-    return attached.length ? [...base, ATTACHED_SECTION_TITLE] : base;
-  }, [activeStarter, activeSaved, attached.length]);
-
-  function pickStarter(t: ReportStarter) {
-    if (templatesLocked) {
-      promptUpgrade();
-      return;
-    }
-    setChoice({ kind: "starter", id: t.id });
-    setPhotosPerPage(t.photosPerPage);
-    setCoverEnabled(t.cover.enabled);
-    setShowProject(t.cover.showProjectName);
-    setShowAddress(t.cover.showAddress);
-    setShowDate(t.cover.showDate);
-    setShowAuthor(t.cover.showAuthor);
+  function finish(to: "page" | "built", id: string) {
+    setTemplateId(null);
+    setPickingPhotos(false);
+    onOpenChange(false);
+    onCreated?.();
+    if (to === "page")
+      navigate({
+        to: "/projects/$projectId/pages/$pageId",
+        params: { projectId, pageId: id },
+      });
+    else
+      navigate({
+        to: "/projects/$projectId/reports/$reportId",
+        params: { projectId, reportId: id },
+      });
   }
 
-  async function submit() {
-    if (!user) return;
-    const finalTitle = title.trim() || `${projectName} report`;
-    setCreating(true);
+  async function startBuilt(key: string, start: Omit<BuiltReportStart, "photos">) {
+    if (!user || busy) return;
+    setBusy(key);
     try {
-      const { data, error } = await (supabase as any)
-        .from("project_reports")
-        .insert({
-          project_id: projectId,
-          created_by: user.id,
-          title: finalTitle,
-          subtitle: subtitle.trim() || null,
-          summary: null,
-          photo_ids: [],
-          include_project_info: true,
-          allow_download: true,
-          photos_per_page: photosPerPage,
-          cover_enabled: coverEnabled,
-          cover_show_project_name: showProject,
-          cover_show_address: showAddress,
-          cover_show_date: showDate,
-          cover_show_author: showAuthor,
-        })
-        .select("id")
-        .single();
-      if (error || !data) throw error ?? new Error("Could not create report");
-      const reportId = data.id as string;
-
-      const sections: Array<{ title: string; body: string; photos: SectionPhotoRow[] }> = (
-        activeStarter
-          ? activeStarter.sections.map((heading) => ({ title: heading, body: "" }))
-          : activeSaved
-            ? activeSaved.headings.map((heading, i) => ({
-                title: heading,
-                body: activeSaved.bodies[i] ?? "",
-              }))
-            : []
-      ).map((s) => ({ ...s, photos: [] }));
-
-      if (attached.length) {
-        sections.push({
-          title: ATTACHED_SECTION_TITLE,
-          body: "",
-          photos: attached.map((p) => ({
-            photo_id: p.id,
-            caption: sanitizeCaption(p.caption ?? null),
-          })),
-        });
-      }
-
-      if (sections.length) {
-        // A failed section insert leaves a usable, empty report rather than
-        // nothing at all, so it is reported and stepped over instead of thrown:
-        // the user is already on their way to the builder, where they can add
-        // the headings by hand.
-        const { error: secErr } = await (supabase as any).from("project_report_sections").insert(
-          sections.map((s, i) => ({
-            report_id: reportId,
-            position: i,
-            title: s.title,
-            body: s.body,
-            photos: s.photos,
-          })),
+      const { reportId, sectionsError } = await createBuiltReport(projectId, user.id, {
+        ...start,
+        photos: attached,
+      });
+      if (sectionsError)
+        toast.warning(
+          hasPhotos
+            ? "Report created, but its sections and photos did not save"
+            : "Report created, but its sections did not save",
+          { description: sectionsError },
         );
-        if (secErr)
-          toast.warning(
-            attached.length
-              ? "Report created, but its sections and photos did not save"
-              : "Report created, but its sections did not save",
-            { description: secErr.message },
-          );
-      }
-
-      onOpenChange(false);
-      navigate({ to: "/projects/$projectId/reports/$reportId", params: { projectId, reportId } });
+      finish("built", reportId);
     } catch (e: any) {
       toast.error("Couldn't create report", { description: e?.message });
     } finally {
-      setCreating(false);
+      setBusy(null);
     }
   }
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl p-0">
-        <DialogHeader className="px-6 pb-2 pt-6">
-          <DialogTitle>New report</DialogTitle>
-          <DialogDescription>
-            {attached.length > 0 && (
-              <>
-                {attached.length} selected photo{attached.length > 1 ? "s" : ""} will be filed under
-                a &quot;{ATTACHED_SECTION_TITLE}&quot; section.{" "}
-              </>
-            )}
-            Pick a structure to start from, then set the page layout. Everything stays editable in
-            the builder.
-          </DialogDescription>
-        </DialogHeader>
+  function pickTemplate(t: ReportTemplateChoice) {
+    if (templatesLocked) return promptUpgrade();
+    if (t.start.kind === "document") return setTemplateId(t.start.templateId);
+    const { photosPerPage: density, subtitle, cover, sections } = t.start;
+    void startBuilt(t.key, {
+      title: titled(projectName, t.name),
+      subtitle,
+      photosPerPage: density ?? savedDensity,
+      cover,
+      sections,
+    });
+  }
 
-        <ScrollArea className="max-h-[62vh]">
-          <div className="space-y-6 px-6 pb-2">
-            {/* ---- start from ---- */}
-            <section>
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Start from
-                </Label>
-                {templatesLocked && (
-                  <Badge variant="outline" className="gap-1 text-[10px]">
-                    <Lock className="h-3 w-3" /> Templates on Pro
-                  </Badge>
+  /** Every AI report ends the same way, whatever it read. */
+  async function draft(run: () => Promise<{ to: "page" | "built"; id: string }>) {
+    setBusy("ai");
+    try {
+      const { to, id } = await run();
+      void refresh();
+      finish(to, id);
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not write the report");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function writeDraft() {
+    if (source === "photos") return setPickingPhotos(true);
+    if (source === "job")
+      return void draft(async () => {
+        const res = await generateComprehensiveReport({ data: { projectId } });
+        if (res.aiFailed) toast.warning("Created without AI text", { description: res.aiFailed });
+        else toast.success(`Report written from ${res.photoCount} photos`);
+        return { to: "page", id: res.page.id };
+      });
+    if (!walkthroughId) return;
+    void draft(async () => {
+      const res = await createReportFromWalkthrough({
+        data: { walkthroughId, photosPerPage: savedDensity },
+      });
+      if (!res.reportId) throw new Error("Could not write the report");
+      if (res.alreadyExisted) toast.message("This walkthrough already has a report");
+      return { to: "built", id: res.reportId };
+    });
+  }
+
+  const walkthroughsLocked = !canUseAutoReports;
+  const usedUp = autoReportsLimit > 0 && autoReportsRemaining <= 0;
+  const canDraft = !busy && !usedUp && (source !== "walkthrough" || !!walkthroughId);
+
+  return (
+    <>
+      <Dialog
+        open={open && !pickingPhotos && !templateId}
+        onOpenChange={(v) => !busy && onOpenChange(v)}
+      >
+        <DialogContent className="max-h-[92vh] max-w-4xl gap-0 overflow-y-auto p-0">
+          <DialogHeader className="px-6 pb-4 pt-6 text-left">
+            <DialogTitle>New report</DialogTitle>
+            <DialogDescription>
+              How do you want to make it?
+              {hasPhotos &&
+                ` Your ${attached.length} selected photo${attached.length > 1 ? "s" : ""} will be used.`}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-4 px-6 pb-6 md:grid-cols-2">
+            <section className="flex min-w-0 flex-col rounded-xl border border-border p-4">
+              <h3 className="flex items-center gap-2 text-base font-bold">
+                <PenLine className="h-4 w-4 text-primary" /> Write it myself
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {hasPhotos
+                  ? `Start blank or from a template. Your photos go in under "${ATTACHED_SECTION_TITLE}".`
+                  : "Start blank or from a report template. The job's name, address and client are filled in."}
+              </p>
+
+              <div className="mt-3">
+                <Choice
+                  icon={<FileText className="h-4 w-4" />}
+                  title="Blank report"
+                  busy={busy === "blank"}
+                  disabled={!!busy}
+                  onClick={() =>
+                    void startBuilt("blank", {
+                      title: titled(projectName, "Report"),
+                      photosPerPage: savedDensity,
+                      sections: [],
+                    })
+                  }
+                />
+              </div>
+
+              <div className="relative mt-3">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Find a report template"
+                  aria-label="Find a report template"
+                  className="h-9 pl-8"
+                />
+              </div>
+
+              <div className="mt-2 max-h-[300px] space-y-1.5 overflow-y-auto pr-1">
+                {loading ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                  </div>
+                ) : visible.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    No report templates match.
+                  </p>
+                ) : (
+                  visible.map((t, i) => (
+                    <div key={t.key}>
+                      {t.group !== visible[i - 1]?.group && (
+                        <p className="pb-1 pt-2 text-[11px] font-semibold text-muted-foreground">
+                          {t.group}
+                        </p>
+                      )}
+                      <Choice
+                        icon={<LayoutTemplate className="h-4 w-4" />}
+                        title={t.name}
+                        locked={templatesLocked}
+                        busy={busy === t.key}
+                        disabled={!!busy}
+                        onClick={() => pickTemplate(t)}
+                      />
+                    </div>
+                  ))
                 )}
               </div>
-
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <StartCard
-                  title="Blank report"
-                  description="An empty report. Add your own sections as you go."
-                  icon={<FileText className="h-4 w-4" />}
-                  active={choice.kind === "blank"}
-                  onClick={() => setChoice({ kind: "blank" })}
-                />
-                {starters.map((t) => (
-                  <StartCard
-                    key={t.id}
-                    title={t.name}
-                    description={t.description}
-                    icon={<LayoutTemplate className="h-4 w-4" />}
-                    meta={`${t.sections.length} sections · ${t.photosPerPage} per page`}
-                    category={t.category}
-                    ownTrade={t.category === ownTrade}
-                    locked={templatesLocked}
-                    active={choice.kind === "starter" && choice.id === t.id}
-                    onClick={() => pickStarter(t)}
-                  />
-                ))}
-              </div>
-
-              {isPro && (loadingSaved || saved.length > 0) && (
-                <div className="mt-4">
-                  <Label className="text-xs uppercase tracking-wider text-muted-foreground">
-                    Your team's templates
-                  </Label>
-                  {loadingSaved ? (
-                    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading
-                    </div>
-                  ) : (
-                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {saved.map((t) => (
-                        <StartCard
-                          key={t.id}
-                          title={t.name}
-                          description={t.subtitle || t.headings.join(" · ")}
-                          icon={<Sparkles className="h-4 w-4" />}
-                          meta={`${t.headings.length} sections${t.photosPerPage ? ` · ${t.photosPerPage} per page` : ""}`}
-                          active={choice.kind === "saved" && choice.id === t.id}
-                          onClick={() => {
-                            setChoice({ kind: "saved", id: t.id });
-                            if (t.subtitle) setSubtitle(t.subtitle);
-                            if (t.photosPerPage) setPhotosPerPage(t.photosPerPage);
-                          }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {previewHeadings.length > 0 && (
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Sections created: {previewHeadings.join(" · ")}
-                </p>
-              )}
             </section>
 
-            {/* ---- details ---- */}
-            <section className="space-y-4">
-              <div>
-                <Label
-                  htmlFor="nr-title"
-                  className="text-xs uppercase tracking-wider text-muted-foreground"
-                >
-                  Report title
-                </Label>
-                <Input
-                  id="nr-title"
-                  className="mt-1"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+            <section className="flex min-w-0 flex-col rounded-xl border border-border p-4">
+              <h3 className="flex items-center gap-2 text-base font-bold">
+                <Sparkles className="h-4 w-4 text-primary" /> Write it for me
+                <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                  AI
+                </Badge>
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                AI writes the first draft, you check and edit it. What should it read?
+              </p>
+
+              <div className="mt-3 space-y-1.5" role="radiogroup" aria-label="What AI should read">
+                <Choice
+                  radio
+                  icon={<Layers className="h-4 w-4" />}
+                  title="The whole job"
+                  detail="Every photo, label and note on this project"
+                  active={source === "job"}
+                  disabled={!!busy}
+                  onClick={() => setSource("job")}
+                />
+                <Choice
+                  radio
+                  icon={<Camera className="h-4 w-4" />}
+                  title="Photos I pick"
+                  detail={hasPhotos ? "The photos you selected, to check first" : "Up to 50 photos"}
+                  active={source === "photos"}
+                  disabled={!!busy}
+                  onClick={() => setSource("photos")}
+                />
+                <Choice
+                  radio
+                  icon={<Footprints className="h-4 w-4" />}
+                  title="A walkthrough"
+                  detail={
+                    !walkthroughsLocked && !loading && walkthroughs.length === 0
+                      ? "You have not recorded one on this job yet"
+                      : "What you said and the photos you took"
+                  }
+                  locked={walkthroughsLocked}
+                  active={source === "walkthrough"}
+                  disabled={!!busy || (!walkthroughsLocked && walkthroughs.length === 0)}
+                  onClick={() =>
+                    walkthroughsLocked
+                      ? toast.message("Walkthroughs are on Pro and Team", {
+                          action: {
+                            label: "See plans",
+                            onClick: () => navigate({ to: "/pricing" }),
+                          },
+                        })
+                      : setSource("walkthrough")
+                  }
                 />
               </div>
 
-              <PhotosPerPagePicker value={photosPerPage} onChange={setPhotosPerPage} />
-
-              <div className="rounded-md border border-dashed border-border p-3">
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <Checkbox
-                    checked={coverEnabled}
-                    onCheckedChange={(v) => setCoverEnabled(v === true)}
-                  />
-                  Include cover page
+              {source === "walkthrough" && walkthroughs.length > 0 && (
+                <label className="mt-3 block text-xs font-semibold text-muted-foreground">
+                  Which walkthrough
+                  <select
+                    className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                    value={walkthroughId ?? ""}
+                    onChange={(e) => setWalkthroughId(e.target.value)}
+                  >
+                    {walkthroughs.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.title || "Walkthrough"} · {relativeTime(w.created_at)}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                {coverEnabled && (
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <label className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={showProject}
-                        onCheckedChange={(v) => setShowProject(v === true)}
-                      />{" "}
-                      Project name
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={showAddress}
-                        onCheckedChange={(v) => setShowAddress(v === true)}
-                      />{" "}
-                      Address
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={showDate}
-                        onCheckedChange={(v) => setShowDate(v === true)}
-                      />{" "}
-                      Date
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={showAuthor}
-                        onCheckedChange={(v) => setShowAuthor(v === true)}
-                      />{" "}
-                      Author
-                    </label>
-                  </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Button onClick={writeDraft} disabled={!canDraft}>
+                  {busy === "ai" ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="mr-1.5 h-4 w-4" />
+                  )}
+                  {busy === "ai"
+                    ? "Writing…"
+                    : source === "photos"
+                      ? "Choose photos"
+                      : "Write the draft"}
+                </Button>
+                {(isStarter || usedUp) && Number.isFinite(autoReportsLimit) && (
+                  <span className="text-xs text-muted-foreground">
+                    {autoReportsRemaining} of {autoReportsLimit} AI reports left this month
+                  </span>
                 )}
               </div>
             </section>
           </div>
-        </ScrollArea>
+        </DialogContent>
+      </Dialog>
 
-        <DialogFooter className="px-6 pb-6 pt-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={creating || !title.trim()}>
-            {creating ? (
-              <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="mr-1 h-4 w-4" />
-            )}
-            Create &amp; open builder
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <SelectPhotosForPageDialog
+        open={open && pickingPhotos}
+        projectId={projectId}
+        templateLabel="Your report"
+        outputNoun="report"
+        generating={busy === "ai"}
+        initialSelected={attached.map((p) => p.id)}
+        options={
+          <PhotosPerPagePicker
+            label="Photos per page"
+            hint={false}
+            value={photosPerPage}
+            onChange={setPhotosPerPage}
+          />
+        }
+        onCancel={() => setPickingPhotos(false)}
+        onGenerate={(photoIds) =>
+          void draft(async () => {
+            const res = await generateProjectPage({
+              data: { projectId, folderId: null, template: "report", photoIds, photosPerPage },
+            });
+            if (res.aiFailed)
+              toast.warning("Created without AI text", { description: res.aiFailed });
+            else toast.success("Report written");
+            return { to: "page", id: res.page.id };
+          })
+        }
+      />
+
+      <UseTemplateDialog
+        templateId={open ? templateId : null}
+        project={{ id: projectId, name: null }}
+        noun="report"
+        onOpenChange={(o) => !o && setTemplateId(null)}
+        onCreated={(_projectId, pageId) => finish("page", pageId)}
+      />
+    </>
   );
 }
 
-function StartCard({
-  title,
-  description,
+function titled(projectName: string | null | undefined, name: string): string {
+  return projectName ? `${projectName} - ${name}` : name;
+}
+
+/** Report layouts the company wrote in Templates > Reports. */
+async function loadSavedTemplates(): Promise<SavedReportTemplate[]> {
+  const { data } = await (supabase as any)
+    .from("report_templates")
+    .select("id, name, subtitle, sections, archived")
+    .order("updated_at", { ascending: false });
+  return ((data as any[]) ?? [])
+    .filter((r) => !r.archived)
+    .map((r) => {
+      const parsed = parseReportTemplateStructure(r.sections);
+      return {
+        id: r.id as string,
+        name: (r.name as string) ?? "Untitled template",
+        subtitle: (r.subtitle as string | null) ?? null,
+        sections: parsed.items.map((i) => ({ title: i.heading, body: i.body ?? "" })),
+        photosPerPage: parsed.photosPerPage ?? null,
+      };
+    })
+    .filter((t) => t.sections.length > 0);
+}
+
+/** Only your own: the server writes a report for the person who recorded it. */
+async function loadWalkthroughs(
+  projectId: string,
+  userId: string | undefined,
+): Promise<RecordedWalkthrough[]> {
+  if (!userId) return [];
+  const { data } = await (supabase as any)
+    .from("walkthroughs")
+    .select("id, title, created_at, source")
+    .eq("project_id", projectId)
+    .eq("created_by", userId)
+    .order("created_at", { ascending: false });
+  return ((data as any[]) ?? []).filter((w) => w.source !== "summary");
+}
+
+function Choice({
   icon,
-  meta,
-  category,
-  ownTrade,
-  locked,
+  title,
+  detail,
   active,
+  locked,
+  busy,
+  disabled,
+  radio,
   onClick,
 }: {
+  icon: ReactNode;
   title: string;
-  description: string;
-  icon: React.ReactNode;
-  meta?: string;
-  category?: string;
-  /** This card is the company's own trade, so its badge says so. */
-  ownTrade?: boolean;
+  detail?: string;
+  active?: boolean;
   locked?: boolean;
-  active: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  radio?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
+      role={radio ? "radio" : undefined}
+      aria-checked={radio ? !!active : undefined}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
-        "rounded-lg border p-3 text-left transition",
+        "flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60",
         active ? "border-primary bg-primary/5" : "border-border hover:border-primary/50",
-        locked && "opacity-70",
       )}
     >
-      <div className="flex items-start gap-2">
-        <span className="mt-0.5 text-primary">{icon}</span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-medium">{title}</span>
-            {locked && <Lock className="h-3 w-3 shrink-0 text-muted-foreground" />}
-          </div>
-          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{description}</p>
-          {(meta || category) && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              {category && (
-                <Badge
-                  variant={ownTrade ? "default" : "secondary"}
-                  className="h-4 px-1.5 text-[10px]"
-                >
-                  {category}
-                </Badge>
-              )}
-              {meta && <span className="text-[10px] text-muted-foreground">{meta}</span>}
-            </div>
-          )}
-        </div>
-      </div>
+      <span className="shrink-0 text-primary">
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{title}</span>
+        {detail && <span className="block text-xs text-muted-foreground">{detail}</span>}
+      </span>
+      {locked ? (
+        <Badge variant="secondary" className="h-5 shrink-0 gap-1 px-1.5 text-[10px]">
+          <Lock className="h-3 w-3" /> Pro
+        </Badge>
+      ) : active ? (
+        <Check className="h-4 w-4 shrink-0 text-primary" />
+      ) : null}
     </button>
   );
 }

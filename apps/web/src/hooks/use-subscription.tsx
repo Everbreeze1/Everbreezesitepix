@@ -20,11 +20,11 @@ export const PLAN_LIMITS = {
 } as const;
 
 /**
- * Auto Reports included with Pro, per user per calendar month. Team is
- * unlimited; Starter has no access. Keep in sync with
- * PRO_AUTO_REPORTS_PER_MONTH in apps/api/src/domains/walkthroughs/auto-report-quota.ts,
+ * AI reports a calendar month: a few for a Starter company, 100 a person on
+ * Pro, unlimited on Team. Keep both in sync with apps/api/src/domains/walkthroughs/auto-report-quota.ts,
  * which is what actually enforces the cap.
  */
+export const STARTER_AI_REPORTS_PER_MONTH = 3;
 export const PRO_AUTO_REPORTS_PER_MONTH = 100;
 
 interface MyTeamResult {
@@ -128,11 +128,16 @@ export function useSubscription() {
   const isStarter = isActive && tier === "starter";
   const limits = PLAN_LIMITS[tier];
 
-  // Auto Reports (AI reports generated from a walkthrough's spoken transcript
-  // + captured photos) are Pro/Team only. Mirrors the server-side allowance in
+  // Every AI report counts here, whatever it was written from. Mirrors the server-side allowance in
   // apps/api/src/domains/walkthroughs/auto-report-quota.ts - that module is the
   // enforcing authority; this is only what the UI displays.
-  const autoReportsLimit = isTeam ? Infinity : isPro ? PRO_AUTO_REPORTS_PER_MONTH : 0;
+  const autoReportsLimit = isTeam
+    ? Infinity
+    : isPro
+      ? PRO_AUTO_REPORTS_PER_MONTH
+      : isStarter
+        ? STARTER_AI_REPORTS_PER_MONTH
+        : 0;
   const autoReportsRemaining =
     autoReportsLimit === Infinity ? Infinity : Math.max(0, autoReportsLimit - autoReportsUsed);
 
@@ -156,19 +161,13 @@ export function useSubscription() {
     canUseTeamFeatures: isPro,
     canUseWatermark: isPro,
     canUseWalkthroughs: isPro,
-    // The manual photo-report builder is a Starter-tier tool. Pro/Team generate
-    // documents with AI instead, so surfacing the manual builder to them is
-    // clutter. Expressed as `!isPro` rather than `isStarter` so the button only
-    // ever *disappears* for Pro/Team - an inactive or still-loading
-    // subscription keeps it rather than silently losing the feature.
-    canUseManualPhotoReport: !isPro,
     limits,
     aiAnalysesUsed,
     aiAnalysesRemaining: Infinity,
     aiAnalysesLimit: Infinity,
     aiUnlimited: true,
     bumpAiAnalysesUsed: () => setAiAnalysesUsed((n) => n + 1),
-    /** Auto Reports: AI reports generated from walkthrough transcript + photos. */
+    /** AI reports from a walkthrough, which is Pro and Team like recording one. */
     canUseAutoReports: isPro,
     autoReportsUsed,
     autoReportsLimit,

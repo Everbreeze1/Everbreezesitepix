@@ -214,6 +214,18 @@ export {
   distinctTemplateNames,
   suggestedTemplateName,
 } from "./template-library";
+export {
+  templateFiling,
+  builtReportMaking,
+  REPORT_MAKING_LABEL,
+  type TemplateFiling,
+  type ReportMaking,
+} from "./template-filing";
+export {
+  reportTemplateList,
+  type ReportTemplateChoice,
+  type SavedReportTemplate,
+} from "./report-template-list";
 export { titleWithinProject } from "./title-within-project";
 export {
   STUCK_AFTER_HOURS,

@@ -1,7 +1,9 @@
+import { builtReportMaking, REPORT_MAKING_LABEL, type ReportMaking } from "@everlumen/shared";
+
 /**
  * The workspace's reports as one list, as rules.
  *
- * Import-free so it can be tested. Reports live in two tables, the same split
+ * No device imports, so it can be tested. Reports live in two tables, the same split
  * the web's `/reports` page lists across: the older builder (`project_reports`,
  * photos plus a written summary) and report pages (`project_pages` filed under
  * Reports, which is what the whole-job report and report templates produce).
@@ -24,6 +26,8 @@ export type ReportIndexItem = {
   title: string;
   updatedAt: string;
   status: ReportIndexStatus;
+  /** How it was made. Absent when the API is older than the app. */
+  making?: ReportMaking;
   /** The write-up as one plain line for the card, or null. Built reports only. */
   excerpt?: string | null;
   /**
@@ -77,6 +81,7 @@ export type ReportPageInput = {
   projectId: string;
   projectName: string | null;
   title: string;
+  making?: ReportMaking;
   updatedAt: string;
   shareToken: string | null;
   revokedAt: string | null;
@@ -111,6 +116,7 @@ export function mergeReportIndex(
       projectName: projectNames.get(report.project_id) ?? null,
       title: report.title,
       updatedAt: report.updated_at,
+      making: builtReportMaking(report.summary),
       status: builtReportStatus(report),
       excerpt: reportExcerpt(report.summary),
       shareToken: report.share_token,
@@ -122,6 +128,7 @@ export function mergeReportIndex(
       projectId: page.projectId,
       projectName: page.projectName,
       title: page.title,
+      making: page.making,
       updatedAt: page.updatedAt,
       status: (page.shareToken && !page.revokedAt ? "shared" : "link_off") as ReportIndexStatus,
       shareToken: page.shareToken,
@@ -277,4 +284,13 @@ export function reportBlueprintNames(
     if (name) out[report.id] = name;
   }
   return out;
+}
+
+/** A project's report row: how it was made, then when it last changed. */
+export function projectReportSubtitle(
+  item: Pick<ReportIndexItem, "making" | "updatedAt" | "status">,
+  now?: Date,
+): string {
+  const when = reportIndexSubtitle({ ...item, projectName: null }, now);
+  return [item.making && REPORT_MAKING_LABEL[item.making], when].filter(Boolean).join(" · ");
 }

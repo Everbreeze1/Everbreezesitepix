@@ -34,6 +34,7 @@ export function UseTemplateDialog({
   templateId,
   project,
   folderId,
+  noun = "document",
   onOpenChange,
   onCreated,
 }: {
@@ -42,10 +43,13 @@ export function UseTemplateDialog({
   /** `name` only fills in a sentence, so callers already inside a project skip it. */
   project: { id: string; name: string | null } | null;
   folderId?: string | null;
+  /** What is being made, which is also the tab it lands in. */
+  noun?: "document" | "report";
   onOpenChange: (open: boolean) => void;
   onCreated: (projectId: string, pageId: string) => void;
 }) {
   const open = Boolean(templateId && project);
+  const tab = noun === "report" ? "Reports" : "Documents";
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [template, setTemplate] = useState<{ name: string; html: string } | null>(null);
@@ -122,8 +126,7 @@ export function UseTemplateDialog({
       dirty &&
       !(await confirm({
         title: "Discard what you have filled in?",
-        description:
-          "This document has not been created yet, so the name and the fields you typed are not saved anywhere.",
+        description: `This ${noun} has not been created yet, so the name and the fields you typed are not saved anywhere.`,
         confirmText: "Discard",
         cancelText: "Keep filling it in",
         variant: "destructive",
@@ -157,7 +160,7 @@ export function UseTemplateDialog({
       });
       onCreated(projectId, res.page.id);
     } catch (e: any) {
-      toast.error(e?.message ?? "Could not create the document");
+      toast.error(e?.message ?? `Could not create the ${noun}`);
     } finally {
       setCreating(false);
     }
@@ -179,11 +182,11 @@ export function UseTemplateDialog({
         className="flex h-[88vh] max-w-5xl flex-col gap-0 overflow-hidden p-0"
       >
         <DialogHeader className="border-b px-6 pb-4 pt-5 text-left">
-          <DialogTitle className="truncate">{template?.name ?? "New document"}</DialogTitle>
+          <DialogTitle className="truncate">{template?.name ?? `New ${noun}`}</DialogTitle>
           <DialogDescription>
             {project?.name
-              ? `Filed under Documents in ${project.name}.`
-              : "Filed under this project's Documents."}{" "}
+              ? `Filed under ${tab} in ${project.name}.`
+              : `Filed under this project's ${tab}.`}{" "}
             Anything you leave empty becomes a blank you can click and type into later.
           </DialogDescription>
         </DialogHeader>
@@ -199,12 +202,13 @@ export function UseTemplateDialog({
                   screen that decides how the document is found again. */}
               <label className="block space-y-1">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  <FileSignature className="h-3.5 w-3.5" /> Document name
+                  <FileSignature className="h-3.5 w-3.5" />{" "}
+                  {noun === "report" ? "Report" : "Document"} name
                 </span>
                 <Input
                   className="h-9 font-semibold"
                   value={title}
-                  placeholder={template?.name ?? "New document"}
+                  placeholder={template?.name ?? `New ${noun}`}
                   onChange={(e) => setTitle(e.target.value)}
                 />
                 <span className="block text-[11px] text-muted-foreground">
@@ -245,7 +249,7 @@ export function UseTemplateDialog({
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  Nothing left to fill in. This document is ready as it is.
+                  Nothing left to fill in. This {noun} is ready as it is.
                 </p>
               )}
 
@@ -297,7 +301,7 @@ export function UseTemplateDialog({
             ) : (
               <FilePlus2 className="mr-1.5 h-4 w-4" />
             )}
-            Create document
+            Create {noun}
           </Button>
         </div>
       </DialogContent>

@@ -509,7 +509,7 @@ export function PhotoBulkActionBar(props: Props) {
                   <span>
                     <span className="block font-medium">New report</span>
                     <span className="block text-xs text-muted-foreground">
-                      Blank or from a template, with cover page and layout
+                      Write it yourself or have AI write it
                     </span>
                   </span>
                 </DropdownMenuItem>
@@ -535,6 +535,7 @@ export function PhotoBulkActionBar(props: Props) {
               <GenerateDocumentMenu
                 projectId={projectId}
                 photoIds={selectedIds}
+                scope="photos"
                 align="start"
                 trigger={
                   <Button

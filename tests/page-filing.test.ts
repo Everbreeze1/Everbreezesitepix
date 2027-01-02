@@ -46,6 +46,27 @@ describe("parseFilesUnder", () => {
   });
 });
 
+describe("templates nobody filed", () => {
+  it.each([
+    ["Cleaning Invoice with Proof Photos", "invoice"],
+    ["Weekly Crew Timesheet", "document"],
+    ["Change Order Log", "document"],
+    ["Grounds Survey & Quotation", "document"],
+    ["Cleaning Job Sign-Off", "document"],
+    ["Subcontractor Agreement", "document"],
+    ["Electrical Installation & Test Report", "report"],
+    ["Progress & Draw Request Report", "report"],
+    ["Move-In & Move-Out Inspection", "report"],
+    ["Platform Lift Survey", "report"],
+  ])("files %s under %s", (name, bucket) => {
+    expect(parseFilesUnder({ html: "" }, name)).toBe(bucket);
+  });
+
+  it("lets the template's own choice win over its name", () => {
+    expect(parseFilesUnder({ filesUnder: "report" }, "Invoice")).toBe("report");
+  });
+});
+
 describe("classifyPage", () => {
   it("files the client-facing AI kinds as reports regardless of any template", () => {
     for (const kind of ["report", "summary"]) {

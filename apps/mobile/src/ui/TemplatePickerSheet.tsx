@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { reportTemplateList, type ReportTemplateChoice } from "@everlumen/shared";
 import {
   createPageFromTemplate,
   listDocumentTemplates,
@@ -15,6 +16,11 @@ import {
   templateEditability,
   unresolvedFields,
 } from "@/api/template-picker-view";
+import {
+  listSavedReportTemplates,
+  reportStarters,
+  type BuiltReportStart,
+} from "@/api/report-builder";
 import { spacing } from "@/theme";
 import { LayoutTemplate, TriangleAlert } from "@/ui/icons";
 import { Badge } from "./Badge";
@@ -26,6 +32,11 @@ import { ListGroup, ListRow, RowDivider } from "./ListRow";
 import { Sheet } from "./Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "./State";
 import { Text } from "./Text";
+
+type Group = {
+  title: string;
+  rows: { key: string; name: string; description: string | null; onPress: () => void }[];
+};
 
 /**
  * Start a document from one of the company's templates.
@@ -47,11 +58,20 @@ import { Text } from "./Text";
 export function TemplatePickerSheet({
   visible,
   projectId,
+  kind = "document",
+  withPhotos = false,
+  onPickBuilt,
   onClose,
   onCreated,
 }: {
   visible: boolean;
   projectId: string;
+  /** Which templates to list. Each is offered in one place only. */
+  kind?: "document" | "report";
+  /** Photos are waiting to go in, so only reports with a place for them. */
+  withPhotos?: boolean;
+  /** A report template made of sections was picked. The caller builds it. */
+  onPickBuilt?: (start: BuiltReportStart) => void;
   onClose: () => void;
   onCreated: (page: DocumentPageSummary) => void;
 }) {
@@ -84,7 +104,64 @@ export function TemplatePickerSheet({
     setTitle(suggested);
   }
 
-  const groups = useMemo(() => groupTemplates(templates.data ?? []), [templates.data]);
+  const saved = useQuery({
+    queryKey: ["report-templates"],
+    queryFn: listSavedReportTemplates,
+    enabled: visible && kind === "report",
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const groups = useMemo<Group[]>(() => {
+    const documents = templates.data ?? [];
+    if (kind === "document") {
+      return groupTemplates(documents.filter((t) => t.filesUnder !== "report")).map((group) => ({
+        title: group.category,
+        rows: group.templates.map((t) => ({
+          key: t.id,
+          name: t.name,
+          description: t.description,
+          onPress: () => setChosen(t),
+        })),
+      }));
+    }
+    const list = reportTemplateList({
+      documents,
+      saved: (saved.data ?? []).map((t) => ({
+        id: t.id,
+        name: t.name,
+        subtitle: t.subtitle,
+        photosPerPage: t.photosPerPage,
+        sections: t.headings.map((title, i) => ({ title, body: t.bodies[i] ?? "" })),
+      })),
+      starters: reportStarters,
+      rank: () => 0,
+      withPhotos,
+    });
+    const startFor = (choice: ReportTemplateChoice): BuiltReportStart | null => {
+      const starter = reportStarters.find((s) => `starter-${s.id}` === choice.key);
+      if (starter) return { kind: "starter", starter };
+      const template = (saved.data ?? []).find((t) => `saved-${t.id}` === choice.key);
+      return template ? { kind: "saved", template } : null;
+    };
+    const out: Group[] = [];
+    for (const choice of list) {
+      const { start } = choice;
+      const document =
+        start.kind === "document" ? documents.find((t) => t.id === start.templateId) : undefined;
+      if (out[out.length - 1]?.title !== choice.group) out.push({ title: choice.group, rows: [] });
+      out[out.length - 1].rows.push({
+        key: choice.key,
+        name: choice.name,
+        description: document?.description ?? null,
+        onPress: () => {
+          if (document) return setChosen(document);
+          const built = startFor(choice);
+          if (built) onPickBuilt?.(built);
+        },
+      });
+    }
+    return out;
+  }, [kind, templates.data, saved.data, withPhotos, onPickBuilt]);
   const fields = useMemo(() => preview.data?.fields ?? [], [preview.data]);
   const toType = useMemo(() => unresolvedFields(fields), [fields]);
   const editability = useMemo(
@@ -124,7 +201,13 @@ export function TemplatePickerSheet({
   const blocker = createBlocker(title);
 
   return (
-    <Sheet visible={visible} onClose={close} title={chosen ? chosen.name : "Start from a template"}>
+    <Sheet
+      visible={visible}
+      onClose={close}
+      title={
+        chosen ? chosen.name : kind === "report" ? "Report templates" : "Start from a template"
+      }
+    >
       {!chosen ? (
         templates.isLoading ? (
           <SkeletonList rows={5} />
@@ -143,17 +226,17 @@ export function TemplatePickerSheet({
         ) : (
           <View style={{ gap: spacing.md }}>
             {groups.map((group) => (
-              <View key={group.category}>
-                <SectionHeader title={group.category} count={group.templates.length} />
+              <View key={group.title}>
+                <SectionHeader title={group.title} count={group.rows.length} />
                 <ListGroup>
-                  {group.templates.map((template, index) => (
-                    <View key={template.id}>
+                  {group.rows.map((row, index) => (
+                    <View key={row.key}>
                       {index > 0 ? <RowDivider /> : null}
                       <ListRow
                         icon={LayoutTemplate}
-                        title={template.name}
-                        subtitle={template.description ?? undefined}
-                        onPress={() => setChosen(template)}
+                        title={row.name}
+                        subtitle={row.description ?? undefined}
+                        onPress={row.onPress}
                       />
                     </View>
                   ))}
@@ -213,7 +296,13 @@ export function TemplatePickerSheet({
           ) : null}
 
           <Button
-            label={create.isPending ? "Creating" : "Create the document"}
+            label={
+              create.isPending
+                ? "Creating"
+                : kind === "report"
+                  ? "Create the report"
+                  : "Create the document"
+            }
             /*
              * The only guard against a double tap. `createPageFromTemplate` is
              * registered with plain `authed(...)` and no `{ idempotent: true }`,

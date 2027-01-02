@@ -88,15 +88,6 @@ export function defaultReportTitle(projectName: string, now: Date = new Date()):
   return name ? `${name} ${date}` : `Report ${date}`;
 }
 
-/** The line under a report in the list. */
-export function reportSummaryLine(report: ReportRow): string {
-  const photos = reportPhotoIds(report).length;
-  const parts = [`${photos} photo${photos === 1 ? "" : "s"}`];
-  if (!report.summary?.trim()) parts.push("no write-up yet");
-  if (isReportShared(report)) parts.push("shared");
-  return parts.join(" · ");
-}
-
 /**
  * Whether a report is worth sending.
  *

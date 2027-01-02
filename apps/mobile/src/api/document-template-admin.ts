@@ -43,7 +43,7 @@ export async function listDocTemplates(teamId: string | null): Promise<DocTempla
     name: String(r.name ?? "Untitled document"),
     description: (r.description as string | null) || null,
     category: (r.category as string | null) || null,
-    filesUnder: normaliseFiling(r.filesUnder),
+    filesUnder: normaliseFiling(r.filesUnder, r.name),
     copiedFrom: (r.copiedFrom as string | null) || null,
     fields: Array.isArray(r.fields) ? (r.fields as string[]) : [],
     archived: Boolean(r.archived),

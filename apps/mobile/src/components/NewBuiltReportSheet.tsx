@@ -1,32 +1,15 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Alert, View } from "react-native";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  createBuiltReport,
-  listSavedReportTemplates,
-  reportStarters,
-  type BuiltReport,
-  type BuiltReportStart,
-} from "@/api/report-builder";
+import { useMutation } from "@tanstack/react-query";
+import { createBuiltReport, type BuiltReport, type BuiltReportStart } from "@/api/report-builder";
 import type { CoverOptions, PhotosPerPage } from "@/api/report-builder-view";
 import { defaultReportTitle, reportTitleError } from "@/api/report-view";
 import { ATTACHED_SECTION_TITLE, type AttachablePhoto } from "@/api/photo-selection-view";
 import { spacing } from "@/theme";
-import { Check, FileText, LayoutTemplate, Lock } from "@/ui/icons";
-import {
-  Badge,
-  Button,
-  Field,
-  Icon,
-  ListGroup,
-  ListRow,
-  RowDivider,
-  SectionHeader,
-  Sheet,
-  SkeletonList,
-  Text,
-} from "@/ui";
+import { Button, Field, ListGroup, RowDivider, SectionHeader, Sheet, Text } from "@/ui";
 import { PhotosPerPagePicker, ToggleRow } from "./ReportControls";
+
+const BLANK: BuiltReportStart = { kind: "blank" };
 
 const FULL_COVER: CoverOptions = {
   cover_enabled: true,
@@ -37,20 +20,15 @@ const FULL_COVER: CoverOptions = {
 };
 
 /**
- * A new hand-built report, as the web's New report dialog makes one: a title,
- * a start (blank, a built-in starter, or one of the team's saved templates),
- * the cover page and the photos-per-page density. The starter seeds the
- * sections; everything stays editable in the report afterwards.
- *
- * Starters and saved templates are Pro and Team, as on the web. Locked ones
- * still show, with a padlock, because that is how a Starter workspace learns
- * the library exists.
+ * A new hand-written report: title, cover page and photos per page, for the
+ * blank start or the template picked a step before. Everything stays editable
+ * in the report afterwards.
  */
 export function NewBuiltReportSheet({
   visible,
   projectId,
   projectName,
-  templatesLocked,
+  start = BLANK,
   attachPhotos,
   onClose,
   onCreated,
@@ -58,34 +36,37 @@ export function NewBuiltReportSheet({
   visible: boolean;
   projectId: string;
   projectName: string;
-  templatesLocked: boolean;
+  /** The template picked a step before. Blank without one. */
+  start?: BuiltReportStart;
   /** Selected photos to file under a "Photos" section, as the web's bulk bar does. */
   attachPhotos?: readonly AttachablePhoto[];
   onClose: () => void;
   onCreated: (report: BuiltReport) => void;
 }) {
-  const [title, setTitle] = useState(() => defaultReportTitle(projectName));
+  const [title, setTitle] = useState(() =>
+    start.kind === "blank"
+      ? defaultReportTitle(projectName)
+      : [projectName, startOf(start).name].filter(Boolean).join(" - "),
+  );
   const [titleError, setTitleError] = useState<string | null>(null);
-  const [subtitle, setSubtitle] = useState("");
-  const [start, setStart] = useState<BuiltReportStart>({ kind: "blank" });
-  const [perPage, setPerPage] = useState<PhotosPerPage>(2);
-  const [cover, setCover] = useState<CoverOptions>(FULL_COVER);
+  const [subtitle, setSubtitle] = useState(
+    start.kind === "saved" ? (start.template.subtitle ?? "") : "",
+  );
+  const [perPage, setPerPage] = useState<PhotosPerPage>(
+    start.kind === "blank" ? 2 : (startOf(start).photosPerPage ?? 2),
+  );
+  const [cover, setCover] = useState<CoverOptions>(
+    start.kind === "starter"
+      ? {
+          cover_enabled: start.starter.cover.enabled,
+          cover_show_project_name: start.starter.cover.showProjectName,
+          cover_show_address: start.starter.cover.showAddress,
+          cover_show_date: start.starter.cover.showDate,
+          cover_show_author: start.starter.cover.showAuthor,
+        }
+      : FULL_COVER,
+  );
   const [failure, setFailure] = useState<string | null>(null);
-
-  const saved = useQuery({
-    queryKey: ["report-templates"],
-    queryFn: listSavedReportTemplates,
-    enabled: visible && !templatesLocked,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const starterGroups = useMemo(() => {
-    const groups = new Map<string, (typeof reportStarters)[number][]>();
-    for (const starter of reportStarters) {
-      groups.set(starter.category, [...(groups.get(starter.category) ?? []), starter]);
-    }
-    return Array.from(groups.entries());
-  }, []);
 
   const create = useMutation({
     mutationFn: () =>
@@ -105,15 +86,6 @@ export function NewBuiltReportSheet({
     onError: (error: unknown) =>
       setFailure(error instanceof Error ? error.message : "Could not create the report."),
   });
-
-  const locked = () =>
-    Alert.alert(
-      "Templates are on Pro and Team",
-      "Starter builds reports by hand, with every layout control still available.",
-    );
-
-  const isStarter = (id: string) => start.kind === "starter" && start.starter.id === id;
-  const isSaved = (id: string) => start.kind === "saved" && start.template.id === id;
 
   return (
     <Sheet
@@ -207,91 +179,12 @@ export function NewBuiltReportSheet({
             </>
           ) : null}
         </ListGroup>
-
-        <SectionHeader title="Start from" />
-        <ListGroup>
-          <ListRow
-            icon={FileText}
-            title="Blank report"
-            subtitle="No sections yet. Add them as you go."
-            right={start.kind === "blank" ? <Icon icon={Check} size="md" tone="primary" /> : null}
-            onPress={() => setStart({ kind: "blank" })}
-          />
-        </ListGroup>
-
-        {templatesLocked ? null : saved.isLoading ? (
-          <SkeletonList rows={2} />
-        ) : (saved.data ?? []).length > 0 ? (
-          <View style={{ gap: spacing.sm }}>
-            <Text variant="overline" tone="muted">
-              YOUR TEAM&apos;S TEMPLATES
-            </Text>
-            <ListGroup>
-              {(saved.data ?? []).map((template, i) => (
-                <View key={template.id}>
-                  {i > 0 ? <RowDivider /> : null}
-                  <ListRow
-                    icon={LayoutTemplate}
-                    title={template.name}
-                    subtitle={template.headings.slice(0, 4).join(", ")}
-                    right={
-                      isSaved(template.id) ? <Icon icon={Check} size="md" tone="primary" /> : null
-                    }
-                    onPress={() => {
-                      setStart({ kind: "saved", template });
-                      if (template.photosPerPage) setPerPage(template.photosPerPage);
-                      if (template.subtitle && !subtitle) setSubtitle(template.subtitle);
-                    }}
-                  />
-                </View>
-              ))}
-            </ListGroup>
-          </View>
-        ) : null}
-
-        {starterGroups.map(([category, starters]) => (
-          <View key={category} style={{ gap: spacing.sm }}>
-            <Text variant="overline" tone="muted">
-              {category.toUpperCase()}
-            </Text>
-            <ListGroup>
-              {starters.map((starter, i) => (
-                <View key={starter.id}>
-                  {i > 0 ? <RowDivider /> : null}
-                  <ListRow
-                    icon={templatesLocked ? Lock : LayoutTemplate}
-                    iconTone={templatesLocked ? "muted" : "primary"}
-                    title={starter.name}
-                    subtitle={starter.description}
-                    right={
-                      templatesLocked ? (
-                        <Badge label="Pro" tone="neutral" variant="outline" />
-                      ) : isStarter(starter.id) ? (
-                        <Icon icon={Check} size="md" tone="primary" />
-                      ) : null
-                    }
-                    onPress={() => {
-                      if (templatesLocked) {
-                        locked();
-                        return;
-                      }
-                      setStart({ kind: "starter", starter });
-                      setPerPage(starter.photosPerPage);
-                      setCover({
-                        cover_enabled: starter.cover.enabled,
-                        cover_show_project_name: starter.cover.showProjectName,
-                        cover_show_address: starter.cover.showAddress,
-                        cover_show_date: starter.cover.showDate,
-                        cover_show_author: starter.cover.showAuthor,
-                      });
-                    }}
-                  />
-                </View>
-              ))}
-            </ListGroup>
-          </View>
-        ))}
       </View>
     </Sheet>
   );
+}
+
+/** The template behind a start, whichever kind it is. */
+function startOf(start: Exclude<BuiltReportStart, { kind: "blank" }>) {
+  return start.kind === "starter" ? start.starter : start.template;
 }

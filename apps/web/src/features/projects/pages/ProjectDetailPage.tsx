@@ -58,7 +58,6 @@ import { uploadWithResume } from "@/lib/resumable-upload";
 import { relativeTime, cleanCaption, SHOW_WORKFLOWS } from "@everlumen/shared";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EditProjectDialog } from "@/features/projects/components/EditProjectDialog";
-import { NewReportDialog } from "@/features/projects/components/NewReportDialog";
 import { ProjectActionsMenu } from "@/features/projects/components/ProjectActionsMenu";
 import { ProjectChecklists } from "@/features/projects/components/ProjectChecklists";
 import { ProjectBlueprintOrigin } from "@/features/projects/components/ProjectBlueprintOrigin";
@@ -72,7 +71,7 @@ import { attributionText } from "@/features/projects/utils/contributor-attributi
 import { ProjectWorkflows } from "@/features/projects/components/ProjectWorkflows";
 import { ProjectTasks, type ProjectTasksHandle } from "@/features/projects/components/ProjectTasks";
 import { ProjectDocuments } from "@/features/projects/components/ProjectDocuments";
-import { ProjectReports } from "@/features/projects/components/ProjectReports";
+import { ProjectReports, type BuiltReportRow } from "@/features/projects/components/ProjectReports";
 import { ProjectDailyLog } from "@/features/projects/components/ProjectDailyLog";
 import { cn } from "@/lib/utils";
 import { ProjectSummaries } from "@/features/walkthroughs/components/ProjectSummaries";
@@ -249,7 +248,6 @@ export function ProjectDetailPage() {
     isTeam,
     tier,
     canUseWalkthroughs,
-    canUseManualPhotoReport,
     refresh: refreshSubscription,
     bumpAiAnalysesUsed,
   } = useSubscription();
@@ -383,6 +381,7 @@ export function ProjectDetailPage() {
    * had already clicked the thing the count is meant to help you decide about.
    */
   const [reportPages, setReportPages] = useState<DocumentTreePage[]>([]);
+  const [builtReports, setBuiltReports] = useState<BuiltReportRow[]>([]);
   const [trashCount, setTrashCount] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const tasksRef = useRef<ProjectTasksHandle>(null);
@@ -556,7 +555,6 @@ export function ProjectDetailPage() {
    * for Starter, which is who this button is shown to - so nothing is lost by
    * routing through it.
    */
-  const [createReportOpen, setCreateReportOpen] = useState(false);
   const fetchWalkthroughs = listProjectWalkthroughs;
 
   const loadWalkthroughsDirect = async () => {
@@ -807,7 +805,7 @@ export function ProjectDetailPage() {
               .eq("project_id", projectId),
             supabase
               .from("project_reports" as any)
-              .select("id", { count: "exact", head: true })
+              .select("id, title, summary, updated_at")
               .eq("project_id", projectId),
             /*
              * The tree, not two `count` queries.
@@ -825,24 +823,21 @@ export function ProjectDetailPage() {
               .select("id", { count: "exact", head: true })
               .eq("project_id", projectId),
           ]);
-          /*
-           * Reports counts what the Reports tab lists, which includes the
-           * walkthrough summaries below - so it is assembled after the
-           * walkthroughs are in hand, in the effect underneath. This sets the
-           * page half; `reportPages` carries the rows.
-           */
           const treePages = tree?.pages ?? [];
           const reportRows = treePages.filter((pg) => pg.bucket === "report");
           // Daily logs are in neither tab, so they are in neither count. Left
           // in the Documents number they would inflate a tab that cannot show
           // them, which is how a user ends up hunting for a missing file.
           const dailyLogRows = treePages.filter((pg) => pg.bucket === "daily_log");
+          // The report builder keeps its own table; the tab lists both.
+          const builtRows = (rep.data as unknown as BuiltReportRow[] | null) ?? [];
           setReportPages(reportRows);
+          setBuiltReports(builtRows);
           setCounts({
             tasksTotal: tasksAll.count ?? 0,
             tasksOpen: tasksOpen.count ?? 0,
             checklists: chk.count ?? 0,
-            reports: reportRows.length,
+            reports: reportRows.length + builtRows.length,
             documents:
               (tree?.files.length ?? 0) +
               (treePages.length - reportRows.length - dailyLogRows.length),
@@ -2423,7 +2418,7 @@ export function ProjectDetailPage() {
           if (built.alreadyExisted) {
             toast.message("Walkthrough report already exists in Reports");
           } else {
-            toast.success("Auto report saved to Reports", {
+            toast.success("Report saved to Reports", {
               action: {
                 label: "Open",
                 onClick: () =>
@@ -2437,7 +2432,7 @@ export function ProjectDetailPage() {
         }
       } catch (e: any) {
         console.error("[walkthroughâ†’report] auto project report failed", e);
-        toast.warning(`Auto project report failed: ${e?.message ?? "unknown error"}`);
+        toast.warning(`The report could not be written: ${e?.message ?? "unknown error"}`);
       }
     })();
   };
@@ -2858,15 +2853,6 @@ export function ProjectDetailPage() {
         />
       )}
 
-      {project && (
-        <NewReportDialog
-          open={createReportOpen}
-          onOpenChange={setCreateReportOpen}
-          projectId={projectId}
-          projectName={project.name}
-          attachPhotos={photos.map((p) => ({ id: p.id, caption: p.caption }))}
-        />
-      )}
       {/* Pull-to-refresh indicator (mobile) */}
       <div className="pointer-events-none fixed inset-x-0 top-14 z-30 flex justify-center md:hidden">
         <div
@@ -2945,6 +2931,7 @@ export function ProjectDetailPage() {
           <ProjectBlueprintOrigin state={blueprintOrigin.state} onOpenPanel={setPanel} />
           <GenerateDocumentMenu
             projectId={projectId}
+            projectName={project.name}
             trigger={
               <Button className="font-sans h-10 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary/90">
                 <Sparkles className="mr-2 h-4 w-4" />
@@ -2952,16 +2939,6 @@ export function ProjectDetailPage() {
               </Button>
             }
           />
-          {canUseManualPhotoReport && (
-            <Button
-              variant="outline"
-              onClick={() => setCreateReportOpen(true)}
-              className="font-sans h-10 rounded-lg border-border bg-card px-4 text-[13.5px] font-medium text-foreground hover:bg-secondary"
-            >
-              <FileText className="mr-2 h-4 w-4" />
-              Create Report
-            </Button>
-          )}
           <ProjectActionsMenu
             project={project}
             photos={photos}
@@ -3435,7 +3412,9 @@ export function ProjectDetailPage() {
         <div className="mt-9">
           <ProjectReports
             projectId={project.id}
+            projectName={project.name}
             pages={reportPages}
+            built={builtReports}
             loading={loading}
             onChanged={() => void load({ silent: true })}
             originOf={blueprintOrigin.originOf}

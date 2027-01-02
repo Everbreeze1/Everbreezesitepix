@@ -327,7 +327,6 @@ export default function ReportsScreen() {
         <GenerateReportSheet
           projectId={generateFor.id}
           projectName={projectDisplayName(generateFor)}
-          scope="all"
           onClose={() => setGenerateFor(null)}
           onOpenBuiltReport={(report) => {
             // A new report is empty: straight to the editor, with it open
@@ -341,6 +340,7 @@ export default function ReportsScreen() {
       {templateProject ? (
         <TemplatePickerSheet
           visible
+          kind="report"
           projectId={templateProject}
           onClose={() => setTemplateProject(null)}
           onCreated={(page) => {

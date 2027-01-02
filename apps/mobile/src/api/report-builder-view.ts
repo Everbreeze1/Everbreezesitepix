@@ -136,10 +136,13 @@ export function templatesLockedFor(
 /* ------------------------------------------------- the generate menu ---- */
 
 export type GenerateKind =
-  | "summary"
+  | "new_report"
+  | "blank_report"
+  | "report_template"
   | "full_report"
   | "photo_report"
-  | "built_report"
+  | "walkthrough_report"
+  | "summary"
   | "template"
   | "blank_page";
 
@@ -153,61 +156,87 @@ export type GenerateOption = {
 };
 
 /**
- * What the New report sheet offers, in the web menu's order and words.
- *
- * `scope` mirrors GenerateDocumentMenu: "reports" is the Reports tab's own
- * button and leaves out the paperwork kinds, "all" is everything.
+ * "reports" is New report: write it myself, or have AI write it. "all" is a
+ * project's Create menu, where a report is one entry that leads there.
+ * "photos" is what a photo selection can make besides a report.
  */
-export function generateOptions(scope: "reports" | "all"): GenerateOption[] {
-  const options: GenerateOption[] = [
+export type GenerateScope = "reports" | "all" | "photos";
+
+const REPORT_OPTIONS: GenerateOption[] = [
+  {
+    kind: "blank_report",
+    group: "Write it myself",
+    title: "Blank report",
+    description: "A cover page, then add your own sections",
+    pro: false,
+  },
+  {
+    kind: "report_template",
+    group: "Write it myself",
+    title: "From a report template",
+    description: "The job's name, address and client are filled in",
+    pro: true,
+  },
+  {
+    kind: "full_report",
+    group: "Write it for me, with AI",
+    title: "The whole job",
+    description: "Reads every photo, label and note on this project",
+    pro: false,
+  },
+  {
+    kind: "photo_report",
+    group: "Write it for me, with AI",
+    title: "Photos I pick",
+    description: "Reads up to 50 photos",
+    pro: false,
+  },
+  {
+    kind: "walkthrough_report",
+    group: "Write it for me, with AI",
+    title: "A walkthrough",
+    description: "Reads what you said and the photos you took",
+    pro: true,
+  },
+];
+
+const OTHER_OPTIONS: GenerateOption[] = [
+  {
+    kind: "summary",
+    group: "Saved under Walkthroughs",
+    title: "AI Summary",
+    description: "Short shareable brief from photos you already have",
+    pro: false,
+  },
+  {
+    kind: "template",
+    group: "Saved under Documents",
+    title: "Use a template",
+    description: "Contracts, invoices, timesheets and forms",
+    pro: true,
+  },
+  {
+    kind: "blank_page",
+    group: "Saved under Documents",
+    title: "Blank page",
+    description: "Start from scratch",
+    pro: false,
+  },
+];
+
+export function generateOptions(scope: GenerateScope): GenerateOption[] {
+  if (scope === "reports") return REPORT_OPTIONS;
+  if (scope === "photos") return OTHER_OPTIONS;
+  return [
     {
-      kind: "summary",
-      group: "Saved under Walkthroughs",
-      title: "AI Summary",
-      description: "Short shareable brief from photos you already have",
-      pro: false,
-    },
-    {
-      kind: "full_report",
+      kind: "new_report",
       group: "Saved under Reports",
-      title: "Full Project Report",
-      description: "Every photo on the job, organised by label, with your client details",
+      title: "New report",
+      description: "Write it yourself or have AI write it",
       pro: false,
     },
-    {
-      kind: "photo_report",
-      group: "Saved under Reports",
-      title: "Report from selected photos",
-      description: "Client-ready: title page, summary, photo sections, conclusion",
-      pro: false,
-    },
-    {
-      kind: "built_report",
-      group: "Saved under Reports",
-      title: "Build a report by hand",
-      description: "Cover page and sections you fill in, from a blank page or a starter",
-      pro: false,
-    },
+    ...OTHER_OPTIONS,
   ];
-  if (scope === "all") {
-    options.push(
-      {
-        kind: "template",
-        group: "Saved under Documents",
-        title: "More Templates",
-        description: "Saved by your team or examples",
-        pro: true,
-      },
-      {
-        kind: "blank_page",
-        group: "Saved under Documents",
-        title: "Blank page",
-        description: "Start from scratch",
-        pro: false,
-      },
-    );
-  }
-  return options;
 }
 
 /** The server takes 1 to 50 photos for any AI document. */

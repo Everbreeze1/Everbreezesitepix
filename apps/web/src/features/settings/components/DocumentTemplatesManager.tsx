@@ -139,7 +139,7 @@ import {
 } from "@/lib/template-categories";
 import { useCompanySetup } from "@/hooks/use-company-setup";
 import { nextCopyName } from "@/lib/duplicate-name";
-import { companyVersionOf, tradeCategoryFor } from "@everlumen/shared";
+import { companyVersionOf, templateFiling, tradeCategoryFor } from "@everlumen/shared";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -537,12 +537,15 @@ function parseBody(raw: any): DocBody {
       html: raw.html,
       description: raw.description ?? "",
       category: typeof raw.category === "string" && raw.category ? raw.category : undefined,
+      // Left unset when nobody chose, so saving does not pin the default.
       filesUnder:
-        raw.filesUnder === "invoice" || raw.filesUnder === "document" ? raw.filesUnder : "report",
+        raw.filesUnder === "invoice" || raw.filesUnder === "document" || raw.filesUnder === "report"
+          ? raw.filesUnder
+          : undefined,
       copiedFrom: typeof raw.copiedFrom === "string" && raw.copiedFrom ? raw.copiedFrom : undefined,
     };
   }
-  return { style: "report", html: "", description: "", filesUnder: "report" };
+  return { style: "report", html: "", description: "" };
 }
 
 /** The section heading a template files under. Same key the picker groups by. */
@@ -1314,7 +1317,7 @@ export function DocumentTemplatesManager({ teamId, canManage, initialTab = "docu
                             />
                             {/* Where its pages land. Read-only on built-ins for the same reason. */}
                             <FilingChip
-                              filesUnder={body.filesUnder ?? "report"}
+                              filesUnder={templateFiling(t.name, body.filesUnder)}
                               editable={canManage && !isExample}
                               onChange={(next) => void assignFiling(t, next)}
                             />

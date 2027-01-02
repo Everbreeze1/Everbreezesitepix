@@ -2382,8 +2382,12 @@ describe("family: one report-creation flow, not one per entry point", () => {
      * got depended on which button they had pressed.
      */
     const src = stripComments(read("apps/web/src/features/projects/pages/ProjectDetailPage.tsx"));
-    expect(src).toContain("NewReportDialog");
+    expect(src).toContain("GenerateDocumentMenu");
     expect(src).not.toMatch(/from\("project_reports"\)[\s\S]{0,80}\.insert\(/);
+    for (const entry of ["GenerateDocumentMenu", "ProjectReports"])
+      expect(read(`apps/web/src/features/projects/components/${entry}.tsx`)).toContain(
+        "<NewReportDialog",
+      );
   });
 
   it("NewReportDialog files attached photos into a section", () => {
@@ -2391,9 +2395,13 @@ describe("family: one report-creation flow, not one per entry point", () => {
       read("apps/web/src/features/projects/components/NewReportDialog.tsx"),
     );
     expect(src).toMatch(/attachPhotos\?:/);
-    expect(src).toMatch(/photo_id: p\.id/);
+    expect(src).toMatch(/photos: attached/);
+    const create = stripComments(
+      read("apps/web/src/features/projects/components/create-built-report.ts"),
+    );
+    expect(create).toMatch(/photo_id: p\.id/);
     // Captions reaching a shared PDF go through the sanitiser like every other path.
-    expect(src).toContain("sanitizeCaption");
+    expect(create).toContain("sanitizeCaption");
   });
 });
 
