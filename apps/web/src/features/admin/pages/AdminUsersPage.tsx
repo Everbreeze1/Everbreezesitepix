@@ -150,7 +150,7 @@ export function AdminUsersPage() {
       title: `${label} ${ids.length} account${ids.length === 1 ? "" : "s"}?`,
       description:
         action === "suspend"
-          ? "They will be signed out and unable to sign in. Reversible from here."
+          ? "They are cut off right away and cannot sign in. Any admin access is removed too, and reinstating does not bring it back."
           : action === "reinstate"
             ? "They will be able to sign in again immediately."
             : "A fresh confirmation email goes to anyone who has not confirmed yet.",

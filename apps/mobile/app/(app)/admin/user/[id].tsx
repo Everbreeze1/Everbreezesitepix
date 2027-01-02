@@ -256,7 +256,7 @@ function UserDetail() {
                 support(
                   "suspend",
                   "Suspend this account",
-                  "They are signed out and cannot sign in. Reversible from here.",
+                  "They are cut off right away and cannot sign in. Any admin access is removed too, and reinstating does not bring it back.",
                 )
               }
             />
